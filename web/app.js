@@ -1,0 +1,813 @@
+// Who has heard us? Prototype.
+// Real stars (Gaia/Hipparcos/HYG) + the expanding light-speed shells of real broadcasts.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg } from './astro.js';
+import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
+import { makeGlow } from './glow.js';
+
+const $ = (id) => document.getElementById(id);
+const DEG = Math.PI / 180;
+const ETZ_DEG = 0.2666;
+const OBLIQ = 23.4392911 * DEG;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- time helpers ----------
+const nowYear = () => dateToYear(new Date());
+function dateToYear(d) {
+  const y = d.getUTCFullYear();
+  const start = Date.UTC(y, 0, 1), end = Date.UTC(y + 1, 0, 1);
+  return y + (d.getTime() - start) / (end - start);
+}
+function yearToDate(t) {
+  const y = Math.floor(t);
+  const start = Date.UTC(y, 0, 1), end = Date.UTC(y + 1, 0, 1);
+  return new Date(start + (t - y) * (end - start));
+}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fmtWhen(t, width) {
+  // width = uncertainty window in years
+  if (width == null) return `around ${Math.round(t)}`;
+  if (width < 0.12) { const d = yearToDate(t); return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; }
+  if (width < 1.5) return `${Math.round(t)}`;
+  return `between ${Math.floor(t - width / 2)} and ${Math.ceil(t + width / 2)}`;
+}
+const fmtNum = (n) => n.toLocaleString('en-US');
+
+// ---------- load data ----------
+const [starsJson, eventsJson, conJson] = await Promise.all([
+  fetch('data/stars.json').then((r) => r.json()),
+  fetch('data/events.json').then((r) => r.json()),
+  fetch('data/constellations.json').then((r) => r.json()),
+]);
+const C = Object.fromEntries(starsJson.cols.map((c, i) => [c, i]));
+const R = starsJson.rows;
+const N = R.length;
+const S = {
+  ra: new Float64Array(N), dec: new Float64Array(N), mag: new Float32Array(N), vis: new Uint8Array(N),
+  d16: new Float32Array(N), d50: new Float32Array(N), d84: new Float32Array(N), hasErr: new Uint8Array(N),
+  etz: new Uint8Array(N), planets: [], name: [], con: [], spect: [], src: [], rgb: new Float32Array(N * 3),
+  absMag: new Float32Array(N), type: [], typeEst: new Uint8Array(N),
+};
+for (let i = 0; i < N; i++) {
+  const r = R[i];
+  S.ra[i] = r[C.ra] * DEG; S.dec[i] = r[C.dec] * DEG;
+  const v = r[C.mag] ?? (r[C.g] != null ? r[C.g] + 0.4 : 15); // V ~ G + 0.4 for the faint red dwarfs lacking V
+  S.mag[i] = v; S.vis[i] = v <= 6.5 ? 1 : 0;
+  S.d50[i] = r[C.d50] ?? NaN; // NaN = no reliable distance (parallax too small to measure)
+  S.hasErr[i] = r[C.d16] != null ? 1 : 0;
+  // no error bar -> use the central value; no distance at all -> NaN everywhere (never 0, which would mean 'reached')
+  S.d16[i] = r[C.d16] ?? S.d50[i]; S.d84[i] = r[C.d84] ?? S.d50[i];
+  S.etz[i] = r[C.etz]; S.planets[i] = r[C.planets]; S.name[i] = r[C.name];
+  S.con[i] = r[C.con]; S.spect[i] = r[C.spect]; S.src[i] = r[C.src];
+  S.type[i] = starsJson.types[r[C.type]] || ''; S.typeEst[i] = r[C.typeEst];
+  const [cr, cg, cb] = tempToRGB(r[C.teff] || 5000); S.rgb.set([cr, cg, cb], i * 3); // colour from the star's temperature (K)
+  S.absMag[i] = v - 5 * Math.log10(r[C.d50] / 3.26156 / 10);
+}
+const nakedTotal = S.vis.reduce((a, b) => a + b, 0);
+
+// ---------- events ----------
+const events = eventsJson.events.map((e) => ({ ...e, t: e.date ? dateToYear(new Date(e.date)) : null }));
+let active = events.find((e) => e.id === 'apollo11');
+const starIndexByName = new Map(S.name.map((n, i) => [n, i]));
+
+function arrival(i, ev) {
+  if (ev.kind === 'beamed') {
+    if (S.name[i] !== ev.target) return null;
+    if (ev.targetDistanceLy) { const [lo, hi] = ev.targetDistanceLy; return { t: ev.t + (lo + hi) / 2, lo: ev.t + lo, hi: ev.t + hi, err: 1 }; }
+  }
+  return { t: ev.t + S.d50[i], lo: ev.t + S.d16[i], hi: ev.t + S.d84[i], err: S.hasErr[i] };
+}
+// 1 = surely reached, 0.5 = within the uncertainty window, 0 = not yet / never
+function reachedState(i, ev, year) {
+  if (!ev || ev.t == null) return 0;
+  const a = arrival(i, ev);
+  if (!a) return 0;
+  if (a.hi <= year) return 1;
+  if (a.lo <= year) return 0.5;
+  return 0;
+}
+
+// ---------- renderer ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+$('scene').appendChild(renderer.domElement);
+const DPR = renderer.getPixelRatio();
+
+const starVert = `
+  attribute vec3 color; attribute float size; attribute float alpha; attribute float reached; attribute float seed;
+  uniform float uTime; uniform float uTwinkle;
+  varying vec3 vColor; varying float vAlpha; varying float vReached;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    float tw = 1.0 + uTwinkle * 0.12 * sin(uTime * (1.3 + seed * 2.1) + seed * 40.0);
+    gl_PointSize = size * tw;
+    vColor = color; vAlpha = alpha; vReached = reached;
+  }`;
+const starFrag = `
+  uniform vec3 uRing; uniform float uTint;
+  varying vec3 vColor; varying float vAlpha; varying float vReached;
+  void main() {
+    vec2 p = gl_PointCoord * 2.0 - 1.0; float r = length(p);
+    if (r > 1.0) discard;
+    vec3 c = mix(vColor, uRing, step(0.75, vReached) * uTint);
+    // bright pinpoint core + soft halo; additive blending multiplies by alpha once
+    float core = exp(-r * r * 5.0);
+    float halo = exp(-r * 2.6) * 0.45;
+    float a = min(1.0, (core + halo) * vAlpha * 1.35);
+    gl_FragColor = vec4(c, a);
+  }`;
+const ringFrag = `
+  uniform vec3 uRing;
+  varying vec3 vColor; varying float vAlpha; varying float vReached;
+  void main() {
+    vec2 p = gl_PointCoord * 2.0 - 1.0; float r = length(p);
+    float ring = smoothstep(0.62, 0.72, r) * (1.0 - smoothstep(0.80, 0.92, r));
+    float a = ring * (vReached > 0.75 ? 0.55 : 0.25);
+    if (a < 0.01) discard;
+    gl_FragColor = vec4(uRing, a);
+  }`;
+function starMaterial(frag) {
+  return new THREE.ShaderMaterial({
+    vertexShader: starVert, fragmentShader: frag, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uTwinkle: { value: reduceMotion ? 0 : 1 }, uRing: { value: new THREE.Color('#7fd6ff') }, uTint: { value: 0 } },
+  });
+}
+function makePoints(count, frag) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(count), 1));
+  g.setAttribute('alpha', new THREE.BufferAttribute(new Float32Array(count), 1));
+  g.setAttribute('reached', new THREE.BufferAttribute(new Float32Array(count), 1));
+  const seed = new Float32Array(count); for (let i = 0; i < count; i++) seed[i] = Math.random();
+  g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
+  const pts = new THREE.Points(g, starMaterial(frag));
+  pts.frustumCulled = false;
+  return pts;
+}
+
+// =====================================================================
+// SKY VIEW: camera at the observer, stars on the celestial sphere (alt/az)
+// =====================================================================
+const sky = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 5000) };
+sky.scene.background = new THREE.Color('#03050b');
+const SKY_R = 1000;
+sky.stars = makePoints(N, starFrag);
+sky.rings = makePoints(N, ringFrag);
+sky.scene.add(sky.stars, sky.rings);
+sky.screen = new Float32Array(N * 2); // last projected screen positions for picking
+sky.alt = new Float32Array(N);
+{
+  // ground: a dark hemisphere with a faint horizon glow
+  const g = new THREE.SphereGeometry(SKY_R * 0.98, 64, 32, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide, transparent: false,
+    vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+    fragmentShader: `varying vec3 vP; void main(){ float h = clamp(-vP.y,0.0,1.0); vec3 top = vec3(0.045,0.06,0.10); vec3 low = vec3(0.012,0.014,0.02); gl_FragColor = vec4(mix(top, low, pow(h,0.35)),1.0);} `,
+  });
+  sky.scene.add(new THREE.Mesh(g, m));
+  // sky glow near the horizon (above it)
+  const g2 = new THREE.SphereGeometry(SKY_R * 0.99, 64, 32, 0, Math.PI * 2, 0, Math.PI / 2);
+  const m2 = new THREE.ShaderMaterial({
+    side: THREE.BackSide, transparent: true, depthWrite: false,
+    vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+    fragmentShader: `varying vec3 vP; void main(){ float a = pow(1.0 - clamp(vP.y,0.0,1.0), 7.0) * 0.16; gl_FragColor = vec4(0.25,0.32,0.5,a);} `,
+  });
+  sky.scene.add(new THREE.Mesh(g2, m2));
+}
+// compass labels
+const compass = [['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([t, az]) => ({ t, v: new THREE.Vector3(Math.sin(az * DEG) * SKY_R, 0, -Math.cos(az * DEG) * SKY_R) }));
+
+// ---------- the celestial sphere: Milky Way + constellation lines, defined in equatorial coordinates ----------
+// A group whose matrix rotates equatorial (x = RA 0h, y = RA 6h, z = north pole) into the local sky frame.
+const celestial = new THREE.Group();
+celestial.matrixAutoUpdate = false;
+sky.scene.add(celestial);
+// millions of fainter Gaia stars, streamed by zoom and direction (see tiles.js)
+const starTiles = new StarTiles(celestial, SKY_R * 0.999, Math.min(devicePixelRatio, 2));
+// the Milky Way's diffuse light, computed from Gaia's faint stars (see glow.js)
+let glowMesh = null;
+makeGlow(celestial, SKY_R * 0.996, (bprp) => tempToRGB(teffFromBprp(bprp))).then((m) => { glowMesh = m; if (m) m.visible = showMW; });
+{
+  // (The Milky Way photo was removed: the Milky Way is to be drawn from real Gaia stars plus a data-derived glow.)
+
+  // constellation lines (d3-celestial, BSD-3-Clause, Olaf Frohn)
+  const eq = (raDeg, decDeg, r) => { const a = raDeg * DEG, d = decDeg * DEG; return [Math.cos(d) * Math.cos(a) * r, Math.cos(d) * Math.sin(a) * r, Math.sin(d) * r]; };
+  const pts = [];
+  for (const segs of Object.values(conJson.lines)) for (const line of segs) for (let k = 0; k + 1 < line.length; k++) pts.push(...eq(line[k][0], line[k][1], SKY_R * 0.997), ...eq(line[k + 1][0], line[k + 1][1], SKY_R * 0.997));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  sky.conLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x6f86c6, transparent: true, opacity: 0.32, depthWrite: false }));
+  celestial.add(sky.conLines);
+  sky.conNames = conJson.names.filter((c) => c.rank <= 2).map((c) => ({ name: c.name, v: new THREE.Vector3(...eq(c.ra, c.dec, SKY_R * 0.997)) }));
+}
+function setCelestialMatrix(lst, phi, P) {
+  const sL = Math.sin(lst), cL = Math.cos(lst), sp = Math.sin(phi), cp = Math.cos(phi);
+  // rows: scene x = east, y = up, z = -north (same as updateSkyPositions); then precession P
+  const M = new THREE.Matrix4().set(
+    -sL, cL, 0, 0,
+    cp * cL, cp * sL, sp, 0,
+    sp * cL, sp * sL, -cp, 0,
+    0, 0, 0, 1);
+  const Pm = new THREE.Matrix4().set(P[0][0], P[0][1], P[0][2], 0, P[1][0], P[1][1], P[1][2], 0, P[2][0], P[2][1], P[2][2], 0, 0, 0, 0, 1);
+  celestial.matrix.multiplyMatrices(M, Pm);
+  celestial.matrixWorldNeedsUpdate = true;
+}
+let showLines = true, showMW = true;
+
+let lat = 20.6, lon = 78.9; // default if we can't guess; user can change
+try {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  const guess = { 'Asia/Kolkata': [20.6, 78.9], 'Asia/Calcutta': [20.6, 78.9], 'Europe/London': [51.5, -0.1], 'America/New_York': [40.7, -74.0], 'America/Los_Angeles': [34.0, -118.2], 'Europe/Berlin': [52.5, 13.4], 'Asia/Singapore': [1.35, 103.8], 'Australia/Sydney': [-33.9, 151.2] }[tz];
+  if (guess) [lat, lon] = guess;
+} catch (_) { /* keep default */ }
+$('lat').value = lat; $('lon').value = lon;
+
+let showFaint = false;
+function lstRad(date, lonDeg) {
+  const jd = date.getTime() / 86400000 + 2440587.5;
+  const gmst = 280.46061837 + 360.98564736629 * (jd - 2451545.0);
+  return (((gmst + lonDeg) % 360) + 360) % 360 * DEG;
+}
+// Catalogue positions are J2000/ICRS. The sky tonight is turned slightly by precession (~0.37 deg since 2000),
+// so every position goes through P (J2000 -> equator of date, tested against Meeus example 21.b), then
+// local sidereal time and latitude, then atmospheric refraction near the horizon.
+function updateSkyPositions() {
+  const now = new Date();
+  const lst = lstRad(now, lon);
+  const P = precessionMatrix(julianDate(now));
+  const phi = lat * DEG, sp = Math.sin(phi), cp = Math.cos(phi), sL = Math.sin(lst), cL = Math.cos(lst);
+  const pos = sky.stars.geometry.attributes.position.array;
+  for (let i = 0; i < N; i++) {
+    const e = applyMat(P, unitVec(S.ra[i], S.dec[i]));
+    const hx = cL * e[0] + sL * e[1]; // component along the local meridian
+    let up = sp * e[2] + cp * hx;
+    const north = cp * e[2] - sp * hx;
+    const east = -sL * e[0] + cL * e[1];
+    // refraction lifts stars near the horizon (about half a degree at the horizon itself)
+    const alt = Math.asin(Math.max(-1, Math.min(1, up)));
+    const altR = alt + refractionDeg(alt / DEG) * DEG;
+    const horiz = Math.hypot(east, north) || 1, k = Math.cos(altR) / horiz;
+    up = Math.sin(altR);
+    pos[i * 3] = east * k * SKY_R; pos[i * 3 + 1] = up * SKY_R; pos[i * 3 + 2] = -north * k * SKY_R;
+    sky.alt[i] = altR;
+  }
+  sky.stars.geometry.attributes.position.needsUpdate = true;
+  sky.rings.geometry.setAttribute('position', sky.stars.geometry.attributes.position);
+  setCelestialMatrix(lst, phi, P);
+  updateSkyStyle();
+}
+function updateSkyStyle() {
+  const g = sky.stars.geometry.attributes, rg = sky.rings.geometry.attributes;
+  const year = nowYear();
+  for (let i = 0; i < N; i++) {
+    const m = S.mag[i];
+    const visible = S.vis[i] || showFaint;
+    const above = sky.alt[i] > -0.5 * DEG;
+    // atmospheric extinction: fade within ~8 degrees of the horizon
+    const ext = Math.min(1, Math.max(0, (sky.alt[i] / DEG + 0.5) / 8));
+    let size = Math.max(2.6, 20 * Math.pow(10, -0.12 * (m + 1.5)));
+    let alpha = Math.min(1, Math.max(0.35, 0.45 + (6.5 - m) / 6)) * (0.25 + 0.75 * ext);
+    if (!S.vis[i]) { size = 2.2; alpha = 0.35; }
+    if (!visible || !above) { size = 0; alpha = 0; }
+    g.size.array[i] = size * DPR; g.alpha.array[i] = alpha;
+    g.color.array.set(S.rgb.subarray(i * 3, i * 3 + 3), i * 3);
+    const st = visible && above ? reachedState(i, active, year) : 0;
+    g.reached.array[i] = st;
+    rg.size.array[i] = st ? Math.max(9, size * 1.9) * DPR : 0;
+    rg.alpha.array[i] = 1; rg.reached.array[i] = st;
+  }
+  for (const k of ['size', 'alpha', 'reached', 'color']) g[k].needsUpdate = true;
+  for (const k of ['size', 'alpha', 'reached']) rg[k].needsUpdate = true;
+}
+// look-around controls
+let yaw = 180 * DEG, pitch = 35 * DEG; // start facing south, looking up
+function applySkyCam() {
+  pitch = Math.max(-10 * DEG, Math.min(89.9 * DEG, pitch));
+  const d = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+  sky.cam.position.set(0, 0, 0); sky.cam.lookAt(d);
+}
+applySkyCam();
+
+// =====================================================================
+// SPACE VIEW: the neighbourhood from outside, in light-years
+// =====================================================================
+const space = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 20000) };
+space.scene.background = new THREE.Color('#03050b');
+space.cam.position.set(150, 110, 190);
+space.controls = new OrbitControls(space.cam, renderer.domElement);
+space.controls.enableDamping = true; space.controls.minDistance = 5; space.controls.maxDistance = 2500;
+space.controls.enabled = false;
+const NEAR_LY = 130;
+space.idx = []; for (let i = 0; i < N; i++) if (S.d50[i] <= NEAR_LY) space.idx.push(i);
+space.stars = makePoints(space.idx.length, starFrag);
+space.rings = makePoints(space.idx.length, ringFrag);
+space.stars.material.uniforms.uTint.value = 0.65; // reached stars turn signal-blue
+space.stars.material.uniforms.uTwinkle.value = 0;
+space.scene.add(space.stars, space.rings);
+space.xyz = new Float32Array(space.idx.length * 3);
+// equatorial -> scene: x = toward RA 0, y = north celestial pole, z = toward RA 6h (flipped for right-handedness)
+function eqVec(ra, dec, d) { return [Math.cos(dec) * Math.cos(ra) * d, Math.sin(dec) * d, -Math.cos(dec) * Math.sin(ra) * d]; }
+{
+  const p = space.stars.geometry.attributes.position.array;
+  space.idx.forEach((i, k) => { const v = eqVec(S.ra[i], S.dec[i], S.d50[i]); p.set(v, k * 3); space.xyz.set(v, k * 3); });
+  space.rings.geometry.setAttribute('position', space.stars.geometry.attributes.position);
+}
+// the Sun / Earth
+{
+  const sun = makePoints(1, starFrag);
+  const a = sun.geometry.attributes; a.size.array[0] = 22 * DPR; a.alpha.array[0] = 1; a.color.array.set([1, 0.93, 0.75]);
+  space.scene.add(sun);
+}
+// distance rings on the ecliptic plane + Earth transit zone
+const eclNormal = new THREE.Vector3(...eqVec(-Math.PI / 2, Math.PI / 2 - OBLIQ, 1)).normalize(); // ecliptic north pole: RA 18h, Dec +66.56
+const eclGroup = new THREE.Group();
+eclGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), eclNormal);
+space.scene.add(eclGroup);
+for (const r of [25, 50, 100]) {
+  const g = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 181 }, (_, k) => new THREE.Vector3(Math.cos(k * 2 * DEG) * r, 0, Math.sin(k * 2 * DEG) * r)));
+  eclGroup.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x5a6a99, transparent: true, opacity: 0.28 })));
+}
+{
+  // the transit zone is a very thin wedge (+/-0.27 deg) around the ecliptic plane: drawn as a faint amber sheet
+  const g = new THREE.RingGeometry(0.5, NEAR_LY, 128, 1);
+  g.rotateX(-Math.PI / 2);
+  const m = new THREE.MeshBasicMaterial({ color: 0xffc978, transparent: true, opacity: 0.016, side: THREE.DoubleSide, depthWrite: false });
+  eclGroup.add(new THREE.Mesh(g, m));
+}
+// the expanding wavefront
+const shellMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  uniforms: { uCol: { value: new THREE.Color('#7fd6ff') } },
+  vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
+  fragmentShader: `uniform vec3 uCol; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 2.5); gl_FragColor = vec4(uCol * 0.8, 0.015 + f*0.32); }`,
+});
+const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), shellMat);
+space.scene.add(shell);
+// beamed message: a line toward the target with a pulse
+const beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]), new THREE.LineBasicMaterial({ color: 0xffc978 }));
+const beamHead = makePoints(1, starFrag);
+{ const a = beamHead.geometry.attributes; a.size.array[0] = 16 * DPR; a.alpha.array[0] = 1; a.color.array.set([1, 0.8, 0.5]); }
+space.scene.add(beam, beamHead);
+
+// ---------- glow (bloom) per scene ----------
+const NO_BLOOM = new URLSearchParams(location.search).has('nobloom'); // debug switch
+function makeComposer(scene, cam, strength) {
+  const c = new EffectComposer(renderer);
+  c.addPass(new RenderPass(scene, cam));
+  // threshold keeps the dark sky dark; only star cores bloom
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), strength, 0.5, 0.28);
+  c.addPass(bloom);
+  c.addPass(new OutputPass());
+  return c;
+}
+sky.composer = makeComposer(sky.scene, sky.cam, 0.55);
+space.composer = makeComposer(space.scene, space.cam, 0.4);
+
+// ---------- selection marker (a thin white ring around the chosen star) ----------
+function makeMarker() {
+  const m = makePoints(1, ringFrag);
+  m.material.uniforms.uRing.value = new THREE.Color('#ffffff');
+  const a = m.geometry.attributes; a.reached.array[0] = 1; a.alpha.array[0] = 1; a.size.array[0] = 0;
+  return m;
+}
+sky.marker = makeMarker(); sky.scene.add(sky.marker);
+space.marker = makeMarker(); space.scene.add(space.marker);
+function placeMarker() {
+  for (const [v, mk] of [['sky', sky.marker], ['space', space.marker]]) {
+    const a = mk.geometry.attributes;
+    if (selected == null) { a.size.array[0] = 0; a.size.needsUpdate = true; continue; }
+    let p;
+    if (v === 'sky') { const s = sky.stars.geometry.attributes.position.array; p = [s[selected * 3], s[selected * 3 + 1], s[selected * 3 + 2]]; }
+    else if (S.d50[selected] <= NEAR_LY) { const k = space.idx.indexOf(selected); p = [space.xyz[k * 3], space.xyz[k * 3 + 1], space.xyz[k * 3 + 2]]; }
+    if (!p) { a.size.array[0] = 0; a.size.needsUpdate = true; continue; }
+    a.position.array.set(p); a.position.needsUpdate = true;
+    a.size.array[0] = 30 * DPR; a.size.needsUpdate = true;
+  }
+}
+
+let spaceYear = nowYear();
+function updateSpace() {
+  const ev = active;
+  const g = space.stars.geometry.attributes, rg = space.rings.geometry.attributes;
+  space.idx.forEach((i, k) => {
+    const M = S.absMag[i];
+    // most neighbours are faint red dwarfs (M ~ 10-16): keep them small and dim so bright stars stand out
+    const size = Math.max(1.3, Math.min(10, 1.6 + (8 - M) * 0.6));
+    g.size.array[k] = size * DPR;
+    g.alpha.array[k] = Math.max(0.14, Math.min(1, 0.2 + (10 - M) / 9));
+    g.color.array.set(S.rgb.subarray(i * 3, i * 3 + 3), k * 3);
+    const st = reachedState(i, ev, spaceYear);
+    g.reached.array[k] = st; rg.reached.array[k] = st; rg.alpha.array[k] = 1;
+    // rings only for planetary systems the signal has reached
+    rg.size.array[k] = st && S.planets[i].length ? Math.max(10, size * 2.2) * DPR : 0;
+  });
+  for (const k of ['size', 'alpha', 'reached', 'color']) g[k].needsUpdate = true;
+  for (const k of ['size', 'alpha', 'reached']) rg[k].needsUpdate = true;
+  const r = ev && ev.t != null ? Math.max(0, spaceYear - ev.t) : 0;
+  const leak = ev && ev.kind === 'leak' && ev.t != null;
+  shell.visible = leak && r > 0; shell.scale.setScalar(Math.max(r, 0.001));
+  const beamed = ev && ev.kind === 'beamed';
+  beam.visible = beamHead.visible = beamed && r > 0;
+  if (beamed) {
+    const ti = starIndexByName.get(ev.target);
+    const dir = new THREE.Vector3(...eqVec(S.ra[ti], S.dec[ti], 1));
+    const head = dir.clone().multiplyScalar(Math.min(r, S.d50[ti]));
+    beam.geometry.setFromPoints([new THREE.Vector3(), head]);
+    beamHead.geometry.attributes.position.array.set([head.x, head.y, head.z]);
+    beamHead.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
+// ---------- events UI ----------
+const evBar = $('events');
+for (const ev of events) {
+  const b = document.createElement('button');
+  b.className = 'chip'; b.dataset.id = ev.id; b.setAttribute('aria-pressed', ev === active);
+  b.textContent = ev.label + (ev.t ? ` · ${ev.id === 'atu2008' ? 2008 : new Date(ev.date).getUTCFullYear()}` : '');
+  if (ev.id === 'birthday') {
+    b.textContent = 'Your birthday';
+    const inp = document.createElement('input'); inp.type = 'date'; inp.max = new Date().toISOString().slice(0, 10); inp.min = '1900-01-01';
+    inp.addEventListener('click', (e) => e.stopPropagation());
+    inp.addEventListener('change', () => { if (inp.value) { ev.t = dateToYear(new Date(inp.value + 'T12:00:00Z')); select(ev); } });
+    b.appendChild(inp);
+  }
+  b.addEventListener('click', () => { if (ev.t != null) select(ev); else b.querySelector('input')?.showPicker?.(); });
+  evBar.appendChild(b);
+}
+function select(ev) {
+  active = ev;
+  evBar.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.id === ev.id));
+  spaceYear = nowYear();
+  // our star census is complete only to 130 ly, so the timeline stops when the signal gets there
+  $('year').min = Math.floor(ev.t);
+  $('year').max = ev.kind === 'beamed' ? Math.ceil(ev.t + 460) : (ev.t + NEAR_LY).toFixed(1);
+  $('year').value = spaceYear;
+  refresh();
+}
+function computeStats(ev, year) {
+  let all = 0, naked = 0, planetSys = 0, planets = 0, etz = 0, latest = -1, latestT = -Infinity;
+  for (let i = 0; i < N; i++) {
+    if (reachedState(i, ev, year) !== 1) continue;
+    all++; if (S.vis[i]) naked++;
+    if (S.planets[i].length) { planetSys++; planets += S.planets[i].length; }
+    if (S.etz[i]) etz++;
+    const a = arrival(i, ev);
+    if ((S.vis[i] || S.planets[i].length) && a.t > latestT && !S.name[i].startsWith('Gaia')) { latestT = a.t; latest = i; }
+  }
+  return { all, naked, planetSys, planets, etz, latest, latestT };
+}
+function refresh() {
+  const ev = active;
+  const year = view === 'space' ? spaceYear : nowYear();
+  const st = computeStats(ev, year);
+  const radius = year - ev.t;
+  const when = view === 'space' ? `By ${Math.floor(year)}` : 'Today';
+  if (ev.kind === 'beamed') {
+    const ti = starIndexByName.get(ev.target), a = arrival(ti, ev);
+    const [dLo, dHi] = ev.targetDistanceLy; const lo = ev.t + dLo, hi = ev.t + dHi; // sourced distance range (events.json)
+    $('stat').innerHTML = `${ev.blurb} The message is now <b>${radius.toFixed(1)} light-years</b> out. It reaches ${ev.target} somewhere <b>between ${Math.round(lo)} and ${Math.round(hi)}</b>.<span class="caveat">${ev.caveat}</span>`;
+  } else {
+    const L = st.latest >= 0 ? ` Most recently: <b>${S.name[st.latest]}</b> (${fmtWhen(st.latestT, (S.d84[st.latest] - S.d16[st.latest]) || null)}).` : '';
+    const edge = radius >= NEAR_LY - 0.05 ? ' <span class="caveat">Our star census is complete only out to 130 light-years, so we stop counting there.</span>' : '';
+    $('stat').innerHTML = `${when}, the ${ev.id === 'birthday' ? 'signals from your birthday are' : 'signal is'} <b>${radius.toFixed(1)} light-years</b> from Earth. It has passed <b>${fmtNum(st.all)} stars</b>, <b>${fmtNum(st.planetSys)} planetary systems</b> (${fmtNum(st.planets)} known planets) and <b>${st.naked} of the ${fmtNum(nakedTotal)} stars</b> you can see with the naked eye. <b>${st.etz}</b> of them could see Earth cross the Sun.${L}<span class="caveat">${ev.caveat}</span>${edge}`;
+  }
+  if (view === 'sky') updateSkyStyle(); else updateSpace();
+  $('yearLbl').textContent = Math.floor(spaceYear);
+  if (selected != null) showInfo(selected);
+}
+
+// ---------- info panel ----------
+let selected = null;
+const KM_PER_LY = 9.4607e12;
+const VOYAGER_YEARS_PER_LY = 17600; // Voyager 1 leaves the Solar System at ~17 km/s
+function fmtBig(n) {
+  if (n >= 1e12) { const v = n / 1e12; return `${v >= 100 ? fmtNum(Math.round(v)) : v.toFixed(1)} trillion`; }
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} billion`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} million`;
+  // estimates: two significant figures, never false precision like 346,755
+  const p = Math.pow(10, Math.max(0, Math.floor(Math.log10(n)) - 1));
+  return fmtNum(Math.round(n / p) * p);
+}
+function fmtErr(errLy) {
+  const days = errLy * 365.25;
+  if (days < 1) return `${Math.max(1, Math.round(days * 24))} light-hours`;
+  if (days < 60) return `${Math.round(days)} light-days`;
+  if (errLy < 2) return `${Math.round(errLy * 12)} light-months`;
+  return `${errLy.toFixed(errLy < 10 ? 1 : 0)} light-years`;
+}
+function seasonOf(t) {
+  const m = yearToDate(t).getUTCMonth();
+  return `${m < 4 ? 'early' : m < 8 ? 'mid' : 'late'} ${Math.floor(t)}`;
+}
+// one mini timeline per star: each event's journey from Earth to this star, with the uncertainty
+function timelineSvg(i) {
+  const rows = events.filter((e) => e.t != null).map((e) => ({ e, a: arrival(i, e) }));
+  const ends = rows.filter((r) => r.a).map((r) => r.a.hi);
+  const t0 = 1930, t1 = Math.min(2200, Math.max(2060, ...ends.map((x) => Math.ceil(x / 10) * 10 + 10)));
+  const W = 290, H = 22 * rows.length + 26, x = (t) => 8 + (Math.min(t1, Math.max(t0, t)) - t0) / (t1 - t0) * (W - 16);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="When each signal reaches this star">`;
+  const now = nowYear();
+  s += `<line x1="${x(now)}" x2="${x(now)}" y1="4" y2="${H - 18}" stroke="#ffffff" stroke-opacity=".35" stroke-dasharray="2 3"/>`;
+  s += `<text x="${x(now)}" y="${H - 6}" fill="#8d97b5" font-size="9" text-anchor="middle">today</text>`;
+  s += `<text x="8" y="${H - 6}" fill="#8d97b5" font-size="9">${t0}</text><text x="${W - 8}" y="${H - 6}" fill="#8d97b5" font-size="9" text-anchor="end">${t1}</text>`;
+  rows.forEach(({ e, a }, k) => {
+    const y = 12 + k * 22;
+    if (!a) { s += `<text x="8" y="${y + 3}" fill="#5d6685" font-size="9">${e.label}: not aimed here</text>`; return; }
+    const reached = a.hi <= now;
+    const col = reached ? '#7fd6ff' : '#ffc978';
+    s += `<line x1="${x(e.t)}" x2="${x(a.t)}" y1="${y}" y2="${y}" stroke="${col}" stroke-opacity=".55" stroke-width="2"/>`;
+    s += `<circle cx="${x(e.t)}" cy="${y}" r="2.5" fill="#e8ecf7"/>`;
+    if (a.err && a.hi - a.lo > 0.3) s += `<rect x="${x(a.lo)}" y="${y - 4}" width="${Math.max(1.5, x(a.hi) - x(a.lo))}" height="8" rx="2" fill="${col}" fill-opacity=".3"/>`;
+    s += a.t > t1 ? `<text x="${W - 8}" y="${y + 3}" fill="${col}" font-size="10" text-anchor="end">→</text>` : `<circle cx="${x(a.t)}" cy="${y}" r="3.5" fill="${col}"/>`;
+  });
+  return s + '</svg>';
+}
+// stars known only by a catalogue number get a friendly title; the number stays visible underneath
+const isCatalogue = (i) => /^(Gaia|HIP |Gl |GJ |LHS|LP |G )/.test(S.name[i]) && !/[a-zA-Z]{4,} /.test(S.name[i].replace(/^(Gaia EDR3|Gaia DR3)/, ''));
+function displayName(i) {
+  if (!isCatalogue(i)) return S.name[i];
+  const t = S.type[i] || '';
+  const kind = /white dwarf/.test(t) ? 'white dwarf' : /brown dwarf/.test(t) ? 'brown dwarf' : /red dwarf/.test(t) ? 'red dwarf' : /orange/.test(t) ? 'orange star' : /yellow/.test(t) ? 'yellow star' : 'star';
+  return `An unnamed ${kind}`;
+}
+// a visible star whose distance has not been reliably measured: say so instead of inventing dates
+function showNoDistance(i) {
+  selected = i; placeMarker();
+  const where = view === 'sky' ? (sky.alt[i] > 0 ? `${(sky.alt[i] / DEG).toFixed(0)}° above your horizon right now` : 'below your horizon right now') : '';
+  $('info').innerHTML = `<button class="close" aria-label="Close">×</button>
+    <h2>${displayName(i)}</h2>
+    <div class="sub">${[isCatalogue(i) && S.name[i], S.con[i] && `In ${S.con[i]}`, where].filter(Boolean).join(' · ')}</div>
+    ${S.type[i] ? `<p class="type">${S.type[i][0].toUpperCase()}${S.type[i].slice(1)}.</p>` : ''}
+    <div><span class="tag">You can see it without a telescope</span></div>
+    <div class="dist"><span class="big">?</span> <span>distance not reliably measured</span></div>
+    <p class="explain">The satellite measurement of this star's distance is too uncertain to use, so we can't say when, or whether, our broadcasts have reached it. We won't guess.</p>`;
+  $('info').classList.add('on');
+  $('info').querySelector('.close').onclick = () => { $('info').classList.remove('on'); selected = null; placeMarker(); };
+}
+function showInfo(i) {
+  selected = i;
+  placeMarker();
+  if (isNaN(S.d50[i])) return showNoDistance(i);
+  const d = S.d50[i], err = S.hasErr[i] ? (S.d84[i] - S.d16[i]) / 2 : null;
+  const dTxt = d < 20 ? d.toFixed(2) : d < 100 ? d.toFixed(1) : Math.round(d);
+  const tags = [];
+  tags.push(S.vis[i] ? '<span class="tag">You can see it without a telescope</span>' : '<span class="tag">Too faint to see without a telescope</span>');
+  if (S.planets[i].length) tags.push(`<span class="tag hot">${S.planets[i].length} known planet${S.planets[i].length > 1 ? 's' : ''}</span>`);
+  if (S.etz[i]) tags.push('<span class="tag hot">Can see Earth cross the Sun</span>');
+  let evHtml = '';
+  for (const ev of events) {
+    if (ev.t == null) continue;
+    const a = arrival(i, ev);
+    if (!a) { evHtml += `<div class="ev"><b>${ev.label}</b><br><span class="muted">Beamed at ${ev.target}, not at this star, so it will never arrive here.</span></div>`; continue; }
+    const width = a.err ? a.hi - a.lo : null;
+    const now = nowYear();
+    const past = (a.err ? a.hi : a.t) <= now, maybe = a.err && a.lo <= now && a.hi > now;
+    const when = fmtWhen(a.t, width);
+    const ago = Math.round(now - a.t), wait = Math.round(a.t - now);
+    const txt = past ? `Reached it <span class="when">${when}</span>${ago >= 1 ? ` <span class="muted">(${ago} year${ago > 1 ? 's' : ''} ago)</span>` : ''}`
+      : maybe ? `Arriving <span class="when">right about now</span> <span class="muted">(${when})</span>`
+      : `Will reach it <span class="when future">${when}</span> <span class="muted">(in ${wait} year${wait > 1 ? 's' : ''})</span>`;
+    evHtml += `<div class="ev"><b>${ev.label}</b> <span class="muted">· ${ev.id === 'birthday' ? 'your birthday' : new Date(ev.date).getUTCFullYear()}</span><br>${txt}</div>`;
+  }
+  const where = view === 'sky' ? (sky.alt[i] > 0 ? `${(sky.alt[i] / DEG).toFixed(0)}° above your horizon right now` : 'below your horizon right now') : '';
+  const src = S.src[i] === 'GCNS' ? 'Gaia space telescope (ESA)' : S.src[i] === 'HIP2' ? 'Hipparcos satellite (ESA)' : S.src[i] === 'CURATED' ? 'Gaia measurement of its companion star (see credits)' : 'HYG star catalogue';
+  const type = S.type[i] ? `${S.type[i][0].toUpperCase()}${S.type[i].slice(1)}${S.typeEst[i] ? ' (estimated from its brightness)' : ''}.` : '';
+  $('info').innerHTML = `<button class="close" aria-label="Close">×</button>
+    <h2>${displayName(i)}</h2>
+    <div class="sub">${[isCatalogue(i) && S.name[i], S.con[i] && `In ${S.con[i]}`, where].filter(Boolean).join(' · ')}</div>
+    ${type ? `<p class="type">${type}</p>` : ''}
+    <div>${tags.join('')}</div>
+    <div class="dist"><span class="big">${dTxt}</span> <span>light-years away</span></div>
+    <p class="explain">A light-year is how far light travels in a year. Light from ${isCatalogue(i) ? 'this star' : S.name[i]} takes ${dTxt} years to reach us, so tonight you see it as it was in <b>${seasonOf(nowYear() - d)}</b>.</p>
+    <p class="explain">That is about <b>${fmtBig(d * KM_PER_LY)} km</b>. Voyager 1, the fastest spacecraft leaving the Solar System, would need about <b>${fmtBig(d * VOYAGER_YEARS_PER_LY)} years</b> to get there.</p>
+    <p class="explain muted">${err != null ? `Measured by the ${src} to within ± ${fmtErr(err)}.` : `Distance from the ${src}; less precise than Gaia, so arrival dates are approximate.`}</p>
+    <h3>When our signals get there</h3>
+    ${timelineSvg(i)}
+    ${evHtml}
+    ${S.planets[i].length ? `<h3>Known planets</h3><p class="explain">${S.planets[i].slice(0, 8).join(', ')}${S.planets[i].length > 8 ? '…' : ''}</p>` : ''}
+    ${S.etz[i] ? `<p class="explain muted">This star sits in Earth's transit zone: from there, Earth passes in front of the Sun once a year, so astronomers there could spot our planet the way we spot theirs.</p>` : ''}`;
+  $('info').classList.add('on');
+  $('info').querySelector('.close').onclick = () => { $('info').classList.remove('on'); selected = null; placeMarker(); };
+}
+
+// ---------- picking ----------
+const v3 = new THREE.Vector3();
+function nearestStar(x, y, radius) {
+  let best = -1, bestD = radius * radius;
+  if (view === 'sky') {
+    const pos = sky.stars.geometry.attributes.position.array, size = sky.stars.geometry.attributes.size.array;
+    for (let i = 0; i < N; i++) {
+      if (size[i] === 0) continue;
+      v3.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).project(sky.cam);
+      if (v3.z > 1) continue;
+      const sx = (v3.x + 1) / 2 * innerWidth, sy = (1 - v3.y) / 2 * innerHeight;
+      const dd = (sx - x) ** 2 + (sy - y) ** 2 - (6 - S.mag[i]) * 6; // prefer brighter stars
+      if (dd < bestD) { bestD = dd; best = i; }
+    }
+  } else {
+    space.idx.forEach((i, k) => {
+      v3.set(space.xyz[k * 3], space.xyz[k * 3 + 1], space.xyz[k * 3 + 2]).project(space.cam);
+      if (v3.z > 1) return;
+      const sx = (v3.x + 1) / 2 * innerWidth, sy = (1 - v3.y) / 2 * innerHeight;
+      const dd = (sx - x) ** 2 + (sy - y) ** 2 - (12 - S.absMag[i]) * 3;
+      if (dd < bestD) { bestD = dd; best = i; }
+    });
+  }
+  return best;
+}
+function pick(x, y) { const i = nearestStar(x, y, 18); if (i >= 0) showInfo(i); }
+
+// hover: show the star's name next to the cursor (desktop)
+const tip = document.createElement('div'); tip.className = 'tip'; document.body.appendChild(tip);
+let hoverAt = 0;
+function hover(e) {
+  if (e.pointerType !== 'mouse' || dragging) { tip.style.display = 'none'; return; }
+  const now = performance.now(); if (now - hoverAt < 60) return; hoverAt = now;
+  const i = nearestStar(e.clientX, e.clientY, 14);
+  renderer.domElement.style.cursor = i >= 0 ? 'pointer' : (view === 'sky' ? 'grab' : 'default');
+  if (i < 0) { tip.style.display = 'none'; return; }
+  const st = reachedState(i, active, view === 'space' ? spaceYear : nowYear());
+  tip.innerHTML = `${S.name[i]} <span>${isNaN(S.d50[i]) ? 'distance unknown' : (S.d50[i] < 100 ? S.d50[i].toFixed(1) : Math.round(S.d50[i])) + ' light-years'}${st === 1 ? ' · reached' : ''}</span>`;
+  tip.style.left = e.clientX + 14 + 'px'; tip.style.top = e.clientY + 14 + 'px'; tip.style.display = 'block';
+}
+
+// ---------- input: drag to look, wheel or pinch to zoom ----------
+let dragging = false, moved = false, px = 0, py = 0;
+const pointers = new Map(); let pinchD = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  dragging = true; moved = false; px = e.clientX; py = e.clientY;
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinchD = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+});
+addEventListener('pointermove', (e) => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (!dragging) { hover(e); return; }
+  if (view === 'sky' && pointers.size === 2) {
+    const [a, b] = [...pointers.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinchD) { sky.cam.fov = Math.max(1.5, Math.min(100, sky.cam.fov * pinchD / d)); sky.cam.updateProjectionMatrix(); }
+    pinchD = d; moved = true; return;
+  }
+  const dx = e.clientX - px, dy = e.clientY - py;
+  if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+  if (view === 'sky' && moved) {
+    const k = sky.cam.fov / innerHeight * DEG;
+    yaw -= dx * k; pitch += dy * k; applySkyCam(); px = e.clientX; py = e.clientY;
+    if (selected != null) placeMarker();
+  }
+});
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinchD = 0;
+  if (dragging && !moved && pointers.size === 0) pick(e.clientX, e.clientY);
+  if (pointers.size === 0) dragging = false;
+}
+addEventListener('pointerup', endPointer);
+addEventListener('pointercancel', endPointer);
+renderer.domElement.addEventListener('wheel', (e) => {
+  if (view !== 'sky') return;
+  e.preventDefault();
+  sky.cam.fov = Math.max(1.5, Math.min(100, sky.cam.fov * (1 + Math.sign(e.deltaY) * 0.1)));
+  sky.cam.updateProjectionMatrix();
+}, { passive: false });
+
+$('lat').addEventListener('change', () => { lat = +$('lat').value; updateSkyPositions(); updateWhere(); });
+$('lon').addEventListener('change', () => { lon = +$('lon').value; updateSkyPositions(); updateWhere(); });
+$('geo').addEventListener('click', () => navigator.geolocation?.getCurrentPosition((p) => {
+  lat = +p.coords.latitude.toFixed(2); lon = +p.coords.longitude.toFixed(2);
+  $('lat').value = lat; $('lon').value = lon; updateSkyPositions(); updateWhere();
+}));
+$('faint').addEventListener('change', () => { showFaint = $('faint').checked; updateSkyStyle(); });
+$('lines').addEventListener('change', () => { showLines = $('lines').checked; sky.conLines.visible = showLines; });
+$('mw').addEventListener('change', () => { showMW = $('mw').checked; if (glowMesh) glowMesh.visible = showMW; });
+function updateWhere() {
+  const t = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  $('where').textContent = `Your sky at ${t} · ${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
+}
+
+let view = 'sky';
+function setView(v) {
+  if (v === view) return;
+  const fade = $('fade');
+  fade.classList.add('on');
+  setTimeout(() => {
+    view = v;
+    $('vSky').setAttribute('aria-pressed', v === 'sky'); $('vSpace').setAttribute('aria-pressed', v === 'space');
+    space.controls.enabled = v === 'space';
+    $('timeline').classList.toggle('on', v === 'space');
+    $('legend').classList.toggle('on', v === 'space');
+    $('settings').style.display = v === 'sky' ? '' : 'none';
+    refresh(); placeMarker();
+    fade.classList.remove('on');
+  }, reduceMotion ? 0 : 260);
+}
+$('vSky').onclick = () => setView('sky');
+$('vSpace').onclick = () => setView('space');
+
+let playing = false;
+$('year').addEventListener('input', () => { spaceYear = +$('year').value; playing = false; $('play').textContent = 'Play'; refresh(); });
+$('play').addEventListener('click', () => {
+  playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play';
+  if (playing && (spaceYear >= +$('year').max - 0.5 || Math.abs(spaceYear - nowYear()) < 0.5)) spaceYear = active.t;
+});
+
+// keep the canvas and the glow buffers matched to the window; a page loaded while hidden starts at size 0
+let sizedW = 0, sizedH = 0;
+function fitToWindow() {
+  const w = innerWidth, h = innerHeight;
+  if (!w || !h || (w === sizedW && h === sizedH)) return;
+  const firstReal = sizedW === 0;
+  sizedW = w; sizedH = h;
+  renderer.setSize(w, h);
+  if (firstReal) {
+    // buffers created while the page had no size can stay broken: rebuild them once a real size exists
+    sky.composer = makeComposer(sky.scene, sky.cam, 0.55);
+    space.composer = makeComposer(space.scene, space.cam, 0.4);
+  }
+  sky.composer.setSize(w, h); space.composer.setSize(w, h);
+  for (const c of [sky.cam, space.cam]) { c.aspect = w / h; c.updateProjectionMatrix(); }
+}
+addEventListener('resize', fitToWindow);
+
+// ---------- labels ----------
+const labelsEl = $('labels');
+const skyLabelIdx = []; for (let i = 0; i < N; i++) if (S.vis[i] && S.mag[i] < 1.6 && !/^(HIP|Gaia|Gl |GJ)/.test(S.name[i])) skyLabelIdx.push(i);
+const spaceNamed = ['Proxima Centauri', 'Wolf 359', "Barnard's Star", 'TRAPPIST-1', "Teegarden's Star", "Van Maanen's Star", 'τ Ceti', 'ρ Coronae Borealis'];
+const spaceLabelIdx = space.idx.filter((i) => (S.vis[i] && S.mag[i] < 1.8) || spaceNamed.includes(S.name[i]));
+const spaceLabelK = new Map(space.idx.map((i, k) => [i, k]));
+const ringLabels = [25, 50, 100].map((r) => ({ r, v: new THREE.Vector3(r, 0, 0).applyQuaternion(eclGroup.quaternion) }));
+const pool = [];
+function drawLabels() {
+  let n = 0;
+  const put = (x, y, text, cls) => {
+    let el = pool[n]; if (!el) { el = document.createElement('div'); labelsEl.appendChild(el); pool[n] = el; }
+    el.className = 'lbl ' + (cls || ''); el.textContent = text; el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.display = ''; n++;
+  };
+  const onScreen = () => !(v3.z > 1 || Math.abs(v3.x) > 1 || Math.abs(v3.y) > 1);
+  const sx = () => (v3.x + 1) / 2 * innerWidth, sy = () => (1 - v3.y) / 2 * innerHeight;
+  if (view === 'sky') {
+    const pos = sky.stars.geometry.attributes.position.array, re = sky.stars.geometry.attributes.reached.array;
+    for (const i of skyLabelIdx) {
+      if (sky.alt[i] <= 0) continue;
+      v3.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).project(sky.cam);
+      if (onScreen()) put(sx(), sy(), S.name[i], re[i] ? 'reached' : '');
+    }
+    for (const c of compass) { v3.copy(c.v).project(sky.cam); if (onScreen()) put(sx() - 4, sy() - 12, c.t, 'compass'); }
+    if (showLines) for (const c of sky.conNames) {
+      v3.copy(c.v).applyMatrix4(celestial.matrix);
+      if (v3.y < 0.02 * SKY_R) continue; // below the horizon
+      v3.project(sky.cam); if (onScreen()) put(sx(), sy(), c.name, 'con');
+    }
+  } else {
+    for (const i of spaceLabelIdx) {
+      const k = spaceLabelK.get(i);
+      v3.set(space.xyz[k * 3], space.xyz[k * 3 + 1], space.xyz[k * 3 + 2]).project(space.cam);
+      if (onScreen()) put(sx(), sy(), S.name[i], reachedState(i, active, spaceYear) ? 'reached' : '');
+    }
+    for (const rl of ringLabels) { v3.copy(rl.v).project(space.cam); if (onScreen()) put(sx(), sy(), `${rl.r} light-years`, 'ring'); }
+    v3.set(0, 0, 0).project(space.cam);
+    if (onScreen()) put(sx(), sy(), 'Sun & Earth', 'home');
+  }
+  for (let k = n; k < pool.length; k++) pool[k].style.display = 'none';
+}
+
+// ---------- loop ----------
+updateSkyPositions();
+updateWhere();
+select(active);
+$('hint').remove();
+const clock = new THREE.Clock();
+let lastSkyUpdate = performance.now();
+function frame() {
+  fitToWindow();
+  const dt = clock.getDelta(), t = clock.elapsedTime;
+  for (const m of [sky.stars.material, space.stars.material]) m.uniforms.uTime.value = t;
+  if (view === 'space') {
+    if (playing) {
+      spaceYear = Math.min(+$('year').max, spaceYear + dt * 12); // 12 years per second
+      $('year').value = spaceYear;
+      if (spaceYear >= +$('year').max) { playing = false; $('play').textContent = 'Play'; }
+      refresh();
+    }
+    space.controls.update();
+    if (NO_BLOOM) renderer.render(space.scene, space.cam); else space.composer.render();
+  } else {
+    if (performance.now() - lastSkyUpdate > 30000) { updateSkyPositions(); updateWhere(); placeMarker(); lastSkyUpdate = performance.now(); } // the sky turns
+    const camDir = new THREE.Vector3(); sky.cam.getWorldDirection(camDir);
+    starTiles.update(camDir, sky.cam.fov * DEG, sky.cam.aspect, celestial.matrix, magLimitForFov(sky.cam.fov));
+    if (NO_BLOOM) renderer.render(sky.scene, sky.cam); else sky.composer.render();
+  }
+  drawLabels();
+  if (!DRIVE) requestAnimationFrame(frame);
+}
+// debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
+const DRIVE = new URLSearchParams(location.search).has('drive');
+if (DRIVE) setInterval(frame, 120);
+frame();

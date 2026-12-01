@@ -1,0 +1,46 @@
+{
+  "note": "Each event lists its sources. Times are UTC.",
+  "events": [
+    {
+      "id": "olympics1936",
+      "label": "Berlin Olympics on TV",
+      "date": "1936-08-01T12:00:00Z",
+      "datePrecision": "day",
+      "kind": "leak",
+      "blurb": "The world's first regular TV service, Fernsehsender Paul Nipkow, broadcast the opening of the Berlin Olympics live. About 160,000 people watched in public TV rooms.",
+      "caveat": "Early TV transmitters were weak. This shows where the wavefront is, not whether anyone could detect it.",
+      "sources": ["https://www.bundesarchiv.de/themen-entdecken/online-entdecken/themenbeitraege/die-olympischen-sommerspiele-1936-in-rundfunk-fernsehen-und-film/"]
+    },
+    {
+      "id": "apollo11",
+      "label": "Moon landing",
+      "date": "1969-07-21T02:56:15Z",
+      "datePrecision": "second",
+      "kind": "leak",
+      "blurb": "Neil Armstrong stepped onto the Moon at 02:56:15 UTC, watched live by hundreds of millions of people. The broadcast left Earth at the speed of light.",
+      "caveat": "TV leakage this old is far too faint for any telescope we know of to pick out at these distances.",
+      "sources": ["https://www.planetary.org/space-missions/apollo-11", "https://airandspace.si.edu/apollo-11-timeline"]
+    },
+    {
+      "id": "atu2008",
+      "label": "Beatles beamed to Polaris",
+      "date": "2008-02-05T00:00:00Z",
+      "datePrecision": "minute",
+      "kind": "beamed",
+      "target": "Polaris",
+      "targetDistanceLy": [445.5, 448],
+      "blurb": "NASA transmitted 'Across the Universe' from the 70-metre DSS-63 dish near Madrid straight at Polaris, the North Star, at 7 p.m. US Eastern time on 4 February 2008.",
+      "caveat": "A beamed message travels only toward its target. Polaris is about 445 to 448 light-years away (Gaia measurement of its companion star), so it arrives around 2453 to 2456.",
+      "sources": ["https://www.jpl.nasa.gov/news/nasa-and-the-beatles-celebrate-anniversaries-by-beaming-song-across-the-universe-into-deep-space", "https://www.livescience.com/11527-nasa-takes-beatles-universe-literally.html", "https://cfa.harvard.edu/news/polaris-north-star"]
+    },
+    {
+      "id": "birthday",
+      "label": "The day you were born",
+      "date": null,
+      "datePrecision": "day",
+      "kind": "leak",
+      "blurb": "Every radio, TV and radar signal on Earth that day is still travelling outward.",
+      "caveat": "Leakage from a single day is unimaginably faint by the time it reaches another star."
+    }
+  ]
+}

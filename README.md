@@ -1,0 +1,49 @@
+# Who Has Heard Us?
+
+An interactive map of the real night sky that shows which stars Earth's broadcasts have already reached, and when the rest will hear us.
+
+Every radio and TV signal ever sent is still travelling outward at the speed of light. Pick a moment (the Moon landing, the 1936 Olympics on TV, the Beatles song NASA beamed at Polaris, or your birthday) and tap any star to see whether that signal has reached it yet, with honest error bars.
+
+## What is in here
+
+| Path | What it is |
+| --- | --- |
+| `web/` | The site: static HTML + JavaScript (three.js), no build step |
+| `web/data/` | Generated star table, events (each with sources), constellations |
+| `web/tiles/` | Generated Gaia star tiles, streamed by view and zoom |
+| `pipeline/` | Python scripts that build the data from the catalogues |
+| `tests/` | Astronomy checks against published worked examples |
+| `sources/` | Downloaded catalogues (not committed, see below) |
+
+## Run it locally
+
+```
+python -m http.server 8765 --directory web
+```
+
+Then open http://localhost:8765. Debug switches: `?nobloom` (no glow pass), `?drive` (timer-driven frames for automated checks).
+
+## Rebuild the data
+
+```
+bash pipeline/fetch_catalogues.sh sources/catalogues
+python -I pipeline/build_web_data.py sources/catalogues web/data/stars.json
+python -I pipeline/fetch_gaia_sync.py sources/gaia L2 L3 glow
+python -I pipeline/build_tiles.py sources/gaia sources/catalogues/gcns_45pc.tsv web/tiles L1 L2 L3
+python -I pipeline/build_glow.py sources/gaia web/data
+```
+
+## Checks
+
+```
+node tests/astro.test.mjs
+python -I pipeline/validate_distances.py sources/catalogues
+```
+
+- Precession reproduces Meeus, *Astronomical Algorithms*, Example 21.b to 6 decimal places.
+- Distances to well-known stars match references within 0.1% (Hipparcos bright binaries excepted).
+- Stars currently in Earth's transit zone within 100 pc: 1,425 here vs 1,402 in Kaltenegger & Faherty 2021.
+
+## Data and credits
+
+Gaia (ESA/Gaia/DPAC), Gaia Catalogue of Nearby Stars (Gaia Collaboration 2021), Hipparcos new reduction (van Leeuwen 2007), HYG Database v4.1 (astronexus, CC BY-SA 4.0), NASA Exoplanet Archive, d3-celestial constellation data (Olaf Frohn, BSD-3-Clause), Earth transit zone after Kaltenegger & Faherty 2021, *Nature* 594, 505. Gaia archive data is for non-commercial use with credit.

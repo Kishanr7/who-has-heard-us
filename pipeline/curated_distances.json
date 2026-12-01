@@ -1,0 +1,10 @@
+{
+  "note": "Hand-checked distances that override catalogue values. Every entry needs a source.",
+  "stars": {
+    "Polaris": {
+      "d16": 445.5, "d50": 446.7, "d84": 448.0,
+      "why": "Hipparcos (433 ly) is superseded; Gaia's parallax of Polaris B gives ~445-448 ly.",
+      "sources": ["https://cfa.harvard.edu/news/polaris-north-star", "https://arxiv.org/pdf/2003.02326"]
+    }
+  }
+}

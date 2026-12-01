@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Who Has Heard Us</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #03050b; --ink: #e8ecf7; --muted: #8d97b5; --line: rgba(160,180,230,.16);
+    --panel: rgba(9,13,26,.78); --accent: #7fd6ff; --accent2: #ffc978; --reached: #7fd6ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+  #scene { position: fixed; inset: 0; }
+  canvas { display: block; touch-action: none; }
+  .glass { background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 16px; }
+  header { position: fixed; top: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; }
+  header > * { pointer-events: auto; }
+  .brand { padding: 14px 18px; max-width: 420px; }
+  .brand h1 { font-family: Fraunces, serif; font-weight: 600; font-size: 22px; margin: 0 0 4px; letter-spacing: .2px; }
+  .brand p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .views { display: flex; padding: 4px; gap: 4px; }
+  .views button, .chip { font: inherit; font-size: 13px; color: var(--ink); background: transparent; border: 0; padding: 8px 12px; border-radius: 12px; cursor: pointer; white-space: nowrap; }
+  .views button[aria-pressed="true"] { background: rgba(127,214,255,.16); color: var(--accent); }
+  footer { position: fixed; left: 16px; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 10px; align-items: center; pointer-events: none; }
+  footer > * { pointer-events: auto; }
+  .events { display: flex; gap: 6px; padding: 6px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .chip { border: 1px solid var(--line); }
+  .chip[aria-pressed="true"] { border-color: var(--accent); background: rgba(127,214,255,.12); color: var(--accent); }
+  .chip input { font: inherit; color: var(--ink); background: transparent; border: 0; color-scheme: dark; width: 128px; margin-left: 6px; }
+  .stat { padding: 12px 16px; max-width: 760px; font-size: 14px; line-height: 1.5; text-align: center; }
+  .stat b { color: var(--accent); font-weight: 600; }
+  .stat .caveat { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .timeline { display: none; align-items: center; gap: 10px; padding: 8px 14px; width: min(760px, 100%); }
+  .timeline.on { display: flex; }
+  .timeline input[type=range] { flex: 1; accent-color: var(--accent); }
+  .timeline button { font: inherit; color: var(--ink); background: rgba(127,214,255,.14); border: 0; border-radius: 10px; padding: 6px 12px; cursor: pointer; }
+  .timeline .yr { font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; font-weight: 600; }
+  #info { position: fixed; right: 16px; top: 96px; width: 330px; max-height: calc(100% - 300px); overflow: auto; padding: 16px 18px; display: none; }
+  #info.on { display: block; }
+  #info h2 { font-family: Fraunces, serif; font-weight: 600; font-size: 20px; margin: 0 0 2px; }
+  #info .sub { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  #info .row { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  #info .row span:first-child { color: var(--muted); }
+  #info .ev { padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.45; }
+  #info .ev .when { color: var(--accent); font-weight: 600; }
+  #info .ev .when.future { color: var(--accent2); }
+  #info .close { position: absolute; top: 10px; right: 12px; background: none; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; }
+  .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); margin: 2px 4px 2px 0; }
+  .tag.hot { color: var(--accent2); border-color: rgba(255,201,120,.4); }
+  #labels { position: fixed; inset: 0; pointer-events: none; }
+  .lbl { position: absolute; font-size: 11px; color: rgba(220,228,250,.72); transform: translate(8px, -50%); white-space: nowrap; text-shadow: 0 0 4px #000; }
+  .lbl.reached { color: var(--reached); }
+  .settings { position: fixed; left: 16px; top: 150px; padding: 10px 14px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
+  .settings label { display: flex; align-items: center; gap: 6px; }
+  .settings input[type=number] { width: 70px; font: inherit; color: var(--ink); background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; }
+  .settings button { font: inherit; color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; cursor: pointer; }
+  #info h3 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 16px 0 6px; font-weight: 600; }
+  #info .type { margin: 0 0 8px; font-size: 13px; line-height: 1.45; }
+  #info .dist { margin: 14px 0 4px; display: flex; align-items: baseline; gap: 8px; }
+  #info .dist .big { font-family: Fraunces, serif; font-size: 34px; font-weight: 600; color: var(--ink); line-height: 1; }
+  #info .dist span:last-child { color: var(--muted); font-size: 13px; }
+  #info .explain { font-size: 13px; line-height: 1.5; margin: 6px 0; }
+  #info .explain b { color: var(--ink); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .lbl.con { color: rgba(130,150,210,.55); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; transform: translate(-50%, -50%); }
+  .lbl.compass { color: var(--accent2); font-weight: 600; font-size: 12px; }
+  .lbl.ring { color: rgba(141,151,181,.7); font-size: 10px; }
+  .lbl.home { color: #ffe9b8; font-weight: 600; }
+  .tip { position: fixed; display: none; pointer-events: none; z-index: 5; font-size: 12px; padding: 5px 9px; border-radius: 8px; background: rgba(9,13,26,.88); border: 1px solid var(--line); color: var(--ink); white-space: nowrap; }
+  .tip span { color: var(--muted); margin-left: 6px; }
+  #where { color: var(--ink); font-size: 12px; font-weight: 500; }
+  #legend { position: fixed; left: 16px; top: 150px; padding: 10px 14px; font-size: 12px; color: var(--muted); display: none; flex-direction: column; gap: 6px; }
+  #legend.on { display: flex; }
+  #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
+  #fade { position: fixed; inset: 0; background: var(--bg); opacity: 0; pointer-events: none; transition: opacity .25s ease; z-index: 3; }
+  #fade.on { opacity: 1; }
+  .credits { position: fixed; right: 16px; bottom: 16px; max-width: 340px; padding: 8px 14px; font-size: 11.5px; line-height: 1.45; color: var(--muted); z-index: 2; }
+  .credits summary { cursor: pointer; color: var(--ink); font-size: 12px; }
+  .credits a { color: var(--accent); }
+  .credits p { margin: 6px 0; }
+  @media (max-width: 1100px) { .credits { bottom: auto; top: 76px; right: 16px; } }
+  @media (max-width: 720px) { .credits { top: 16px; right: 12px; max-width: calc(100% - 24px); } .credits:not([open]) { padding: 6px 10px; } }
+  .hint { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); color: var(--muted); font-size: 13px; }
+  @media (max-width: 720px) {
+    .brand { max-width: none; } .brand p { display: none; }
+    header { flex-direction: column; }
+    #info { left: 12px; right: 12px; width: auto; top: auto; bottom: 12px; max-height: 62vh; z-index: 4; }
+    .settings { top: 128px; left: 16px; padding: 8px 12px; }
+    .settings label:has(input[type=number]) { display: none; }
+    #legend { top: 128px; }
+    .stat { font-size: 12.5px; padding: 10px 12px; }
+    .stat .caveat { font-size: 11px; }
+    footer { left: 12px; right: 12px; bottom: 12px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="scene"></div>
+<div id="labels"></div>
+<div class="hint" id="hint">Loading 28,000 real stars…</div>
+
+<header>
+  <div class="brand glass">
+    <h1>Who has heard us?</h1>
+    <p>Every broadcast from Earth is still travelling outward at the speed of light. Pick a moment, then tap a star to see whether it has reached it yet.</p>
+  </div>
+  <div class="views glass" role="group" aria-label="View">
+    <button id="vSky" aria-pressed="true">Your sky</button>
+    <button id="vSpace" aria-pressed="false">From above</button>
+  </div>
+</header>
+
+<div id="fade"></div>
+<div class="glass" id="legend">
+  <span><i style="background:#7fd6ff"></i>Signal has reached it</span>
+  <span><i style="background:#f3e6cf"></i>Not yet</span>
+  <span><i style="border:1.5px solid #7fd6ff"></i>Reached, and has planets</span>
+  <span><i style="background:#ffc978;opacity:.6;border-radius:2px"></i>Earth transit zone</span>
+  <span>Drag to turn · scroll to zoom</span>
+</div>
+<div class="settings glass" id="settings">
+  <span id="where"></span>
+  <label>Lat <input type="number" id="lat" step="0.1" min="-90" max="90"></label>
+  <label>Lon <input type="number" id="lon" step="0.1" min="-180" max="180"></label>
+  <button id="geo">Use my location</button>
+  <label><input type="checkbox" id="lines" checked> Constellation lines</label>
+  <label><input type="checkbox" id="mw" checked> Milky Way glow</label>
+  <label><input type="checkbox" id="faint"> Show stars too faint to see</label>
+</div>
+
+<aside id="info" class="glass" aria-live="polite"></aside>
+
+<details class="credits glass" id="credits">
+  <summary>Data &amp; credits</summary>
+  <p><b>Stars:</b> Gaia Catalogue of Nearby Stars (Gaia Collaboration 2021) and Gaia mission data, ESA/Gaia/DPAC. Hipparcos new reduction (van Leeuwen 2007), ESA. HYG Database v4.1 by astronexus, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</p>
+  <p><b>Planets:</b> NASA Exoplanet Archive, operated by Caltech under contract with NASA.</p>
+  <p><b>Constellation lines and names:</b> d3-celestial, Copyright (c) 2015 Olaf Frohn, BSD 3-Clause licence.</p>
+  <p><b>Earth transit zone:</b> geometry after Kaltenegger &amp; Faherty 2021, <i>Nature</i> 594, 505.</p>
+  <p class="muted">Prototype. Event dates and figures are still being checked against primary sources.</p>
+</details>
+
+<footer>
+  <div class="timeline glass" id="timeline">
+    <button id="play">Play</button>
+    <input type="range" id="year" min="1900" max="2300" step="0.1">
+    <span class="yr" id="yearLbl"></span>
+  </div>
+  <div class="stat glass" id="stat"></div>
+  <div class="events glass" id="events" role="group" aria-label="Moment"></div>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

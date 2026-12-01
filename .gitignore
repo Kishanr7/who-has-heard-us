@@ -1,0 +1,11 @@
+# downloaded catalogues and raw Gaia query results (large; fetched by pipeline scripts)
+sources/
+# intermediate outputs
+*.part
+__pycache__/
+results.json
+# local tooling
+.claude/
+node_modules/
+.DS_Store
+Thumbs.db
