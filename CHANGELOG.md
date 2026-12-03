@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.15.0] - 2026-12-04
+
+### Added
+- Planets view: a small Earth globe that turns at the sidereal rate (15.041 degrees an hour against the stars; the camera is fixed to the stars, so what you see is that turn), with the day/night line from the Sun's direction (`sunPosition`, about 0.01 degrees), a 30 degree lat/lon grid, and your place marked with a gold dot, plus how high or low the Sun is at your place (geometric, no refraction or twilight). It follows the clock and the time controls; above 1 day per second it is too fast to draw, and says so.
+- Coastlines from Natural Earth 110m (public domain, naturalearthdata.com), rounded to 0.1 degree (about 11 km, finer than the 110m data's own accuracy), 57 KB in `web/data/coast.json`, built by `pipeline/build_coast.py`. Credited in the data and credits box.
+- Tests: the sub-solar point (latitude 23.44 at the June 2024 solstice; 1 January 2024 12:00 UTC against almanac values, longitude within 0.15 degrees) and the sidereal rate.
+
 ## [0.14.0] - 2026-12-04
 
 ### Added

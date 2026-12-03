@@ -98,3 +98,10 @@ export function orbitalSpeedKmS(name, jd) {
   const r = Math.hypot(...orbitState(name, T).pos);
   return { speed: Math.sqrt(GM_SUN * (2 / (r * AU_M) - 1 / (a * AU_M))) / 1000, r, a };
 }
+// Greenwich mean sidereal time (Meeus eq. 12.4 low-order form) in degrees, and the point on Earth where the Sun is overhead.
+export const gmstDeg = (jd) => norm(280.46061837 + 360.98564736629 * (jd - 2451545.0));
+export function subSolarPoint(jd) {
+  const s = sunPosition(jd);
+  const lon = norm(s.ra / DEG - gmstDeg(jd) + 180) - 180; // east positive
+  return { latDeg: s.dec / DEG, lonDeg: lon };
+}
