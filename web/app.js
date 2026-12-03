@@ -212,7 +212,7 @@ sky.alt = new Float32Array(N + 1);
   // mountain ranges: three layers, sharp ridged peaks, hazier and lighter with distance (atmospheric perspective), erosion streaks,
   // a faint rim along each crest and moonlit faces. Each is an opaque band whose top edge follows ridged noise around the compass.
   const ridge = (R, base, amp, seed, cells, sharp, topCol, botCol, hazeMix, snow) => {
-    const SEG = 2160, pos = [], tt = [], az_ = [], idx = [];
+    const SEG = 2160, pos = [], tt = [], az_ = [], idx = [], tops = new Float32Array(SEG + 1);
     const hash = (n) => { const x = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
     const vnoise = (x, per) => { x = ((x % per) + per) % per; const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i % per) * (1 - u) + hash((i + 1) % per) * u; };
     for (let k = 0; k <= SEG; k++) {
@@ -220,7 +220,7 @@ sky.alt = new Float32Array(N + 1);
       let n = 0, w = 0.5, tot = 0;
       for (let o = 0; o < 6; o++) { const c = cells * 2 ** o, v = vnoise(t * c, c); n += w * (1 - Math.abs(2 * v - 1)) ** sharp; tot += w; w *= 0.5; } // ridged noise: sharp crests
       n /= tot;
-      const top = (base + amp * n) * DEG, bot = -0.5 * DEG;
+      const top = (base + amp * n) * DEG, bot = -0.5 * DEG; tops[k] = top;
       for (const [e, tv] of [[bot, 0], [top, 1]]) { pos.push(Math.sin(az) * Math.cos(e) * R, Math.sin(e) * R, -Math.cos(az) * Math.cos(e) * R); tt.push(tv); az_.push(az); }
       if (k < SEG) { const v = k * 2; idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); }
     }
@@ -249,6 +249,7 @@ sky.alt = new Float32Array(N + 1);
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
+    (sky.ridges ??= []).push(tops);
     const mesh = new THREE.Mesh(gg, mat); mesh.frustumCulled = false; return mesh;
   };
   //                   radius          base  amp  seed cells sharp  top colour            foot colour           haze
@@ -406,6 +407,9 @@ function setSkyMoment(ev) {
   }
   updateSkyPositions(); updateWhere(); if (view === 'solar') updateSolar();
 }
+// the skyline: how high the mountains reach at a given compass bearing (radians), so labels and taps ignore stars hidden behind them
+sky.horizonAlt = (az) => { let m = 0; for (const t of sky.ridges) m = Math.max(m, t[Math.round((((az / (2 * Math.PI)) % 1) + 1) % 1 * (t.length - 1))]); return m; };
+sky.hid = new Uint8Array(N + 1);
 function updateSkyPositions() {
   const now = skyAt();
   const lst = lstRad(now, lon);
@@ -425,6 +429,7 @@ function updateSkyPositions() {
     up = Math.sin(altR);
     pos[i * 3] = east * k * SKY_R; pos[i * 3 + 1] = up * SKY_R; pos[i * 3 + 2] = -north * k * SKY_R;
     sky.alt[i] = altR;
+    sky.hid[i] = altR < sky.horizonAlt(Math.atan2(east, north)) ? 1 : 0; // behind the mountains
   }
   sky.stars.geometry.attributes.position.needsUpdate = true;
   sky.rings.geometry.setAttribute('position', sky.stars.geometry.attributes.position);
@@ -925,7 +930,7 @@ function nearestStar(x, y, radius) {
   if (view === 'sky') {
     const pos = sky.stars.geometry.attributes.position.array, size = sky.stars.geometry.attributes.size.array;
     for (let i = 0; i < N; i++) {
-      if (size[i] === 0) continue;
+      if (size[i] === 0 || sky.hid[i]) continue;
       v3.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).project(sky.cam);
       if (v3.z > 1) continue;
       const sx = (v3.x + 1) / 2 * innerWidth, sy = (1 - v3.y) / 2 * innerHeight;
@@ -1183,7 +1188,7 @@ function drawLabels() {
     for (const k of ['sun', 'moon']) { const b = bodies[k]; if (!b.mesh.visible) continue; v3.copy(b.mesh.position).project(sky.cam); if (onScreen()) put(sx(), sy() - 8, k === 'sun' ? 'Sun' : 'Moon', 'reached'); }
     for (const c of compass) { v3.copy(c.v).project(sky.cam); if (onScreen()) put(sx() - 4, sy() - 12, c.t, 'compass'); }
     for (const i of skyLabelIdx) {
-      if (sky.alt[i] <= 0) continue;
+      if (sky.alt[i] <= 0 || sky.hid[i]) continue;
       v3.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).project(sky.cam);
       if (onScreen()) put(sx(), sy(), S.name[i], re[i] ? 'reached' : '');
     }
