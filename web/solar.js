@@ -54,3 +54,38 @@ export function phaseName(illum, waxing) {
   if (illum > 0.45 && illum < 0.55) return waxing ? 'first quarter' : 'last quarter';
   return `${illum < 0.5 ? 'crescent' : 'gibbous'}, ${waxing ? 'waxing' : 'waning'}`;
 }
+
+// ---- Planets: JPL "Keplerian Elements for Approximate Positions of the Major Planets" (E.M. Standish), Table 1, valid 1800-2050.
+// [a AU, a/cy, e, e/cy, I deg, I/cy, L deg, L/cy, long.peri deg, long.peri/cy, long.node deg, long.node/cy]. "Earth" is the Earth-Moon barycentre.
+const ELEMENTS = {
+  Mercury: [0.38709927, 0.00000037, 0.20563593, 0.00001906, 7.00497902, -0.00594749, 252.25032350, 149472.67411175, 77.45779628, 0.16047689, 48.33076593, -0.12534081],
+  Venus: [0.72333566, 0.00000390, 0.00677672, -0.00004107, 3.39467605, -0.00078890, 181.97909950, 58517.81538729, 131.60246718, 0.00268329, 76.67984255, -0.27769418],
+  Earth: [1.00000261, 0.00000562, 0.01671123, -0.00004392, -0.00001531, -0.01294668, 100.46457166, 35999.37244981, 102.93768193, 0.32327364, 0, 0],
+  Mars: [1.52371034, 0.00001847, 0.09339410, 0.00007882, 1.84969142, -0.00813131, -4.55343205, 19140.30268499, -23.94362959, 0.44441088, 49.55953891, -0.29257343],
+  Jupiter: [5.20288700, -0.00011607, 0.04838624, -0.00013253, 1.30439695, -0.00183714, 34.39644051, 3034.74612775, 14.72847983, 0.21252668, 100.47390909, 0.20469106],
+  Saturn: [9.53667594, -0.00125060, 0.05386179, -0.00050991, 2.48599187, 0.00193609, 49.95424423, 1222.49362201, 92.59887831, -0.41897216, 113.66242448, -0.28867794],
+  Uranus: [19.18916464, -0.00196176, 0.04725744, -0.00004397, 0.77263783, -0.00242939, 313.23810451, 428.48202785, 170.95427630, 0.40805281, 74.01692503, 0.04240589],
+  Neptune: [30.06992276, 0.00026291, 0.00859048, 0.00005105, 1.77004347, 0.00035372, -55.12002969, 218.45945325, 44.96476227, -0.32241464, 131.78422574, -0.00508664],
+};
+export const PLANET_NAMES = Object.keys(ELEMENTS);
+export const LIGHT_AU_MIN = 8.316746; // light travel time for 1 AU in minutes (1 AU / c, IAU 2012 AU, c exact)
+function orbitState(name, T, nu) { // nu: true anomaly if given, else from time; returns elements + position
+  const k = ELEMENTS[name], el = (i) => k[i] + k[i + 1] * T;
+  const a = el(0), e = el(2), I = el(4) * DEG, L = el(6), wbar = el(8), node = el(10) * DEG;
+  const w = (wbar - el(10)) * DEG;
+  let M = norm(L - wbar) ; M = (M > 180 ? M - 360 : M) * DEG;
+  let E = M + e * Math.sin(M);
+  for (let i = 0; i < 12; i++) E += (M - E + e * Math.sin(E)) / (1 - e * Math.cos(E));
+  const at = (E_) => {
+    const xp = a * (Math.cos(E_) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(E_);
+    const cw = Math.cos(w), sw = Math.sin(w), cO = Math.cos(node), sO = Math.sin(node), cI = Math.cos(I), sI = Math.sin(I);
+    return [(cw * cO - sw * sO * cI) * xp + (-sw * cO - cw * sO * cI) * yp, (cw * sO + sw * cO * cI) * xp + (-sw * sO + cw * cO * cI) * yp, (sw * sI) * xp + (cw * sI) * yp];
+  };
+  return { pos: at(E), at };
+}
+// Heliocentric ecliptic (J2000) position in AU for each planet at jd, plus a function giving points along its orbit.
+export function planetPositions(jd) {
+  const T = (jd - 2451545.0) / 36525, out = {};
+  for (const n of PLANET_NAMES) { const s = orbitState(n, T); out[n] = { xyz: s.pos, a: ELEMENTS[n][0], orbit: (steps = 180) => Array.from({ length: steps + 1 }, (_, i) => s.at(i / steps * 2 * Math.PI)) }; }
+  return out;
+}

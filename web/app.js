@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg } from './astro.js';
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
-import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM } from './solar.js';
+import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -312,7 +312,7 @@ function setSkyMoment(ev) {
     skyLabel = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
     skyDate = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 22) - (lon / 15) * 3600000);
   }
-  updateSkyPositions(); updateWhere();
+  updateSkyPositions(); updateWhere(); if (view === 'solar') updateSolar();
 }
 function updateSkyPositions() {
   const now = skyAt();
@@ -457,6 +457,43 @@ const beamHead = makePoints(1, starFrag);
 { const a = beamHead.geometry.attributes; a.size.array[0] = 16 * DPR; a.alpha.array[0] = 1; a.color.array.set([1, 0.8, 0.5]); }
 space.scene.add(beam, beamHead);
 
+// =====================================================================
+// SOLAR VIEW: the planets from above the ecliptic. Orbits are to scale (AU); the bodies are dots, not to scale.
+// =====================================================================
+const solar = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.01, 4000), labels: [], earth: null };
+solar.scene.background = new THREE.Color('#03050b');
+solar.cam.position.set(0, 62, 22);
+solar.controls = new OrbitControls(solar.cam, renderer.domElement);
+solar.controls.enableDamping = true; solar.controls.minDistance = 0.4; solar.controls.maxDistance = 200; solar.controls.enabled = false;
+const PLANET_COL = { Mercury: 0xb5b1a8, Venus: 0xe8cf9a, Earth: 0x6fa8ff, Mars: 0xd8774f, Jupiter: 0xd9b48a, Saturn: 0xe3d3a1, Uranus: 0x9fd6e0, Neptune: 0x6f8cff };
+const ecl = (p) => new THREE.Vector3(p[0], p[2], -p[1]); // ecliptic x,y,z (AU) -> scene (y up = ecliptic north)
+{
+  const eg = solar.scene;
+  const sunDot = makePoints(1, starFrag); const a = sunDot.geometry.attributes; a.size.array[0] = 18 * DPR; a.alpha.array[0] = 1; a.color.array.set([1, 0.93, 0.7]);
+  eg.add(sunDot);
+  solar.dots = makePoints(PLANET_NAMES.length, starFrag);
+  const da = solar.dots.geometry.attributes;
+  PLANET_NAMES.forEach((n, k) => { const c = new THREE.Color(PLANET_COL[n]); da.color.array.set([c.r, c.g, c.b], k * 3); da.size.array[k] = (n === 'Earth' ? 14 : 10) * DPR; da.alpha.array[k] = 1; });
+  eg.add(solar.dots);
+  solar.orbits = PLANET_NAMES.map((n) => { const l = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x5a6a99, transparent: true, opacity: 0.45 })); eg.add(l); return l; });
+  // light-time rings around the Sun in the ecliptic plane: how far a signal travels in 1, 2 and 4 hours
+  solar.rings = [1, 2, 4].map((h) => { const r = h * 60 / LIGHT_AU_MIN; const g = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 181 }, (_, k) => new THREE.Vector3(Math.cos(k * 2 * DEG) * r, 0, Math.sin(k * 2 * DEG) * r))); const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x7fd6ff, transparent: true, opacity: 0.22 })); eg.add(l); return { h, r, v: new THREE.Vector3(r, 0, 0) }; });
+}
+function updateSolar() {
+  const when = skyAt(), jd = julianDate(when), P = planetPositions(jd);
+  const pos = solar.dots.geometry.attributes.position.array;
+  solar.pos = {};
+  PLANET_NAMES.forEach((n, k) => {
+    const v = ecl(P[n].xyz); pos.set([v.x, v.y, v.z], k * 3); solar.pos[n] = v;
+    solar.orbits[k].geometry.setFromPoints(P[n].orbit(240).map(ecl));
+  });
+  solar.dots.geometry.attributes.position.needsUpdate = true;
+  const E = solar.pos.Earth, lt = (n) => E.distanceTo(solar.pos[n]) * LIGHT_AU_MIN; // light minutes from Earth now
+  const fmtT = (m) => m < 90 ? `${m < 10 ? m.toFixed(1) : Math.round(m)} minutes` : `${(m / 60).toFixed(1)} hours`;
+  const y = when.getUTCFullYear();
+  $('solarWhen').textContent = skyDate ? `The planets on ${skyLabel}` : 'The planets today';
+  $('solarLines').innerHTML = `A signal leaving Earth reaches the Moon in 1.3 seconds, Mars in ${fmtT(lt('Mars'))}, Jupiter in ${fmtT(lt('Jupiter'))} and Neptune in ${fmtT(lt('Neptune'))} (at these positions; these times change as the planets move). Every broadcast has long since left this picture: the oldest are now light-years out.${y < 1800 || y > 2050 ? ' <span class="muted">This date is outside the model\'s 1800-2050 range, so positions are extrapolated and less certain.</span>' : ''}`;
+}
 // ---------- glow (bloom) per scene ----------
 const NO_BLOOM = new URLSearchParams(location.search).has('nobloom'); // debug switch
 function makeComposer(scene, cam, strength) {
@@ -594,7 +631,7 @@ function refresh() {
     const edge = radius >= NEAR_LY - 0.05 ? ' <span class="caveat">Our star census is complete only out to 130 light-years, so we stop counting there.</span>' : '';
     $('stat').innerHTML = `${when}, the ${ev.id === 'birthday' ? 'signals from your birthday are' : 'signal is'} <b>${radius.toFixed(1)} light-years</b> from Earth. It has passed <b>${fmtNum(st.all)} stars</b>, <b>${fmtNum(st.planetSys)} planetary systems</b> (${fmtNum(st.planets)} known planets) and <b>${st.naked} of the ${fmtNum(nakedTotal)} stars</b> you can see with the naked eye. <b>${st.etz}</b> of them could see Earth cross the Sun.${L}<span class="caveat">${ev.caveat}</span>${edge}`;
   }
-  if (view === 'sky') updateSkyStyle(); else updateSpace();
+  if (view === 'sky') updateSkyStyle(); else if (view === 'space') updateSpace();
   $('yearLbl').textContent = Math.floor(spaceYear);
   if (selected != null) showInfo(selected);
 }
@@ -730,6 +767,7 @@ function showInfo(i) {
 const v3 = new THREE.Vector3();
 function nearestStar(x, y, radius) {
   let best = -1, bestD = radius * radius;
+  if (view === 'solar') return -1;
   if (view === 'sky') {
     const pos = sky.stars.geometry.attributes.position.array, size = sky.stars.geometry.attributes.size.array;
     for (let i = 0; i < N; i++) {
@@ -897,10 +935,12 @@ function setView(v) {
   fade.classList.add('on');
   setTimeout(() => {
     view = v;
-    $('vSky').setAttribute('aria-pressed', v === 'sky'); $('vSpace').setAttribute('aria-pressed', v === 'space');
-    space.controls.enabled = v === 'space';
+    $('vSky').setAttribute('aria-pressed', v === 'sky'); $('vSpace').setAttribute('aria-pressed', v === 'space'); $('vSolar').setAttribute('aria-pressed', v === 'solar');
+    space.controls.enabled = v === 'space'; solar.controls.enabled = v === 'solar';
     $('timeline').classList.toggle('on', v === 'space');
     $('legend').classList.toggle('on', v === 'space');
+    $('solarPanel').classList.toggle('on', v === 'solar');
+    if (v === 'solar') updateSolar();
     $('settings').style.display = v === 'sky' ? '' : 'none';
     refresh(); placeMarker();
     fade.classList.remove('on');
@@ -908,6 +948,7 @@ function setView(v) {
 }
 $('vSky').onclick = () => setView('sky');
 $('vSpace').onclick = () => setView('space');
+$('vSolar').onclick = () => setView('solar');
 
 let playing = false;
 $('year').addEventListener('input', () => { spaceYear = +$('year').value; playing = false; $('play').textContent = 'Play'; refresh(); });
@@ -930,7 +971,7 @@ function fitToWindow() {
     space.composer = makeComposer(space.scene, space.cam, 0.4);
   }
   sky.composer.setSize(w, h); space.composer.setSize(w, h);
-  for (const c of [sky.cam, space.cam]) { c.aspect = w / h; c.updateProjectionMatrix(); }
+  for (const c of [sky.cam, space.cam, solar.cam]) { c.aspect = w / h; c.updateProjectionMatrix(); }
 }
 addEventListener('resize', fitToWindow);
 
@@ -971,6 +1012,10 @@ function drawLabels() {
       if (v3.y < 0.02 * SKY_R) continue; // below the horizon
       v3.project(sky.cam); if (onScreen()) put(sx(), sy(), c.name, 'con');
     }
+  } else if (view === 'solar') {
+    v3.set(0, 0, 0).project(solar.cam); if (onScreen()) put(sx(), sy(), 'Sun', 'home');
+    for (const n of PLANET_NAMES) { v3.copy(solar.pos[n]).project(solar.cam); if (onScreen()) put(sx(), sy(), n, n === 'Earth' ? 'reached' : ''); }
+    for (const r of solar.rings) { v3.copy(r.v).project(solar.cam); if (onScreen()) put(sx(), sy(), `${r.h} light-hour${r.h > 1 ? 's' : ''}`, 'ring'); }
   } else {
     v3.set(0, 0, 0).project(space.cam);
     if (onScreen()) put(sx(), sy(), 'Sun & Earth', 'home');
@@ -1004,6 +1049,9 @@ function frame() {
     }
     space.controls.update();
     if (NO_BLOOM) renderer.render(space.scene, space.cam); else space.composer.render();
+  } else if (view === 'solar') {
+    solar.controls.update();
+    renderer.render(solar.scene, solar.cam);
   } else {
     if (performance.now() - lastSkyUpdate > 30000) { updateSkyPositions(); updateWhere(); placeMarker(); lastSkyUpdate = performance.now(); } // the sky turns
     const camDir = new THREE.Vector3(); sky.cam.getWorldDirection(camDir);
@@ -1015,5 +1063,5 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { starTiles, sky, pick, bodies, setSkyMoment, events }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView }; } // handles for automated checks
 frame();

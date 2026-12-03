@@ -92,6 +92,9 @@
   #where { color: var(--ink); font-size: 12px; font-weight: 500; }
   #legend { position: fixed; left: 16px; top: 150px; padding: 10px 14px; font-size: 12px; color: var(--muted); display: none; flex-direction: column; gap: 6px; }
   #legend.on { display: flex; }
+  #solarPanel { position: fixed; left: 16px; top: 150px; padding: 10px 14px; font-size: 12px; color: var(--text, #dfe6f5); display: none; flex-direction: column; gap: 6px; max-width: 290px; line-height: 1.4; }
+  #solarPanel.on { display: flex; }
+  #solarPanel .muted { font-size: 11px; }
   #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
   #fade { position: fixed; inset: 0; background: var(--bg); opacity: 0; pointer-events: none; transition: opacity .25s ease; z-index: 3; }
   #fade.on { opacity: 1; }
@@ -107,9 +110,9 @@
   .eye[aria-pressed="true"] .off { display: block; }
   .eye:focus-visible, .views button:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   /* immersive view: ui-idle = faded after a few idle seconds; ui-hidden = hidden with the eye button or H */
-  .brand, .views, .eye, footer > *, .settings, #legend, .credits, #labels { transition: opacity .6s ease; }
-  body.ui-idle :is(.brand, .views, .eye, footer > *, .settings, #legend, .credits) { opacity: 0; }
-  body.ui-hidden :is(.brand, .views, footer > *, .settings, #legend, .credits, #labels, .tip) { opacity: 0; pointer-events: none; }
+  .brand, .views, .eye, footer > *, .settings, #legend, #solarPanel, .credits, #labels { transition: opacity .6s ease; }
+  body.ui-idle :is(.brand, .views, .eye, footer > *, .settings, #legend, #solarPanel, .credits) { opacity: 0; }
+  body.ui-hidden :is(.brand, .views, footer > *, .settings, #legend, #solarPanel, .credits, #labels, .tip) { opacity: 0; pointer-events: none; }
   body.ui-hidden .eye { opacity: .45; }
   body.ui-hidden .eye:hover, body.ui-hidden .eye:focus-visible { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { .brand, .views, .eye, footer > *, .settings, #legend, .credits, #labels { transition: none; } }
@@ -150,6 +153,7 @@
     <div class="views glass" role="group" aria-label="View">
       <button id="vSky" aria-pressed="true">Your sky</button>
       <button id="vSpace" aria-pressed="false">From above</button>
+      <button id="vSolar" aria-pressed="false">Planets</button>
     </div>
     <button class="eye glass" id="eye" aria-label="Hide controls" aria-pressed="false" title="Hide controls (H)">
       <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -165,6 +169,11 @@
   <span><i style="border:1.5px solid #7fd6ff"></i>Reached, and has planets</span>
   <span><i style="background:#ffc978;opacity:.6;border-radius:2px"></i>Earth transit zone</span>
   <span>Drag to turn · scroll to zoom</span>
+</div>
+<div class="glass" id="solarPanel">
+  <b id="solarWhen"></b>
+  <span id="solarLines"></span>
+  <span class="muted">Orbits are drawn to scale; the Sun and planets are not (they would be far too small to see). Positions from a low-precision model (Standish, JPL), within about 0.2° of the SOFA/ERFA planetary series (checked 1900-2050). Drag to turn · scroll to zoom</span>
 </div>
 <div class="settings glass" id="settings">
   <span id="where"></span> <button id="tonight" class="linkbtn" hidden>Back to tonight</button>
