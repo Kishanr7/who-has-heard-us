@@ -2,7 +2,7 @@
 (The async queue was estimating a 6-hour wait; sync answers immediately.)
 
 Usage: python -I fetch_gaia_sync.py <out_dir> <layer> [<layer> ...]
-  layers: L2 (10<=G<12), L3 (12<=G<13), L4 (13<=G<14), glow (G>=14, 10% sample, 0.25 deg RA/Dec grid)
+  layers: D1/D2/D3 (distances for G 6-10 / 10-12 / 12-13), L2 (10<=G<12), L3 (12<=G<13), L4 (13<=G<14), glow (G>=14, 10% sample, 0.25 deg RA/Dec grid)
 Finished chunks are skipped on a re-run.
 """
 import os, sys, time, urllib.request, urllib.parse
@@ -26,6 +26,10 @@ def slices(lo, hi, step):
         out.append((round(x, 3), round(min(hi, x + step), 3))); x += step
     return out
 LAYERS = {"L2": slices(10, 12, 0.25), "L3": slices(12, 13, 0.1), "L4": slices(13, 14, 0.05)}
+# distances for the same stars (Bailer-Jones et al. 2021, geometric: median, 16th, 84th percentile, in parsec).
+# gedr3dist.litewithdist indexes phot_g_mean_mag too; only stars with a distance estimate are in it.
+DIST = {"D1": slices(6, 10, 1.0), "D2": slices(10, 12, 0.25), "D3": slices(12, 13, 0.1)}
+DCOLS, DT = "source_id, r_med_geo, r_lo_geo, r_hi_geo", "gedr3dist.litewithdist"
 GLOW_CHUNK, GLOW_CHUNKS = 2000000, 18   # random_index < 36M = 2% random sample of the catalogue
 
 def run(name, query):
@@ -66,6 +70,10 @@ for layer in sys.argv[2:]:
                           "SUM(POWER(10, -0.4 * phot_g_mean_mag)) AS flux, SUM(POWER(10, -0.4 * phot_bp_mean_mag)) AS flux_bp, "
                           f"SUM(POWER(10, -0.4 * phot_rp_mean_mag)) AS flux_rp FROM {T} "
                           f"WHERE random_index >= {lo} AND random_index < {hi} AND phot_g_mean_mag >= 14 GROUP BY ira, idec"))
+        continue
+    if layer in DIST:
+        for i, (lo, hi) in enumerate(DIST[layer]):
+            tasks.append((f"{layer}_m{i:02d}", f"SELECT {DCOLS} FROM {DT} WHERE phot_g_mean_mag >= {lo} AND phot_g_mean_mag < {hi}"))
         continue
     for i, (lo, hi) in enumerate(LAYERS[layer]):
         tasks.append((f"{layer}_m{i:02d}", f"SELECT {COLS} FROM {T} WHERE phot_g_mean_mag >= {lo} AND phot_g_mean_mag < {hi}"))
