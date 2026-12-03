@@ -50,7 +50,7 @@ export async function makeGlow(group, radius, coloursForBprp, manifest) {
   const lutTex = new THREE.DataTexture(lut, 256, 1); lutTex.needsUpdate = true; lutTex.magFilter = THREE.LinearFilter;
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uGlow: { value: tex }, uColours: { value: lutTex }, uSize: { value: new THREE.Vector2(W, H) }, uMu0: { value: 21.2 }, uGain: { value: 0.55 } },
+    uniforms: { uGlow: { value: tex }, uColours: { value: lutTex }, uSize: { value: new THREE.Vector2(W, H) }, uMu0: { value: 20.4 }, uGain: { value: 0.55 } },
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 160, 80), mat);
   mesh.renderOrder = -1;
