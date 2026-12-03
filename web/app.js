@@ -282,8 +282,23 @@ function lstRad(date, lonDeg) {
 // Catalogue positions are J2000/ICRS. The sky tonight is turned slightly by precession (~0.37 deg since 2000),
 // so every position goes through P (J2000 -> equator of date, tested against Meeus example 21.b), then
 // local sidereal time and latitude, then atmospheric refraction near the horizon.
+// "Your sky" normally shows tonight. Choosing a moment (an event or your birthday) shows the sky as it was that night at
+// 10 pm local mean solar time at the chosen longitude (so no historical time zones are needed).
+let skyDate = null;
+const skyAt = () => skyDate || new Date();
+const skyYear = () => dateToYear(skyAt());
+let skyLabel = '';
+function setSkyMoment(ev) {
+  if (!ev || ev.t == null || ev.kind === 'now') { skyDate = null; }
+  else {
+    const d = yearToDate(ev.t);
+    skyLabel = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+    skyDate = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 22) - (lon / 15) * 3600000);
+  }
+  updateSkyPositions(); updateWhere();
+}
 function updateSkyPositions() {
-  const now = new Date();
+  const now = skyAt();
   const lst = lstRad(now, lon);
   const P = precessionMatrix(julianDate(now));
   const phi = lat * DEG, sp = Math.sin(phi), cp = Math.cos(phi), sL = Math.sin(lst), cL = Math.cos(lst);
@@ -492,12 +507,12 @@ for (const ev of events) {
       const y = +ySel.value, m = +mSel.value, d = +dSel.value, dt = new Date(Date.UTC(y, m - 1, d, 12));
       if (dt.getUTCMonth() !== m - 1 || dt > new Date()) { wrap.classList.add('bad'); return; } // no 31 February, no future dates
       wrap.classList.remove('bad');
-      ev.t = dateToYear(dt); select(ev);
+      ev.t = dateToYear(dt); select(ev); setSkyMoment(ev);
     };
     for (const el of [dSel, mSel, ySel]) el.addEventListener('change', apply);
     b.appendChild(wrap);
   }
-  b.addEventListener('click', () => { if (ev.t != null) select(ev); else b.querySelector('select')?.focus(); });
+  b.addEventListener('click', () => { if (ev.t != null) { select(ev); setSkyMoment(ev); } else b.querySelector('select')?.focus(); });
   evBar.appendChild(b);
 }
 function select(ev) {
@@ -600,7 +615,7 @@ function displayName(i) {
 // a visible star whose distance has not been reliably measured: say so instead of inventing dates
 function showNoDistance(i) {
   selected = i; placeMarker();
-  const where = view === 'sky' ? (sky.alt[i] > 0 ? `${(sky.alt[i] / DEG).toFixed(0)}° above your horizon right now` : 'below your horizon right now') : '';
+  const where = view === 'sky' ? (sky.alt[i] > 0 ? `${(sky.alt[i] / DEG).toFixed(0)}° above your horizon ${skyDate ? 'that night' : 'right now'}` : `below your horizon ${skyDate ? 'that night' : 'right now'}`) : '';
   $('info').innerHTML = `<button class="close" aria-label="Close">×</button>
     <h2>${displayName(i)}</h2>
     <div class="sub">${[isCatalogue(i) && S.name[i], S.con[i] && `In ${S.con[i]}`, where].filter(Boolean).join(' · ')}</div>
@@ -637,7 +652,7 @@ function showInfo(i) {
       : `Will reach it <span class="when future">${when}</span> <span class="muted">(in ${wait} year${wait > 1 ? 's' : ''})</span>`;
     evHtml += `<div class="ev"><b>${ev.label}</b> <span class="muted">· ${ev.id === 'birthday' ? 'your birthday' : new Date(ev.date).getUTCFullYear()}</span><br>${txt}</div>`;
   }
-  const where = view === 'sky' ? (sky.alt[i] > 0 ? `${(sky.alt[i] / DEG).toFixed(0)}° above your horizon right now` : 'below your horizon right now') : '';
+  const where = view === 'sky' ? (sky.alt[i] > 0 ? `${(sky.alt[i] / DEG).toFixed(0)}° above your horizon ${skyDate ? 'that night' : 'right now'}` : `below your horizon ${skyDate ? 'that night' : 'right now'}`) : '';
   const src = S.src[i] === 'GDR3' ? 'Gaia space telescope (ESA), as a distance estimate by Bailer-Jones et al. 2021,' : S.src[i] === 'GCNS' ? 'Gaia space telescope (ESA)' : S.src[i] === 'HIP2' ? 'Hipparcos satellite (ESA)' : S.src[i] === 'CURATED' ? 'Gaia measurement of its companion star (see credits)' : 'HYG star catalogue';
   const type = S.type[i] ? `${S.type[i][0].toUpperCase()}${S.type[i].slice(1)}${S.typeEst[i] ? ' (estimated from its brightness)' : ''}.` : '';
   $('info').innerHTML = `<button class="close" aria-label="Close">×</button>
@@ -646,7 +661,7 @@ function showInfo(i) {
     ${type ? `<p class="type">${type}</p>` : ''}
     <div>${tags.join('')}</div>
     <div class="dist"><span class="big">${dTxt}</span> <span>light-years away</span></div>
-    <p class="explain">A light-year is how far light travels in a year. Light from ${isCatalogue(i) ? 'this star' : S.name[i]} takes ${dTxt} years to reach us, so tonight you see it as it was in <b>${seasonOf(nowYear() - d)}</b>.</p>
+    <p class="explain">A light-year is how far light travels in a year. Light from ${isCatalogue(i) ? 'this star' : S.name[i]} takes ${dTxt} years to reach us, so ${skyDate ? 'that night you would see' : 'tonight you see'} it as it was in <b>${seasonOf(skyYear() - d)}</b>.</p>
     <p class="explain">That is about <b>${fmtBig(d * KM_PER_LY)} km</b>. Voyager 1, the fastest spacecraft leaving the Solar System, would need about <b>${fmtBig(d * VOYAGER_YEARS_PER_LY)} years</b> to get there.</p>
     <p class="explain muted">${err != null ? `Measured by the ${src} to within ± ${fmtErr(err)}.` : `Distance from the ${src}; less precise than Gaia, so arrival dates are approximate.`}</p>
     <h3>When our signals get there</h3>
@@ -762,8 +777,9 @@ renderer.domElement.addEventListener('wheel', (e) => {
   sky.cam.updateProjectionMatrix();
 }, { passive: false });
 
+$('tonight').addEventListener('click', () => setSkyMoment(null));
 $('lat').addEventListener('change', () => { lat = +$('lat').value; updateSkyPositions(); updateWhere(); });
-$('lon').addEventListener('change', () => { lon = +$('lon').value; updateSkyPositions(); updateWhere(); });
+$('lon').addEventListener('change', () => { lon = +$('lon').value; if (skyDate) setSkyMoment(active); else { updateSkyPositions(); updateWhere(); } });
 $('geo').addEventListener('click', () => navigator.geolocation?.getCurrentPosition((p) => {
   lat = +p.coords.latitude.toFixed(2); lon = +p.coords.longitude.toFixed(2);
   $('lat').value = lat; $('lon').value = lon; updateSkyPositions(); updateWhere();
@@ -773,8 +789,11 @@ $('lines').addEventListener('change', () => { showLines = $('lines').checked; sk
 if (!manifest.glow) $('mw').closest('label').style.display = 'none'; // no glow map in this build: hide its toggle
 $('mw').addEventListener('change', () => { showMW = $('mw').checked; if (glowMesh) glowMesh.visible = showMW; });
 function updateWhere() {
-  const t = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  $('where').textContent = `Your sky at ${t} · ${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
+  const place = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
+  if (skyDate) $('where').textContent = `The sky on ${skyLabel}, 10 pm local sun time · ${place}`;
+  else $('where').textContent = `Your sky at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${place}`;
+  $('tonight').hidden = !skyDate;
+  $('skyNote').hidden = !skyDate;
 }
 
 let view = 'sky';
