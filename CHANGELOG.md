@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.9.1] - 2026-12-04
+
+### Fixed
+- The controls never went away for anyone whose device asks for reduced motion (common on Windows with animations turned off): v0.2.1 kept them on screen. They now hide after a few seconds of stillness there too, instantly instead of fading, and come back on any movement.
+
 ## [0.9.0] - 2026-12-04
 
 ### Changed

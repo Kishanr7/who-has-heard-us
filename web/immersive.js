@@ -24,7 +24,7 @@ function busy() {
 
 function arm() {
   clearTimeout(timer);
-  if (reduce.matches || hidden()) return; // reduced motion: controls simply stay
+  if (hidden()) return; // with reduced motion the controls still hide when idle, just instantly (no fade animation)
   timer = setTimeout(() => { if (busy()) arm(); else body.classList.add('ui-idle'); }, IDLE_MS);
 }
 function wake() { body.classList.remove('ui-idle'); arm(); }
@@ -70,7 +70,7 @@ addEventListener('focusin', (e) => {
 });
 // resting the pointer on a control keeps the controls up; moving off lets them fade after the idle time
 for (const t of ['pointerover', 'pointerout']) addEventListener(t, (e) => { hovering = !!e.target.closest?.(CHROME) && t === 'pointerover' || (t === 'pointerout' && !!e.relatedTarget?.closest?.(CHROME)); if (!hovering) arm(); }, { passive: true });
-reduce.addEventListener?.('change', () => { if (reduce.matches) body.classList.remove('ui-idle'); arm(); });
+reduce.addEventListener?.('change', () => { arm(); });
 
 setHidden(false);
 // a drop-down that keeps keyboard focus would stop the controls fading for ever: let go of it once a choice is made
