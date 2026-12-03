@@ -177,54 +177,125 @@ sky.scene.add(sky.stars, sky.rings);
 sky.screen = new Float32Array(N * 2); // last projected screen positions for picking
 sky.alt = new Float32Array(N + 1);
 {
-  // ground: dark earth with soft texture fading into horizon haze (generated, not a photo of anywhere real)
+  // ---------- the landscape (generated, not a photo of anywhere real; the credits say so) ----------
+  // Night light on the ground: faint sky light plus moonlight (strength set in updateBodies from the Moon's height and phase).
+  sky.light = { amb: { value: new THREE.Vector3(0.022, 0.030, 0.042) }, moonDir: { value: new THREE.Vector3(0, 1, 0) }, moonCol: { value: new THREE.Vector3(0, 0, 0) }, time: { value: 0 } };
+  const NOISE = `
+    float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+    float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }`;
+  const LIGHT_U = 'uniform vec3 uAmb; uniform vec3 uMoonDir; uniform vec3 uMoonCol;';
+  const lightUniforms = () => ({ uAmb: sky.light.amb, uMoonDir: sky.light.moonDir, uMoonCol: sky.light.moonCol });
+  // ground: meadow texture in metres (camera 1.6 m above it), streaky like grass, fading into haze at the horizon
   const g = new THREE.SphereGeometry(SKY_R * 0.98, 64, 32, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
   const m = new THREE.ShaderMaterial({
-    side: THREE.BackSide, transparent: false,
+    side: THREE.BackSide, uniforms: lightUniforms(),
     vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-    fragmentShader: `varying vec3 vP;
-      float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-      float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }
+    fragmentShader: `varying vec3 vP; ${LIGHT_U} ${NOISE}
       void main(){
         float d = clamp(-vP.y,0.0,1.0);
-        vec2 q = vP.xz / max(d, 0.02); // flat-ground coordinates: texture shrinks toward the horizon
-        float n = vn(q*1.4)*0.55 + vn(q*5.0)*0.3 + vn(q*21.0)*0.15;
-        float fade = smoothstep(0.0, 0.16, d);              // detail fades into haze near the horizon
-        vec3 haze = vec3(0.050,0.062,0.095);
-        vec3 earth = mix(vec3(0.010,0.012,0.016), vec3(0.030,0.034,0.036), n);
-        vec3 col = mix(haze, earth, fade);
-        col = mix(col, vec3(0.006,0.007,0.010), smoothstep(0.35, 1.0, d)); // darker straight down
+        vec2 q = vP.xz / max(d, 0.003) * 1.6;           // position on flat ground, metres
+        float broad = vn(q*0.05)*0.6 + vn(q*0.3)*0.4;     // patches of taller / drier grass
+        float blades = vn(vec2(q.x*9.0, q.y*2.2)) * 0.5 + vn(vec2(q.x*31.0, q.y*7.0)) * 0.5; // fine streaks
+        float tex = mix(0.55, 1.0, blades) * mix(0.7, 1.1, broad);
+        vec3 grass = mix(vec3(0.40,0.60,0.26), vec3(0.58,0.62,0.32), broad) * tex;
+        vec3 lit = uAmb + uMoonCol * max(uMoonDir.y, 0.0) * 1.6;
+        vec3 col = grass * lit * 3.0;
+        float fade = smoothstep(0.0, 0.018, d);          // far ground melts into the haze
+        vec3 haze = vec3(0.024,0.032,0.055) + uMoonCol*0.2;
+        col = mix(haze, col, fade);
+        col = mix(col, col*0.55, smoothstep(0.5, 1.0, d));
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
   sky.scene.add(new THREE.Mesh(g, m));
-  // two mountain ridges (far = hazier, near = darker): opaque bands whose top edge follows smooth noise around the compass
-  const ridge = (R, base, amp, seed, colTop, colBot) => {
-    const SEG = 720, pos = [], col = [], idx = [];
+  // mountain ranges: three layers, sharp ridged peaks, hazier and lighter with distance (atmospheric perspective), erosion streaks,
+  // a faint rim along each crest and moonlit faces. Each is an opaque band whose top edge follows ridged noise around the compass.
+  const ridge = (R, base, amp, seed, cells, sharp, topCol, botCol, hazeMix) => {
+    const SEG = 2160, pos = [], tt = [], az_ = [], idx = [];
     const hash = (n) => { const x = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
-    const vnoise = (x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i) * (1 - u) + hash(i + 1) * u; };
+    const vnoise = (x, per) => { x = ((x % per) + per) % per; const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i % per) * (1 - u) + hash((i + 1) % per) * u; };
     for (let k = 0; k <= SEG; k++) {
-      const az = (k / SEG) * Math.PI * 2, t = k / SEG * 24; // 24 noise cells per full turn: smooth, wraps below
-      const wrap = (x, per) => vnoise(((x % per) + per) % per);
-      const n = 0.55 * wrap(t, 24) + 0.3 * wrap(t * 2.3, 55.2) + 0.15 * wrap(t * 5.1, 122.4);
-      const top = (base + amp * n) * DEG, bot = -0.4 * DEG; // stops at the horizon so it never fights the ground for depth
-      for (const [e, c] of [[bot, colBot], [top, colTop]]) {
-        pos.push(Math.sin(az) * Math.cos(e) * R, Math.sin(e) * R, -Math.cos(az) * Math.cos(e) * R); col.push(...c);
-      }
+      const az = (k / SEG) * Math.PI * 2, t = k / SEG;
+      let n = 0, w = 0.5, tot = 0;
+      for (let o = 0; o < 5; o++) { const c = cells * 2 ** o, v = vnoise(t * c, c); n += w * (1 - Math.abs(2 * v - 1)) ** sharp; tot += w; w *= 0.5; } // ridged noise: sharp crests
+      n /= tot;
+      const top = (base + amp * n) * DEG, bot = -0.5 * DEG;
+      for (const [e, tv] of [[bot, 0], [top, 1]]) { pos.push(Math.sin(az) * Math.cos(e) * R, Math.sin(e) * R, -Math.cos(az) * Math.cos(e) * R); tt.push(tv); az_.push(az); }
       if (k < SEG) { const v = k * 2; idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); }
     }
     const gg = new THREE.BufferGeometry();
-    gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); gg.setIndex(idx);
-    return new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }));
+    gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setAttribute('aT', new THREE.Float32BufferAttribute(tt, 1)); gg.setAttribute('aAz', new THREE.Float32BufferAttribute(az_, 1)); gg.setIndex(idx);
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, uniforms: { ...lightUniforms(), uTop: { value: new THREE.Vector3(...topCol) }, uBot: { value: new THREE.Vector3(...botCol) }, uHaze: { value: hazeMix }, uSeed: { value: seed } },
+      vertexShader: `attribute float aT; attribute float aAz; varying float vT; varying float vAz; varying vec3 vP;
+        void main(){ vT = aT; vAz = aAz; vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+      fragmentShader: `varying float vT; varying float vAz; varying vec3 vP; ${LIGHT_U} uniform vec3 uTop; uniform vec3 uBot; uniform float uHaze; uniform float uSeed; ${NOISE}
+        void main(){
+          // vT: 0 at the foot, 1 at the crest. Texture in (azimuth, height): vertical streaks like gullies, plus blotches
+          vec2 p = vec2(vAz * 70.0 + uSeed * 9.0 + vT * 5.0, vT * 6.0); // slanted, so the streaks read as slopes not curtains
+          float gully = vn(vec2(p.x * 3.0, p.y * 0.6)) * 0.6 + vn(vec2(p.x * 11.0, p.y * 1.5)) * 0.4;
+          float blot = vn(p * vec2(0.8, 1.2));
+          float shade = mix(0.75, 1.2, gully) * mix(0.85, 1.12, blot);
+          vec3 col = mix(uBot, uTop, pow(vT, 0.7)) * shade;
+          vec3 haze = vec3(0.046,0.060,0.098) + uMoonCol * 0.3;
+          col = mix(col, haze, uHaze * (1.0 - 0.5 * vT));           // distant ranges dissolve toward the sky colour
+          float rim = smoothstep(0.90, 1.0, vT);
+          col += rim * (vec3(0.05,0.07,0.11) + uMoonCol*0.8) * (0.4 + 0.6 * gully); // crest catches skylight / moonlight
+          col += uMoonCol * max(uMoonDir.y, 0.0) * 0.5 * gully;      // moonlit faces
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    const mesh = new THREE.Mesh(gg, mat); mesh.frustumCulled = false; return mesh;
   };
-  sky.scene.add(ridge(SKY_R * 0.985, 0.8, 4.2, 3, [0.040, 0.050, 0.080], [0.050, 0.062, 0.095])); // far
-  sky.scene.add(ridge(SKY_R * 0.982, 0.2, 2.0, 11, [0.012, 0.014, 0.020], [0.010, 0.012, 0.016])); // near
-  // sky glow near the horizon (above it)
+  //                   radius          base  amp  seed cells sharp  top colour            foot colour           haze
+  sky.scene.add(ridge(SKY_R * 0.986, 1.4, 12.0, 3, 9, 2.0, [0.050, 0.064, 0.108], [0.040, 0.052, 0.090], 0.50)); // far range
+  sky.scene.add(ridge(SKY_R * 0.984, 0.5, 7.0, 7, 15, 1.7, [0.026, 0.034, 0.058], [0.022, 0.030, 0.050], 0.22)); // middle range
+  sky.scene.add(ridge(SKY_R * 0.982, 0.1, 3.4, 11, 24, 1.4, [0.010, 0.014, 0.022], [0.008, 0.011, 0.017], 0.04)); // near hills
+  // meadow grass around the observer: thousands of blades, bending in a light breeze, lit like the ground
+  {
+    const COUNT = innerWidth < 720 ? 16000 : 36000;
+    const base = new THREE.InstancedBufferGeometry();
+    base.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0, 1, 0], 3));
+    base.setIndex([0, 1, 2]);
+    const off = new Float32Array(COUNT * 3), prm = new Float32Array(COUNT * 4);
+    for (let i = 0; i < COUNT; i++) {
+      const r = 0.7 + 30 * Math.pow(Math.random(), 1.7), a = Math.random() * Math.PI * 2; // denser near the feet
+      off.set([Math.cos(a) * r, -1.6, Math.sin(a) * r], i * 3);
+      prm.set([0.12 + Math.random() * 0.34 + r * 0.004, Math.random() * Math.PI * 2, Math.random(), 0.012 + Math.random() * 0.02 + r * 0.0012], i * 4); // height, facing, lean seed, width
+    }
+    base.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 3));
+    base.setAttribute('aPrm', new THREE.InstancedBufferAttribute(prm, 4));
+    const gm = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, uniforms: { ...lightUniforms(), uTime: sky.light.time },
+      vertexShader: `attribute vec3 aOff; attribute vec4 aPrm; uniform float uTime; varying float vH; varying float vSeed; varying float vDist;
+        void main(){
+          float h = aPrm.x, ang = aPrm.y, w = aPrm.w;
+          float up = position.y;
+          float sway = sin(uTime * 1.3 + aOff.x * 0.9 + aOff.z * 0.7 + aPrm.z * 6.0) * 0.06 * up * up;
+          vec2 dir = vec2(cos(ang), sin(ang));
+          vec3 p = aOff + vec3(dir.y * position.x * w, up * h, -dir.x * position.x * w);
+          p.xz += dir * (up * up * h * (0.35 + aPrm.z * 0.5) + sway * h);  // blades lean over
+          vH = up; vSeed = aPrm.z; vDist = length(aOff.xz);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: `varying float vH; varying float vSeed; varying float vDist; ${LIGHT_U}
+        void main(){
+          vec3 root = vec3(0.10, 0.17, 0.07), tip = mix(vec3(0.40, 0.60, 0.24), vec3(0.58, 0.60, 0.30), vSeed);
+          vec3 albedo = mix(root, tip, vH);
+          vec3 lit = uAmb + uMoonCol * (0.35 + 0.65 * max(uMoonDir.y, 0.0)) * 1.6;
+          vec3 col = albedo * lit * 3.0;
+          col = mix(col, vec3(0.040,0.052,0.085) + uMoonCol*0.25, smoothstep(14.0, 32.0, vDist) * 0.6);
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    const grass = new THREE.Mesh(base, gm); grass.frustumCulled = false; sky.scene.add(grass);
+  }
+  // sky glow near the horizon (above it): the faint airglow / far-off town light that makes silhouettes readable
   const g2 = new THREE.SphereGeometry(SKY_R * 0.99, 64, 32, 0, Math.PI * 2, 0, Math.PI / 2);
   const m2 = new THREE.ShaderMaterial({
     side: THREE.BackSide, transparent: true, depthWrite: false,
     vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-    fragmentShader: `varying vec3 vP; void main(){ float a = pow(1.0 - clamp(vP.y,0.0,1.0), 7.0) * 0.16; gl_FragColor = vec4(0.25,0.32,0.5,a);} `,
+    fragmentShader: `varying vec3 vP; void main(){ float y = clamp(vP.y,0.0,1.0); float a = pow(1.0 - y, 5.0) * 0.30 + pow(1.0 - y, 18.0) * 0.18; gl_FragColor = vec4(0.22,0.30,0.50,a);} `,
   });
   sky.scene.add(new THREE.Mesh(g2, m2));
 }
@@ -362,6 +433,9 @@ function updateBodies(now, lst, phi) {
   };
   place(sun, 'sun', sun.distKm, false);
   place(moon, 'moon', moon.distKm, true);
+  // moonlight on the landscape: strength from the Moon's height and lit fraction (full moon overhead is about 0.25 in these units)
+  const mu = Math.max(0, bodies.moon.dir.y) * moon.illum * moon.illum;
+  sky.light.moonDir.value.copy(bodies.moon.dir); sky.light.moonCol.value.set(0.78, 0.86, 1.0).multiplyScalar(0.05 * mu);
   bodies.moon.mesh.material.uniforms.uSun.value.copy(bodies.sun.dir); // Sun's direction lights the Moon's phase
 }
 function updateSkyStyle() {
@@ -390,7 +464,7 @@ function updateSkyStyle() {
 // look-around controls
 let yaw = 180 * DEG, pitch = 35 * DEG; // start facing south, looking up
 function applySkyCam() {
-  pitch = Math.max(-10 * DEG, Math.min(89.9 * DEG, pitch));
+  pitch = Math.max(-60 * DEG, Math.min(89.9 * DEG, pitch));
   const d = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   sky.cam.position.set(0, 0, 0); sky.cam.lookAt(d);
 }
@@ -1065,6 +1139,7 @@ function frame() {
   fitToWindow();
   const dt = clock.getDelta(), t = clock.elapsedTime;
   for (const m of [sky.stars.material, space.stars.material]) m.uniforms.uTime.value = t;
+  sky.light.time.value = t;
   if (view === 'space') {
     if (playing) {
       spaceYear = Math.min(+$('year').max, spaceYear + dt * 12); // 12 years per second
