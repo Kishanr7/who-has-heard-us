@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.8.0] - 2026-12-04
+
+### Added
+- Telescope mode in "Your sky" (Settings, "Telescope"): a circular eyepiece with 10x, 30x, 100x or 200x magnification (the mouse wheel steps through them). The circle shows the true field of an eyepiece with a 50 degree apparent field: 50 degrees divided by the magnification (so 30x shows 1.7 degrees, 200x shows 15 arcminutes), and a caption says how much sky that is next to the Moon's 31 arcminutes. At 100x the Moon fills the eyepiece.
+- Nothing is invented: stars stay points (as in a real telescope), and they come from the same catalogues as the rest of the sky, with Gaia stars streamed in down to about magnitude 14, so very faint stars (and any galaxies, nebulae or planets' discs) are not shown. Sky positions keep the accuracy stated for the sky itself; magnification does not add detail. The Sun and Moon use the v0.6.0 positions (Moon within about 0.2 degrees), so at high magnification their place can be off by roughly their own width.
+- The eyepiece disappears in the other views and when the telescope is switched off, which restores your earlier field of view.
+
 ## [0.7.0] - 2026-12-04
 
 ### Added
