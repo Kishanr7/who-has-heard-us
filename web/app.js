@@ -9,6 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg } from './astro.js';
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
+import { buildTerrain, UNIT_M, EYE_M } from './terrain.js';
 import { msRadius } from './radius.js';
 import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, orbitalSpeedKmS, gmstDeg, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
 
@@ -210,53 +211,58 @@ sky.alt = new Float32Array(N + 1);
       }`,
   });
   sky.scene.add(new THREE.Mesh(g, m));
-  // mountain ranges: three layers, sharp ridged peaks, hazier and lighter with distance (atmospheric perspective), erosion streaks,
-  // a faint rim along each crest and moonlit faces. Each is an opaque band whose top edge follows ridged noise around the compass.
-  const ridge = (R, base, amp, seed, cells, sharp, topCol, botCol, hazeMix, snow) => {
-    const SEG = 2160, pos = [], tt = [], az_ = [], idx = [], tops = new Float32Array(SEG + 1);
-    const hash = (n) => { const x = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
-    const vnoise = (x, per) => { x = ((x % per) + per) % per; const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i % per) * (1 - u) + hash((i + 1) % per) * u; };
-    for (let k = 0; k <= SEG; k++) {
-      const az = (k / SEG) * Math.PI * 2, t = k / SEG;
-      let n = 0, w = 0.5, tot = 0;
-      for (let o = 0; o < 6; o++) { const c = cells * 2 ** o, v = vnoise(t * c, c); n += w * (1 - Math.abs(2 * v - 1)) ** sharp; tot += w; w *= 0.5; } // ridged noise: sharp crests
-      n /= tot;
-      const top = (base + amp * n) * DEG, bot = -0.5 * DEG; tops[k] = top;
-      for (const [e, tv] of [[bot, 0], [top, 1]]) { pos.push(Math.sin(az) * Math.cos(e) * R, Math.sin(e) * R, -Math.cos(az) * Math.cos(e) * R); tt.push(tv); az_.push(az); }
-      if (k < SEG) { const v = k * 2; idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); }
-    }
+  // mountains: a real 3D heightfield (terrain.js), lit by the Sun or Moon with shadowed slopes, rock, scree, forest and snow by height
+  // and steepness, with haze that thickens with distance (atmospheric perspective). Generated, not a real place.
+  {
+    const T = buildTerrain();
     const gg = new THREE.BufferGeometry();
-    gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setAttribute('aT', new THREE.Float32BufferAttribute(tt, 1)); gg.setAttribute('aAz', new THREE.Float32BufferAttribute(az_, 1)); gg.setIndex(idx);
+    gg.setAttribute('position', new THREE.BufferAttribute(T.pos, 3)); gg.setAttribute('normal', new THREE.BufferAttribute(T.nor, 3)); gg.setIndex(new THREE.BufferAttribute(T.idx, 1));
+    (sky.ridges ??= []).push(T.tops);
     const mat = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, uniforms: { ...lightUniforms(), uTop: { value: new THREE.Vector3(...topCol) }, uBot: { value: new THREE.Vector3(...botCol) }, uHaze: { value: hazeMix }, uSeed: { value: seed }, uSnow: { value: snow } },
-      vertexShader: `attribute float aT; attribute float aAz; varying float vT; varying float vAz; varying vec3 vP;
-        void main(){ vT = aT; vAz = aAz; vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-      fragmentShader: `varying float vT; varying float vAz; varying vec3 vP; ${LIGHT_U} uniform vec3 uTop; uniform vec3 uBot; uniform float uHaze; uniform float uSeed; uniform float uSnow; ${NOISE}
+      uniforms: { ...lightUniforms(), uWalk: walk.u },
+      vertexShader: `varying vec3 vW; varying vec3 vN; void main(){ vW = position; vN = normal; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+      fragmentShader: `varying vec3 vW; varying vec3 vN; uniform vec2 uWalk; ${LIGHT_U} ${NOISE}
+        float fb(vec2 p){ return vn(p)*0.5 + vn(p*2.1+7.3)*0.3 + vn(p*4.3+3.1)*0.2; }
         void main(){
-          // vT: 0 at the foot, 1 at the crest. Texture in (azimuth, height): vertical streaks like gullies, plus blotches
-          vec2 p = vec2(vAz * 70.0 + uSeed * 9.0 + vT * 5.0, vT * 6.0); // slanted, so the streaks read as slopes not curtains
-          float gully = vn(vec2(p.x * 3.0, p.y * 0.6)) * 0.6 + vn(vec2(p.x * 11.0, p.y * 1.5)) * 0.4;
-          float blot = vn(p * vec2(0.8, 1.2));
-          float face = smoothstep(0.38, 0.62, vn(vec2(vAz * 120.0 + vT * 26.0 + uSeed, vT * 3.0))); // slanted rock faces: one side lit, one in shade
-          float shade = mix(0.75, 1.2, gully) * mix(0.85, 1.12, blot) * mix(0.62, 1.28, face);
-          vec3 col = mix(uBot, uTop, pow(vT, 0.7)) * shade;
-          vec3 haze = uHz + uMoonCol * 0.3;
-          col = mix(col, haze, uHaze * (1.0 - 0.5 * vT));           // distant ranges dissolve toward the sky colour
-          float cap = uSnow * smoothstep(0.80, 0.92, vT) * (0.55 + 0.45 * face); // snow on the highest ground
-          col = mix(col, (vec3(0.16,0.19,0.27) + uMoonCol * 2.0 + uHz * 0.5) , cap * 0.85);
-          float rim = smoothstep(0.90, 1.0, vT);
-          col += rim * (vec3(0.05,0.07,0.11) + uMoonCol*0.8) * (0.4 + 0.6 * gully); // crest catches skylight / moonlight
-          col += uMoonCol * max(uMoonDir.y, 0.0) * 0.5 * gully;      // moonlit faces
+          vec3 wm = vW * ${UNIT_M.toFixed(1)}; wm.y += ${EYE_M.toFixed(1)};          // metres, east / up from the meadow / south
+          float dist = length(wm), alt = wm.y;
+          vec3 N = normalize(vN);
+          // fine relief: perturb the normal with noise gradients on the ground plane (stronger on steep rock)
+          vec2 q = wm.xz * 0.045 + wm.y * 0.02; float e = 0.4;
+          float h0 = fb(q), hx = fb(q + vec2(e, 0.0)), hz = fb(q + vec2(0.0, e));
+          float steep = 1.0 - N.y;
+          float k = (0.5 + 3.0 * steep) * (1.0 - smoothstep(2000.0, 14000.0, dist));       // only resolvable near
+          N = normalize(N + vec3(-(hx - h0), 0.0, -(hz - h0)) / e * 0.22 * k);
+          // materials
+          float grain = fb(wm.xz * 0.2 + 3.0), strata = vn(vec2(wm.x * 0.004 + wm.z * 0.003, alt * 0.05));
+          vec3 grass = mix(vec3(0.34,0.50,0.22), vec3(0.52,0.56,0.28), vn(wm.xz*0.01)) * mix(0.7, 1.1, grain);
+          vec3 forest = vec3(0.10,0.20,0.10) * mix(0.7, 1.2, grain);
+          vec3 rock = mix(vec3(0.34,0.30,0.27), vec3(0.50,0.45,0.40), strata) * mix(0.7, 1.15, grain);
+          vec3 scree = vec3(0.46,0.42,0.37) * mix(0.75, 1.1, grain);
+          vec3 snow = vec3(0.92,0.94,0.98);
+          float slope = 1.0 - clamp(N.y, 0.0, 1.0);
+          vec3 alb = mix(grass, forest, smoothstep(250.0, 700.0, alt + 120.0 * fb(wm.xz * 0.002)) * (1.0 - smoothstep(1500.0, 1900.0, alt)));
+          alb = mix(alb, scree, smoothstep(1500.0, 2200.0, alt));
+          alb = mix(alb, rock, smoothstep(0.30, 0.55, slope) + smoothstep(2000.0, 3000.0, alt) * 0.5);
+          float snowLine = 2300.0 + 350.0 * fb(wm.xz * 0.0006) - 500.0 * smoothstep(0.35, 0.8, slope);   // steep faces hold less snow
+          alb = mix(alb, snow, smoothstep(snowLine, snowLine + 260.0, alt) * smoothstep(0.85, 0.45, slope * 1.1));
+          // light: main light (Sun or Moon) with a soft terminator, plus sky light from above and a bounce from below
+          float ndl = dot(N, uMoonDir);
+          float lit = smoothstep(-0.05, 0.35, ndl) * max(ndl, 0.0);
+          vec3 sky_ = uAmb * (0.45 + 0.75 * N.y) * 1.1 + uHz * 0.06 * (1.0 - N.y);
+          vec3 lum = vec3(dot(alb, vec3(0.3, 0.5, 0.2)));
+          alb = mix(lum, alb, clamp((dot(uAmb, vec3(10.0)) - 0.7) * 1.2, 0.3, 1.0));      // moonlight and starlight wash colour out
+          vec3 col = alb * (sky_ + uMoonCol * lit * 1.9) * 3.0;
+          // haze: distance thickens it toward the horizon colour; the valleys hold a little more
+          float f = 1.0 - exp(-pow(dist / 52000.0, 1.2));
+          f = clamp(f + 0.05 * exp(-alt / 350.0) * smoothstep(1500.0, 8000.0, dist), 0.0, 0.985);
+          vec3 haze = uHz * 0.95 + uMoonCol * 0.25;
+          col = mix(col, haze, f);
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
-    (sky.ridges ??= []).push(tops);
-    const mesh = new THREE.Mesh(gg, mat); mesh.frustumCulled = false; return mesh;
-  };
-  //                   radius          base  amp  seed cells sharp  top colour            foot colour           haze
-  sky.scene.add(ridge(SKY_R * 0.986, 0.8, 6.0, 3, 10, 2.1, [0.050, 0.064, 0.108], [0.040, 0.052, 0.090], 0.30, 1.0)); // far range, with snow on the highest peaks
-  sky.scene.add(ridge(SKY_R * 0.984, 0.3, 3.4, 7, 17, 1.9, [0.026, 0.034, 0.058], [0.022, 0.030, 0.050], 0.12, 0.0)); // middle range
-  sky.scene.add(ridge(SKY_R * 0.982, 0.1, 1.5, 11, 26, 1.5, [0.010, 0.014, 0.022], [0.008, 0.011, 0.017], 0.03, 0.0)); // near hills
+    const mesh = new THREE.Mesh(gg, mat); mesh.frustumCulled = false; sky.scene.add(mesh);
+  }
   // meadow grass around the observer: thousands of blades, bending in a light breeze, lit like the ground
   {
     const COUNT = innerWidth < 720 ? 16000 : 36000;
@@ -1329,5 +1335,5 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();

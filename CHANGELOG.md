@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.16.0] - 2026-12-04
+
+### Changed
+- The mountains are now a real 3D landscape instead of three painted bands. `web/terrain.js` generates a heightfield (slope-damped ridged noise, 56 km out, peaks up to roughly 3 to 5 km, nothing copied from a real place) and the sky view draws it as a mesh with surface normals: slopes facing the Sun or Moon are lit and the others fall into shade, forest, bare rock, scree and snow follow height and steepness, near slopes get fine rocky relief, and haze thickens with distance so ridges fade behind each other. In moonlight and starlight the colour washes out. The skyline is read from the same mesh, so stars behind a peak are still hidden and cannot be tapped.
+- Still generated, not your real surroundings, and said so in the credits. It does not shift as you walk (the peaks are kilometres away; the meadow still slides past).
+- Tests: `tests/terrain.test.mjs` (same terrain every time, flat meadow near you, peak height, skyline elevation, unit normals).
+- Not measured: how the mesh (about 0.7 million points) performs on phones; the checklist asks for it.
+
 ## [0.15.2] - 2026-12-04
 
 ### Changed
