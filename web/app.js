@@ -55,7 +55,7 @@ const S = {
   ra: new Float64Array(N + 1), dec: new Float64Array(N + 1), mag: new Float32Array(N + 1), vis: new Uint8Array(N + 1),
   d16: new Float32Array(N + 1), d50: new Float32Array(N + 1), d84: new Float32Array(N + 1), hasErr: new Uint8Array(N + 1),
   etz: new Uint8Array(N + 1), planets: [], name: [], con: [], spect: [], src: [], rgb: new Float32Array((N + 1) * 3),
-  absMag: new Float32Array(N + 1), type: [], typeEst: new Uint8Array(N + 1),
+  absMag: new Float32Array(N + 1), teff: new Float32Array(N + 1), type: [], typeEst: new Uint8Array(N + 1),
 };
 for (let i = 0; i < N; i++) {
   const r = R[i];
@@ -70,6 +70,7 @@ for (let i = 0; i < N; i++) {
   S.con[i] = r[C.con]; S.spect[i] = r[C.spect]; S.src[i] = r[C.src];
   S.type[i] = starsJson.types[r[C.type]] || ''; S.typeEst[i] = r[C.typeEst];
   const [cr, cg, cb] = tempToRGB(r[C.teff] || 5000); S.rgb.set([cr, cg, cb], i * 3); // colour from the star's temperature (K)
+  S.teff[i] = r[C.teff] || 0; // 0 = unknown; never a made-up temperature
   S.absMag[i] = v - 5 * Math.log10(r[C.d50] / 3.26156 / 10);
 }
 const nakedTotal = S.vis.reduce((a, b) => a + b, 0);
@@ -612,6 +613,15 @@ function displayName(i) {
   const kind = /white dwarf/.test(t) ? 'white dwarf' : /brown dwarf/.test(t) ? 'brown dwarf' : /red dwarf/.test(t) ? 'red dwarf' : /orange/.test(t) ? 'orange star' : /yellow/.test(t) ? 'yellow star' : 'star';
   return `An unnamed ${kind}`;
 }
+// A small shaded ball in the star's colour, only where we have a temperature. It is an illustration: the colour comes from
+// the measured/estimated temperature, the darkening toward the edge imitates limb darkening, size and surface are not real.
+function starFigure(i) {
+  const T = S.teff[i];
+  if (!(T > 0)) return '';
+  const [r, g, b] = tempToRGB(T), c = (k) => `rgb(${Math.round(Math.min(1, r * k + (k > 1 ? 0.06 : 0)) * 255)},${Math.round(Math.min(1, g * k + (k > 1 ? 0.06 : 0)) * 255)},${Math.round(Math.min(1, b * k + (k > 1 ? 0.06 : 0)) * 255)})`;
+  const ball = `radial-gradient(circle at 38% 34%, ${c(1.25)} 0%, ${c(1)} 45%, ${c(0.55)} 85%, ${c(0.3)} 100%)`;
+  return `<div class="starfig"><span class="ball" style="background:${ball};box-shadow:0 0 22px ${c(0.9)}55"></span><span class="figcap">Illustration, not a photo. Colour from a temperature of about ${(Math.round(T / 100) * 100).toLocaleString('en-US')} K${i === GUEST ? ' (estimated from the star colour)' : ''}. Size and surface detail are not real.</span></div>`;
+}
 // a visible star whose distance has not been reliably measured: say so instead of inventing dates
 function showNoDistance(i) {
   selected = i; placeMarker();
@@ -619,6 +629,7 @@ function showNoDistance(i) {
   $('info').innerHTML = `<button class="close" aria-label="Close">×</button>
     <h2>${displayName(i)}</h2>
     <div class="sub">${[isCatalogue(i) && S.name[i], S.con[i] && `In ${S.con[i]}`, where].filter(Boolean).join(' · ')}</div>
+    ${starFigure(i)}
     ${S.type[i] ? `<p class="type">${S.type[i][0].toUpperCase()}${S.type[i].slice(1)}.</p>` : ''}
     <div><span class="tag">You can see it without a telescope</span></div>
     <div class="dist"><span class="big">?</span> <span>distance not reliably measured</span></div>
@@ -658,6 +669,7 @@ function showInfo(i) {
   $('info').innerHTML = `<button class="close" aria-label="Close">×</button>
     <h2>${displayName(i)}</h2>
     <div class="sub">${[isCatalogue(i) && S.name[i], S.con[i] && `In ${S.con[i]}`, where].filter(Boolean).join(' · ')}</div>
+    ${starFigure(i)}
     ${type ? `<p class="type">${type}</p>` : ''}
     <div>${tags.join('')}</div>
     <div class="dist"><span class="big">${dTxt}</span> <span>light-years away</span></div>
@@ -712,6 +724,7 @@ async function showGaiaStar(hit) {
   S.mag[GUEST] = hit.G; S.vis[GUEST] = 0; S.etz[GUEST] = 0;
   S.name[GUEST] = d ? `Gaia DR3 ${d.id}` : 'A Gaia star';
   const ok = d && isFinite(d.d50) && isFinite(d.d16) && isFinite(d.d84);
+  S.teff[GUEST] = hit.bprp == null ? 0 : teffFromBprp(hit.bprp);
   S.d50[GUEST] = ok ? d.d50 : NaN; S.d16[GUEST] = ok ? d.d16 : NaN; S.d84[GUEST] = ok ? d.d84 : NaN; S.hasErr[GUEST] = ok ? 1 : 0;
   if (ok) return showInfo(GUEST);
   selected = GUEST; placeMarker();
