@@ -89,3 +89,12 @@ export function planetPositions(jd) {
   for (const n of PLANET_NAMES) { const s = orbitState(n, T); out[n] = { xyz: s.pos, a: ELEMENTS[n][0], orbit: (steps = 180) => Array.from({ length: steps + 1 }, (_, i) => s.at(i / steps * 2 * Math.PI)) }; }
   return out;
 }
+// Orbital speed by the vis-viva equation, v^2 = GM (2/r - 1/a), with r the heliocentric distance and a the semi-major axis from the
+// same Standish elements. GM_sun = 1.3271244e20 m^3/s^2 (IAU 2015 nominal solar mass parameter); AU = 149597870700 m (IAU 2012).
+// For "Earth" the elements describe the Earth-Moon barycentre; the Earth itself wobbles about that by up to ~12 m/s (the Moon's pull), not included.
+const GM_SUN = 1.3271244e20, AU_M = 149597870700;
+export function orbitalSpeedKmS(name, jd) {
+  const T = (jd - 2451545.0) / 36525, k = ELEMENTS[name], a = k[0] + k[1] * T;
+  const r = Math.hypot(...orbitState(name, T).pos);
+  return { speed: Math.sqrt(GM_SUN * (2 / (r * AU_M) - 1 / (a * AU_M))) / 1000, r, a };
+}

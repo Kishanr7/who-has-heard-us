@@ -44,4 +44,17 @@ for (const jd of [2451545.0, 2440423.0, 2460462.5]) {
   check(`Earth helio longitude vs Sun, JD ${jd} (deg diff; Sun's is of date, Standish's J2000, up to ~0.4 deg of precession)`, dl, 0, 0.45);
   check(`Earth distance vs Sun, JD ${jd} (AU)`, Math.hypot(...e), sunPosition(jd).distKm / 149597870.7, 0.0005);
 }
+// Earth's orbital speed (vis-viva from the elements): independent references.
+// (1) astropy 'builtin' ephemeris, Earth-Moon barycentre relative to the Sun, speeds in km/s, run once and pasted here.
+import { orbitalSpeedKmS } from '../web/solar.js';
+const REF = [[2451545, 30.2861], [2460311.5, 30.2858], [2460500.5, 29.2925], [2460800, 29.5363], [2447000, 29.3140], [2433000, 29.8669], [2469000, 29.8731]];
+for (const [jd, v] of REF) check(`Earth speed JD ${jd} vs astropy (km/s)`, orbitalSpeedKmS('Earth', jd).speed, v, 0.01);
+// (2) the textbook range: perihelion ~30.29 km/s (early Jan), aphelion ~29.29 km/s (early Jul), mean ~29.78 km/s.
+check('Earth speed at perihelion, 2024-01-03 (km/s)', orbitalSpeedKmS('Earth', 2460311.5).speed, 30.29, 0.03);
+check('Earth speed at aphelion, 2024-07-05 (km/s)', orbitalSpeedKmS('Earth', 2460496.5).speed, 29.29, 0.03);
+// (3) independent of the formula: speed from the change of position over 2 hours.
+for (const jd of [2451545, 2460800]) {
+  const a = planetPositions(jd - 1 / 24).Earth.xyz, b = planetPositions(jd + 1 / 24).Earth.xyz;
+  check(`Earth speed vs finite difference of positions, JD ${jd} (km/s)`, orbitalSpeedKmS('Earth', jd).speed, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 149597870.7 / 7200, 0.01);
+}
 process.exit(fail ? 1 : 0);

@@ -2,6 +2,17 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.14.0] - 2026-12-04
+
+### Added
+- Planets view: time controls. Real time, 1 hour per second, 1 day per second, 10 days per second, and Back to now. The planets move along the same Standish/JPL elements as before (within about 0.2 degrees of SOFA/ERFA, 1900-2050), the date and time (UTC) are shown, and the orbit lines are redrawn only when the date has moved by about ten years. With reduced motion on, the clock steps once a second instead of moving smoothly.
+- Earth's orbital speed, shown live: vis-viva, v^2 = GM(2/r - 1/a), from the same elements, GM(Sun) = 1.3271244e20 m^3/s^2 (IAU 2015). Unit-tested against astropy's built-in JPL-based ephemeris on 7 dates 1949-2047 (all within 0.001 km/s; the test allows 0.01), against the textbook perihelion (30.29 km/s) and aphelion (29.29 km/s) values, and against the finite difference of the positions. It is the speed of the Earth-Moon barycentre; the Moon swings Earth itself by about 12 m/s either way, not included.
+- The panel says plainly that at true real time the motion is nearly invisible, with the actual figure for the current zoom (days per pixel).
+- "Send a signal now": a light-speed ring starts at Earth at that moment and grows at c (1 AU per 8.3 minutes), centred where Earth was when it was sent (Earth moves on, the ring does not). Pressing it above 1 hour per second drops the rate to 1 hour per second, because at 1 day per second the ring leaves the picture in under a second. Reached, not necessarily heard: the panel repeats that the oldest broadcasts are about 100 light-years out, a ring some 6 million AU wide.
+
+### Changed
+- The Planets panel keeps the long notes behind a "How this works, and sources" fold, to stay compact.
+
 ## [0.13.0] - 2026-12-04
 
 ### Added
