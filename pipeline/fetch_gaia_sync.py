@@ -53,9 +53,11 @@ def run(name, query, split=None):
         return f"{name}: already have it"
     halves = split() if split else None
     # split already (earlier run), or an earlier chunk of this layer needed splitting: the rest are bigger, go straight to halves
-    layer_split = re.compile(re.escape(name.split("_")[0]) + r"_[mr]\d\d[ab]")
-    if halves and (any(f.startswith((name + "a", name + "b")) for f in os.listdir(OUT))
-                   or (len(name) == len(name.rstrip("ab")) and any(layer_split.match(f) for f in os.listdir(OUT)))):
+    # (depth = number of halvings; start at the deepest depth this layer has needed so far)
+    pat = re.compile(re.escape(name.split("_")[0]) + r"_[mr]\d\d([ab]*)\.csv$")
+    depth = len(name) - len(name.rstrip("ab"))
+    deepest = max((len(m.group(1)) for m in map(pat.match, os.listdir(OUT)) if m), default=0)
+    if halves and (any(f.startswith((name + "a", name + "b")) for f in os.listdir(OUT)) or depth < deepest):
         return run_halves(name, halves)   # split on an earlier run: keep going with the halves
     data = urllib.parse.urlencode({"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "MAXREC": "2000000", "QUERY": query}).encode()
     for attempt in range(1, 13):
