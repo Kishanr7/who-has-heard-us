@@ -98,6 +98,7 @@
   #eyepiece[hidden] { display: none; }
   #eyepiece::after { content: ''; position: absolute; left: 50%; top: 50%; width: var(--d); height: var(--d); transform: translate(-50%, -50%); border-radius: 50%; box-shadow: 0 0 0 2px rgba(127,214,255,.35); }
   #eyeCap { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 6px 12px; z-index: 6; pointer-events: none; font-size: 12px; max-width: min(560px, 90vw); text-align: center; line-height: 1.35; }
+  @media (max-width: 720px) and (orientation: portrait) { #eyeCap { top: 318px; max-width: calc(100% - 24px); } } /* phones: sit between the settings box and the figures panel, not under the title */
   #solarPanel .muted { font-size: 11px; }
   #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
   #fade { position: fixed; inset: 0; background: var(--bg); opacity: 0; pointer-events: none; transition: opacity .25s ease; z-index: 3; }

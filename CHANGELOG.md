@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.8.2] - 2026-12-04
+
+### Fixed
+- On a phone held upright, the telescope caption sat on top of the page title. It now sits between the settings box and the figures panel. (Found by emulating a 375 by 812 Android phone in the browser pane; not yet checked on a real phone.)
+
 ## [0.8.1] - 2026-12-04
 
 ### Fixed
