@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.11.0] - 2026-12-04
+
+### Added
+- Sky colour follows the Sun: night, astronomical, nautical and civil twilight (purple to orange glow on the Sun's side), sunrise and a blue day sky, for tonight or for the date of the chosen moment. The faintest star you can see follows the Sun's height too (full dark about magnitude 6.5, only the brightest around civil twilight, none in daylight), using rough textbook values, not a measured sky model. The colours are an artistic gradient, not a physical atmosphere calculation. The landscape light and haze follow the sky; a "Daylight" tick box in the settings turns it off to always show the night sky.
+- Walk around: W / Up arrow forward, S / Down arrow back, A / Left and D / Right sideways, Shift to hurry. The meadow slides past (about 2 m per second); the stars, Sun, Moon and mountains are effectively at infinity and stay put. Drag still turns your head.
+
+### Changed
+- Trees, bushes and distant lights from v0.10.0 are removed: too distracting. The valley mist stays.
+- Mountains are shorter (far range about 6 degrees at most, middle about 3, hills about 1.5), more jagged, with slanted lit and shaded rock faces and snow on the highest far peaks. Still generated, not a real place.
+- Star glow (bloom) is switched off against a bright sky (it made a large ghost circle in daylight).
+- Reached-rings follow the stars: when daylight hides a star its ring goes too.
+
 ## [0.10.0] - 2026-12-04
 
 ### Added
