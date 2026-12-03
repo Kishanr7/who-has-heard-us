@@ -32,10 +32,28 @@ DIST = {"D1": slices(6, 10, 1.0), "D2": slices(10, 12, 0.25), "D3": slices(12, 1
 DCOLS, DT = "source_id, r_med_geo, r_lo_geo, r_hi_geo", "gedr3dist.litewithdist"
 GLOW_CHUNK, GLOW_CHUNKS = 2000000, 18   # random_index < 36M = 2% random sample of the catalogue
 
-def run(name, query):
+def task(name, tmpl, lo, hi, step_min):
+    """A download chunk over [lo, hi) of one indexed column. GAVO ends sync queries after about 5 minutes,
+    so a chunk that runs into that limit is split into two halves (named <name>a, <name>b) and retried."""
+    def split():
+        mid = round((lo + hi) / 2, 6)
+        if hi - lo < 2 * step_min:
+            return None
+        return [task(name + "a", tmpl, lo, mid, step_min), task(name + "b", tmpl, mid, hi, step_min)]
+    return (name, tmpl.format(lo=lo, hi=hi), split)
+
+def run_halves(name, halves):
+    for h in halves:
+        print(run(*h), flush=True)
+    return f"{time.strftime('%H:%M:%S')} {name}: finished as smaller pieces"
+
+def run(name, query, split=None):
     path = os.path.join(OUT, name + ".csv")
     if os.path.exists(path) and os.path.getsize(path) > 100:
         return f"{name}: already have it"
+    halves = split() if split else None
+    if halves and any(f.startswith((name + "a", name + "b")) for f in os.listdir(OUT)):
+        return run_halves(name, halves)   # split on an earlier run: keep going with the halves
     data = urllib.parse.urlencode({"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "MAXREC": "2000000", "QUERY": query}).encode()
     for attempt in range(1, 13):
         try:
@@ -58,6 +76,9 @@ def run(name, query):
             return f"{time.strftime('%H:%M:%S')} {name}: {os.path.getsize(path) / 1e6:.1f} MB in {time.time() - t0:.0f}s"
         except Exception as e:
             err = e
+            if halves and time.time() - t0 > 240:   # hit GAVO's time limit: smaller pieces instead
+                print(time.strftime("%H:%M:%S"), f"{name}: cut off after {time.time() - t0:.0f}s; splitting in two", flush=True)
+                return run_halves(name, halves)
             print(time.strftime("%H:%M:%S"), f"{name}: attempt {attempt} failed after {time.time() - t0:.0f}s: {str(e)[:150]}", flush=True)
             time.sleep(60)      # back off: GAVO is a shared public service
             wait_alive()        # and do not retry until it answers again
@@ -68,18 +89,18 @@ for layer in sys.argv[2:]:
     if layer == "glow":
         for i in range(GLOW_CHUNKS):
             lo, hi = i * GLOW_CHUNK, (i + 1) * GLOW_CHUNK
-            tasks.append((f"glow_r{i:02d}",
+            tasks.append(task(f"glow_r{i:02d}",
                           "SELECT FLOOR(ra * 4) AS ira, FLOOR((dec + 90) * 4) AS idec, COUNT(*) AS n, "
                           "SUM(POWER(10, -0.4 * phot_g_mean_mag)) AS flux, SUM(POWER(10, -0.4 * phot_bp_mean_mag)) AS flux_bp, "
                           f"SUM(POWER(10, -0.4 * phot_rp_mean_mag)) AS flux_rp FROM {T} "
-                          f"WHERE random_index >= {lo} AND random_index < {hi} AND phot_g_mean_mag >= 14 GROUP BY ira, idec"))
+                          "WHERE random_index >= {lo} AND random_index < {hi} AND phot_g_mean_mag >= 14 GROUP BY ira, idec", lo, hi, 50000))
         continue
     if layer in DIST:
         for i, (lo, hi) in enumerate(DIST[layer]):
-            tasks.append((f"{layer}_m{i:02d}", f"SELECT {DCOLS} FROM {DT} WHERE phot_g_mean_mag >= {lo} AND phot_g_mean_mag < {hi}"))
+            tasks.append(task(f"{layer}_m{i:02d}", f"SELECT {DCOLS} FROM {DT} " + "WHERE phot_g_mean_mag >= {lo} AND phot_g_mean_mag < {hi}", lo, hi, 0.005))
         continue
     for i, (lo, hi) in enumerate(LAYERS[layer]):
-        tasks.append((f"{layer}_m{i:02d}", f"SELECT {COLS} FROM {T} WHERE phot_g_mean_mag >= {lo} AND phot_g_mean_mag < {hi}"))
+        tasks.append(task(f"{layer}_m{i:02d}", f"SELECT {COLS} FROM {T} " + "WHERE phot_g_mean_mag >= {lo} AND phot_g_mean_mag < {hi}", lo, hi, 0.005))
 
 # wait politely until GAVO answers again (it stopped responding after our parallel requests)
 def alive():
