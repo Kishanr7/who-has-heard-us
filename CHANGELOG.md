@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.6.0] - 2026-12-04
+
+### Added
+- The Sun and Moon in "Your sky", at their real angular size (about 0.5 degrees across, so smaller than most drawings), in the right place for the date, with the Moon's phase shown as a lit disc. Tap either for a panel with its angular size, distance, how much of the Moon is lit, and Sun, Moon and Earth-seen-from-the-Moon (about 1.9 degrees wide) drawn at true relative size. The hills hide them below the horizon; the Moon is shifted for parallax and both for refraction. When the Sun is up the screen says the stars are drawn without daylight.
+- Sources and stated accuracy: Sun from Meeus, *Astronomical Algorithms* (2nd ed.) ch. 25, within about 0.01 degrees; Moon from the truncated series of ch. 47, within about 0.2 degrees (tested against the book's Example 47.a: longitude 0.09 degrees off, distance 44 km off); lit fraction from ch. 48, within about 1 percentage point (tested against Example 48.a and the real new and full moons of January 2024). Tests are in `tests/astro.test.mjs`.
+- No surface detail is drawn on the Moon, and no eclipses are modelled.
+
 ## [0.5.0] - 2026-12-04
 
 ### Added
