@@ -37,12 +37,13 @@ def run(name, query):
     if os.path.exists(path) and os.path.getsize(path) > 100:
         return f"{name}: already have it"
     data = urllib.parse.urlencode({"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "MAXREC": "2000000", "QUERY": query}).encode()
-    for attempt in range(6):
+    for attempt in range(1, 13):
         try:
             t0 = time.time()
             req = urllib.request.Request(SYNC, data=data, headers={"User-Agent": "research-script"})
             tmp = path + ".part"
-            with urllib.request.urlopen(req, timeout=3600) as r, open(tmp, "wb") as f:
+            # 15 min without a byte counts as a failure (a stuck query otherwise hangs for an hour)
+            with urllib.request.urlopen(req, timeout=900) as r, open(tmp, "wb") as f:
                 while True:
                     b = r.read(1 << 20)
                     if not b:
@@ -54,11 +55,13 @@ def run(name, query):
             if not (head.startswith(b"source_id") or head.startswith(b"ira")):
                 raise RuntimeError("unexpected payload: " + head[:120].decode(errors="replace"))
             os.replace(tmp, path)
-            return f"{name}: {os.path.getsize(path) / 1e6:.1f} MB in {time.time() - t0:.0f}s"
+            return f"{time.strftime('%H:%M:%S')} {name}: {os.path.getsize(path) / 1e6:.1f} MB in {time.time() - t0:.0f}s"
         except Exception as e:
             err = e
-            time.sleep(120)  # back off: GAVO is a shared public service
-    return f"{name}: FAILED {err}"
+            print(time.strftime("%H:%M:%S"), f"{name}: attempt {attempt} failed after {time.time() - t0:.0f}s: {str(e)[:150]}", flush=True)
+            time.sleep(60)      # back off: GAVO is a shared public service
+            wait_alive()        # and do not retry until it answers again
+    return f"{time.strftime('%H:%M:%S')} {name}: FAILED {err}"
 
 tasks = []
 for layer in sys.argv[2:]:
@@ -86,9 +89,11 @@ def alive():
             return r.status == 200
     except Exception:
         return False
-while not alive():
-    print(time.strftime("%H:%M:%S"), "GAVO not answering; retrying in 5 min", flush=True)
-    time.sleep(300)
+def wait_alive():
+    while not alive():
+        print(time.strftime("%H:%M:%S"), "GAVO not answering; checking again in 5 min", flush=True)
+        time.sleep(300)
+wait_alive()
 print(time.strftime("%H:%M:%S"), "GAVO answering; downloading", len(tasks), "chunks one at a time", flush=True)
 with ThreadPoolExecutor(max_workers=1) as pool:
     for msg in pool.map(lambda t: run(*t), tasks):
