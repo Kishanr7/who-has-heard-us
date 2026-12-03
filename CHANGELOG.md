@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.5.0] - 2026-12-04
+
+### Added
+- Star close-up: the panel of a tapped star shows a small shaded ball in the star's colour, darker toward the edge, only where a temperature is known (catalogue temperature, or estimated from Gaia colour for streamed stars). It is labelled as an illustration: colour from temperature, size and surface detail not real. Nothing is drawn for a star with no temperature.
+- Not yet: real radii, measured flattening (Altair, Vega, Regulus) and real interferometric images for the few resolved stars. They need data we have not downloaded; they are planned.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added
