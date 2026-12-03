@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.12.1] - 2026-12-04
+
+### Fixed
+- Stars hidden behind the mountains no longer get name labels floating over the ridge, and tapping the mountain no longer opens a star that is behind it. (The stars themselves stay hidden: they really are below the skyline.)
+
 ## [0.12.0] - 2026-12-04
 
 ### Added
