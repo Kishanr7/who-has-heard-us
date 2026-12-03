@@ -57,4 +57,14 @@ for (const jd of [2451545, 2460800]) {
   const a = planetPositions(jd - 1 / 24).Earth.xyz, b = planetPositions(jd + 1 / 24).Earth.xyz;
   check(`Earth speed vs finite difference of positions, JD ${jd} (km/s)`, orbitalSpeedKmS('Earth', jd).speed, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 149597870.7 / 7200, 0.01);
 }
+// Globe: the point where the Sun is overhead. June solstice 2024 (2024-06-20 20:51 UTC): latitude = obliquity 23.44 deg.
+// 2024-01-01 12:00 UTC: declination about -23.0 deg and equation of time about -3.1 min (sundial slow), so the Sun is still
+// 3.1 min of time = 0.78 deg east of Greenwich's meridian (values from the usual almanac tables, to ~0.1 deg).
+import { subSolarPoint, gmstDeg } from '../web/solar.js';
+const jdOf = (iso) => Date.parse(iso) / 86400000 + 2440587.5;
+check('Sub-solar latitude, 2024 June solstice (deg)', subSolarPoint(jdOf('2024-06-20T20:51:00Z')).latDeg, 23.44, 0.03);
+check('Sub-solar latitude, 2024-01-01 12:00 UTC (deg)', subSolarPoint(jdOf('2024-01-01T12:00:00Z')).latDeg, -23.0, 0.1);
+check('Sub-solar longitude, 2024-01-01 12:00 UTC (deg east)', subSolarPoint(jdOf('2024-01-01T12:00:00Z')).lonDeg, 0.78, 0.15);
+// Sidereal rate: Earth turns 360.98564736629 deg per solar day = 15.0411 deg per hour (sidereal day 23 h 56 min 4.09 s).
+check('Sidereal rotation per hour (deg)', (gmstDeg(2451545.0 + 1 / 24) - gmstDeg(2451545.0) + 360) % 360, 15.0411, 0.0001);
 process.exit(fail ? 1 : 0);

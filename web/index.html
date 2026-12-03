@@ -108,6 +108,7 @@
   #solarPanel .rates button { font: inherit; font-size: 11.5px; color: var(--ink); background: rgba(127,214,255,.1); border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; cursor: pointer; }
   #solarPanel .rates button[aria-pressed="true"] { background: rgba(127,214,255,.22); color: var(--accent); }
   #solarPanel .rates button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #solarPanel .globeRow { display: flex; gap: 10px; align-items: center; } #solarPanel canvas#globe { width: 92px; height: 92px; flex: none; }
   #solarPanel summary { cursor: pointer; color: var(--accent); font-size: 11.5px; }
   #solarPanel details > span { display: block; margin-top: 6px; }
   #solarPanel .mono { font-variant-numeric: tabular-nums; }
@@ -194,6 +195,7 @@
     <button data-rate="1" aria-pressed="true">Real time</button><button data-rate="3600" aria-pressed="false">1 hour/s</button><button data-rate="86400" aria-pressed="false">1 day/s</button><button data-rate="864000" aria-pressed="false">10 days/s</button>
   </div>
   <div class="rates"><button id="solarNow">Back to now</button><button id="solarSignal" title="Start a light-speed ring from Earth at this moment">Send a signal now</button></div>
+  <div class="globeRow"><canvas id="globe" width="180" height="180" role="img" aria-label="Earth globe with day and night"></canvas><span id="globeNote" class="muted"></span></div>
   <span id="solarSpeed"></span>
   <span id="solarRing" class="muted" hidden></span>
   <details id="solarMore"><summary>How this works, and sources</summary>
@@ -222,6 +224,7 @@
   <summary>Data &amp; credits</summary>
   <p><b>Stars:</b> Gaia DR3 (Gaia Collaboration, Vallenari et al. 2023, <i>A&amp;A</i> 674, A1) and the Gaia Catalogue of Nearby Stars (Gaia Collaboration 2021), ESA/Gaia/DPAC, <a href="https://creativecommons.org/licenses/by-nc/3.0/igo/" target="_blank" rel="noopener">CC BY-NC 3.0 IGO</a>; changed here: positions, brightnesses and colours rounded for the sky tiles. Hipparcos new reduction (van Leeuwen 2007), ESA. HYG Database v4.1 by astronexus (names, constellations, spectral types, brightness of the naked-eye stars), <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, kept in its own file, <a href="data/stars-hyg.json">stars-hyg.json</a>, under that licence.</p>
   <p><b>Distances of the fainter Gaia stars:</b> Bailer-Jones et al. 2021, <i>AJ</i> 161, 147 (geometric estimates from Gaia parallaxes), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; stored here in light-years.</p>
+  <p><b>Earth globe (Planets view):</b> coastlines from Natural Earth 110m (public domain, naturalearthdata.com), rounded to 0.1 degree; day/night from the Sun position in <code>solar.js</code>. Drawn, not a photograph.</p>
   <p><b>Milky Way glow:</b> computed from Gaia DR3 (ESA/Gaia/DPAC): the summed light of a 2% random sample of the stars fainter than G = 14, scaled up to the full count, in 0.25 degree cells. Not a photograph; the dust lanes are simply where Gaia sees fewer stars.</p>
   <p><b>Data service:</b> this work is based in part on services provided by the GAVO data center.</p>
   <p><b>Horizon:</b> the hills and ground in &ldquo;Your sky&rdquo; are generated for atmosphere. They are not your real surroundings.</p>

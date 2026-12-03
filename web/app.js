@@ -10,7 +10,7 @@ import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg } from '
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
 import { msRadius } from './radius.js';
-import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, orbitalSpeedKmS, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
+import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, orbitalSpeedKmS, gmstDeg, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -406,7 +406,7 @@ function setSkyMoment(ev) {
     skyLabel = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
     skyDate = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 22) - (lon / 15) * 3600000);
   }
-  updateSkyPositions(); updateWhere(); solarResetClock(skyAt().getTime()); if (view === 'solar') updateSolar();
+  updateSkyPositions(); updateWhere(); solarResetClock(skyAt().getTime()); globe.viewRA = null; if (view === 'solar') updateSolar();
 }
 // the skyline: how high the mountains reach at a given compass bearing (radians), so labels and taps ignore stars hidden behind them
 sky.horizonAlt = (az) => { let m = 0; for (const t of sky.ridges) m = Math.max(m, t[Math.round((((az / (2 * Math.PI)) % 1) + 1) % 1 * (t.length - 1))]); return m; };
@@ -684,8 +684,43 @@ function updateSolar(full = true) { // positions every frame; orbit lines and th
   $('solarLines').innerHTML = `A signal leaving Earth reaches the Moon in 1.3 seconds, Mars in ${fmtLT(lt('Mars'))}, Jupiter in ${fmtLT(lt('Jupiter'))} and Neptune in ${fmtLT(lt('Neptune'))} (at these positions; these times change as the planets move). Every broadcast has long since left this picture: the oldest are now about 100 light-years out, a ring some 6 million AU wide. Reached, not necessarily heard.${y < 1800 || y > 2050 ? ' <span class="muted">This date is outside the model\'s 1800-2050 range, so positions are extrapolated and less certain.</span>' : ''}`;
 }
 document.querySelectorAll('#solarPanel [data-rate]').forEach((b) => { b.onclick = () => { solarSetRate(+b.dataset.rate); updateSolar(); }; });
-$('solarNow').onclick = () => { solarSetRate(1); setSkyMoment(null); solarResetClock(Date.now()); updateSolar(); };
+$('solarNow').onclick = () => { globe.viewRA = null; solarSetRate(1); setSkyMoment(null); solarResetClock(Date.now()); updateSolar(); };
 $('solarSignal').onclick = () => { if (solar.clock.rate > 3600) solarSetRate(3600); /* faster than this the ring crosses the picture in under a second */ solar.signal = { t: solarNow(), c: solar.pos.Earth.clone() }; updateSolar(); };
+// ---- Earth globe in the Planets panel: turns at the sidereal rate, day/night from the Sun direction, your place marked.
+// The camera is fixed to the stars (so the turn you see is the sidereal one, 15.04 deg/h); its direction is chosen when the view opens
+// (or on Back to now) as 90 deg of right ascension east of the Sun, 25 deg above the equator, so the day/night line starts side-on.
+// Day/night line = where the Sun is at the geometric horizon (no refraction, no twilight). Coastlines: Natural Earth 110m (public domain).
+const globe = { cv: $('globe'), viewRA: null, coast: null, last: 0 };
+globe.ctx = globe.cv.getContext('2d');
+fetch('data/coast.json').then((r) => r.json()).then((d) => { globe.coast = d; }).catch(() => {});
+const globePt = (latD, lonD, G) => { const p = latD * DEG, l = lonD * DEG + G; return [Math.cos(p) * Math.cos(l), Math.cos(p) * Math.sin(l), Math.sin(p)]; };
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+function drawGlobe(ms, jd) {
+  const ctx = globe.ctx, W = globe.cv.width, R = W / 2 - 3, c = W / 2;
+  const sun = sunPosition(jd), sv = [Math.cos(sun.dec) * Math.cos(sun.ra), Math.cos(sun.dec) * Math.sin(sun.ra), Math.sin(sun.dec)];
+  if (globe.viewRA == null) globe.viewRA = sun.ra + Math.PI / 2;
+  const vd = 25 * DEG, f = [Math.cos(vd) * Math.cos(globe.viewRA), Math.cos(vd) * Math.sin(globe.viewRA), Math.sin(vd)];
+  const rn = Math.hypot(f[1], f[0]), r = [-f[1] / rn, f[0] / rn, 0], u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
+  const G = gmstDeg(jd) * DEG;
+  const img = ctx.createImageData(W, W), d = img.data;
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    const nx = (x + 0.5 - c) / R, ny = -(y + 0.5 - c) / R, q = nx * nx + ny * ny, i = (y * W + x) * 4;
+    if (q > 1) { d[i + 3] = 0; continue; }
+    const nz = Math.sqrt(1 - q), n = [r[0] * nx + u[0] * ny + f[0] * nz, r[1] * nx + u[1] * ny + f[1] * nz, r[2] * nx + u[2] * ny + f[2] * nz];
+    const day = dot3(n, sv), t = Math.max(0, Math.min(1, (day + 0.04) / 0.08)), s = t * t * (3 - 2 * t);
+    d[i] = 8 + s * 38; d[i + 1] = 14 + s * 78; d[i + 2] = 30 + s * 120; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const proj = (latD, lonD) => { const p = globePt(latD, lonD, G); return [c + R * dot3(p, r), c - R * dot3(p, u), dot3(p, f)]; };
+  const path = (pts, style, w) => { ctx.beginPath(); let pen = false; for (const [x, y, z] of pts) { if (z <= 0) { pen = false; continue; } pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true; } ctx.strokeStyle = style; ctx.lineWidth = w; ctx.stroke(); };
+  for (let la = -60; la <= 60; la += 30) path(Array.from({ length: 73 }, (_, k) => proj(la, k * 5 - 180)), 'rgba(160,200,255,.18)', 0.6);
+  for (let lo = -180; lo < 180; lo += 30) path(Array.from({ length: 37 }, (_, k) => proj(k * 5 - 90, lo)), 'rgba(160,200,255,.18)', 0.6);
+  if (globe.coast) for (const ln of globe.coast) { const pts = []; for (let k = 0; k < ln.length; k += 2) pts.push(proj(ln[k + 1], ln[k])); path(pts, 'rgba(235,245,255,.85)', 0.8); }
+  ctx.beginPath(); ctx.arc(c, c, R, 0, 7); ctx.strokeStyle = 'rgba(160,200,255,.35)'; ctx.lineWidth = 1; ctx.stroke();
+  const me = proj(lat, lon), mv = globePt(lat, lon, G), alt = Math.asin(dot3(mv, sv)) / DEG;
+  if (me[2] > 0) { ctx.beginPath(); ctx.arc(me[0], me[1], 3.2, 0, 7); ctx.fillStyle = '#ffd36a'; ctx.fill(); ctx.beginPath(); ctx.arc(me[0], me[1], 6, 0, 7); ctx.strokeStyle = '#ffd36a'; ctx.lineWidth = 1; ctx.stroke(); }
+  $('globeNote').textContent = `Gold dot: your place. The Sun is ${Math.abs(alt).toFixed(0)}° ${alt >= 0 ? 'above' : 'below'} your horizon (no refraction). Earth turns 15.04° an hour against the stars.`;
+}
 // ---------- glow (bloom) per scene ----------
 const NO_BLOOM = new URLSearchParams(location.search).has('nobloom'); // debug switch
 function makeComposer(scene, cam, strength) {
@@ -1281,6 +1316,7 @@ function frame() {
     solar.controls.update();
     const nowP = performance.now(), txt = nowP - (solar.lastText || 0) > 250; if (txt) solar.lastText = nowP;
     updateSolar(txt);
+    if (nowP - globe.last > 50) { globe.last = nowP; if (solar.clock.rate > 86400) { $('globeNote').textContent = 'Earth turns too fast at this rate to draw the globe.'; globe.ctx.clearRect(0, 0, globe.cv.width, globe.cv.width); } else { const ms = solarNow(); drawGlobe(ms, julianDate(new Date(ms))); } }
     renderer.render(solar.scene, solar.cam);
   } else {
     if (performance.now() - lastSkyUpdate > 30000) { updateSkyPositions(); updateWhere(); placeMarker(); lastSkyUpdate = performance.now(); } // the sky turns
