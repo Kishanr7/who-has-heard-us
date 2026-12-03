@@ -332,7 +332,7 @@ sky.scene.add(celestial);
 const starTiles = new StarTiles(celestial, SKY_R * 0.999, Math.min(devicePixelRatio, 2), manifest);
 // the Milky Way's diffuse light, computed from Gaia's faint stars (see glow.js)
 let glowMesh = null;
-makeGlow(celestial, SKY_R * 0.996, (bprp) => tempToRGB(teffFromBprp(bprp)), manifest).then((m) => { glowMesh = m; if (m) m.visible = showMW; });
+makeGlow(celestial, SKY_R * 0.996, (bprp) => tempToRGB(teffFromBprp(bprp)), manifest).then((m) => { glowMesh = m; if (m) { m.visible = showMW; updateAtmosphere(); } });
 {
   // (The Milky Way photo was removed: the Milky Way is to be drawn from real Gaia stars plus a data-derived glow.)
 
@@ -462,6 +462,7 @@ function updateAtmosphere() {
   sky.atm.uGlow.value.set(1.0, 0.45, 0.18).multiplyScalar(tw * 0.55);
   sky.light.hz.value.set(hor[0] * 0.9, hor[1] * 0.9, hor[2] * 0.9);
   sky.limMag = limitingMag(alt);
+  if (glowMesh) glowMesh.material.uniforms.uGain.value = 0.55 * Math.max(0, Math.min(1, (sky.limMag - 2) / 4.5)); // the Milky Way fades with the star limit as the sky brightens
   if (sky.composer) sky.composer.passes[1].strength = 0.55 * Math.max(0, Math.min(1, 1 - (alt + 8) / 10)); // no star glow against a bright sky
   const day = Math.max(0, Math.min(1, (alt + 6) / 12)); sky.day = day;                       // 0 at night, 1 with the Sun well up
   sky.light.amb.value.set(0.022, 0.030, 0.042).lerp(new THREE.Vector3(0.050, 0.062, 0.085), day);
