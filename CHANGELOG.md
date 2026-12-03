@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.2.2] - 2026-12-04
+
+### Fixed
+- The birthday date picker is now three plain drop-downs (day, month, year) instead of the browser's own date picker, whose scrolling misbehaved on many phones. Impossible dates (31 February) and future dates are refused.
+- Dates before year 1 now read as BCE (for example "late 220 BCE") instead of a negative year.
+
 ## [0.2.1] - 2026-12-03
 
 A clutter-free view of the sky.

@@ -444,12 +444,25 @@ for (const ev of events) {
   b.textContent = ev.label + (ev.t ? ` · ${ev.id === 'atu2008' ? 2008 : new Date(ev.date).getUTCFullYear()}` : '');
   if (ev.id === 'birthday') {
     b.textContent = 'Your birthday';
-    const inp = document.createElement('input'); inp.type = 'date'; inp.max = new Date().toISOString().slice(0, 10); inp.min = '1900-01-01';
-    inp.addEventListener('click', (e) => e.stopPropagation());
-    inp.addEventListener('change', () => { if (inp.value) { ev.t = dateToYear(new Date(inp.value + 'T12:00:00Z')); select(ev); } });
-    b.appendChild(inp);
+    // three plain selects instead of the browser's date picker, whose scrolling misbehaves on many phones
+    const wrap = document.createElement('span'); wrap.className = 'dpick';
+    const mk = (label, opts) => { const el = document.createElement('select'); el.setAttribute('aria-label', label); el.add(new Option(label, '')); for (const [v, t] of opts) el.add(new Option(t, v)); wrap.appendChild(el); return el; };
+    const nowY = new Date().getFullYear();
+    const dSel = mk('Day', Array.from({ length: 31 }, (_, i) => [i + 1, i + 1]));
+    const mSel = mk('Month', MONTHS.map((m, i) => [i + 1, m]));
+    const ySel = mk('Year', Array.from({ length: nowY - 1899 }, (_, i) => [nowY - i, nowY - i]));
+    wrap.addEventListener('click', (e) => e.stopPropagation());
+    const apply = () => {
+      if (!dSel.value || !mSel.value || !ySel.value) return;
+      const y = +ySel.value, m = +mSel.value, d = +dSel.value, dt = new Date(Date.UTC(y, m - 1, d, 12));
+      if (dt.getUTCMonth() !== m - 1 || dt > new Date()) { wrap.classList.add('bad'); return; } // no 31 February, no future dates
+      wrap.classList.remove('bad');
+      ev.t = dateToYear(dt); select(ev);
+    };
+    for (const el of [dSel, mSel, ySel]) el.addEventListener('change', apply);
+    b.appendChild(wrap);
   }
-  b.addEventListener('click', () => { if (ev.t != null) select(ev); else b.querySelector('input')?.showPicker?.(); });
+  b.addEventListener('click', () => { if (ev.t != null) select(ev); else b.querySelector('select')?.focus(); });
   evBar.appendChild(b);
 }
 function select(ev) {
@@ -515,7 +528,8 @@ function fmtErr(errLy) {
 }
 function seasonOf(t) {
   const m = yearToDate(t).getUTCMonth();
-  return `${m < 4 ? 'early' : m < 8 ? 'mid' : 'late'} ${Math.floor(t)}`;
+  const y = Math.floor(t), yr = y >= 1 ? `${y}` : `${1 - y} BCE`; // astronomical year 0 is 1 BCE
+  return `${m < 4 ? 'early' : m < 8 ? 'mid' : 'late'} ${yr}`;
 }
 // one mini timeline per star: each event's journey from Earth to this star, with the uncertainty
 function timelineSvg(i) {

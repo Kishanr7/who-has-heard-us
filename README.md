@@ -28,7 +28,7 @@ Then open http://localhost:8765. Debug switches: `?nobloom` (no glow pass), `?dr
 ```
 bash pipeline/fetch_catalogues.sh sources/catalogues
 python -I pipeline/build_web_data.py sources/catalogues web/data/stars.json
-python -I pipeline/fetch_gaia_sync.py sources/gaia L2 L3 glow D1 D2 D3   # one request at a time; be kind to GAVO
+python -I pipeline/fetch_gaia_sync.py sources/gaia L2 L3 D1 D2 D3   # one request at a time; be kind to GAVO
 python -I pipeline/build_tiles.py sources/gaia sources/catalogues/gcns_45pc.tsv web/tiles L1 L2 L3
 python -I pipeline/build_glow.py sources/gaia web/data
 ```
