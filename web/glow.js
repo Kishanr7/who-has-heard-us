@@ -34,8 +34,9 @@ const FRAG = `
     gl_FragColor = vec4(col * v * uGain * horizon, 1.0);
   }`;
 
-export async function makeGlow(group, radius, coloursForBprp) {
-  const res = await fetch('data/glow.bin');
+export async function makeGlow(group, radius, coloursForBprp, manifest) {
+  if (!manifest.glow) return null; // not in this build: don't request it
+  const res = await fetch(`data/glow.bin?v=${manifest.build}`);
   if (!res.ok) return null;
   const buf = new Uint8Array(await res.arrayBuffer());
   const W = 1440, H = 720;

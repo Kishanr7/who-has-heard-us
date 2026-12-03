@@ -11,3 +11,22 @@
   for = "/data/*"
   [headers.values]
     Cache-Control = "public, max-age=3600"
+
+# The manifest says which tile layers exist: always revalidate it.
+[[headers]]
+  for = "/data/manifest.json"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+# Security headers for every page. The script-src hash is the inline import map
+# in web/index.html (LF line endings); recompute it if that block changes.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'sha256-3qPOd8osY8FUpkcYYGKrbrYJPo0fIrYJnmI1f60FVxg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'none'; object-src 'none'; frame-ancestors 'none'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "geolocation=(self), camera=(), microphone=(), payment=(), usb=()"
+    X-Frame-Options = "DENY"
+    # Not ready for search engines until launch.
+    X-Robots-Tag = "noindex"

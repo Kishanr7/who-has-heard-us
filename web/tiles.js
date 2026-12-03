@@ -68,7 +68,8 @@ const FRAG = `
   }`;
 
 export class StarTiles {
-  constructor(group, radius, dpr) {
+  // manifest = { layers: ['L1', ...], build: '<id>' } from data/manifest.json: only deployed layers are requested
+  constructor(group, radius, dpr, manifest) {
     this.group = group; this.R = radius;
     this.shared = { uR: { value: radius }, uMagLimit: { value: 6.5 }, uPx: { value: dpr }, uColours: { value: colourTexture() } };
     this.layers = [];
@@ -76,8 +77,9 @@ export class StarTiles {
     this.pending = new Set();
     this.inflight = 0;
     this.stats = { stars: 0, tiles: 0, bytes: 0 };
-    for (const L of LAYERS) {
-      fetch(`tiles/${L.name}/index.json`).then((r) => (r.ok ? r.json() : null)).then((idx) => {
+    this.build = manifest.build;
+    for (const L of LAYERS.filter((l) => manifest.layers.includes(l.name))) {
+      fetch(`tiles/${L.name}/index.json?v=${this.build}`).then((r) => (r.ok ? r.json() : null)).then((idx) => {
         if (!idx) return;
         const tiles = Object.entries(idx.tiles).map(([id, t]) => ({ id, c: new THREE.Vector3(t[0], t[1], t[2]), scale: t[3], radius: t[4] * Math.PI / 180, n: t[5] }));
         this.layers.push({ ...L, tiles });
@@ -111,7 +113,7 @@ export class StarTiles {
   }
   load({ L, t, key }) {
     this.pending.add(key); this.inflight++;
-    fetch(`tiles/${L.name}/${t.id}.bin`).then((r) => r.arrayBuffer()).then((buf) => {
+    fetch(`tiles/${L.name}/${t.id}.bin?v=${this.build}`).then((r) => r.arrayBuffer()).then((buf) => {
       const n = buf.byteLength / 8;
       const pos = new Int16Array(n * 3), mag = new Uint8Array(n), col = new Uint8Array(n);
       const dv = new DataView(buf);
