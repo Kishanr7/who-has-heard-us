@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.3.0] - 2026-12-04
+
+### Changed
+- "Your sky" has a better horizon: two layers of generated hills, hazier in the distance, and textured ground that fades into haze. Stars set behind the hills. The landscape is generated for atmosphere and is not your real surroundings; the credits say so.
+- Constellation lines are cut off at the horizon instead of continuing under the ground.
+
 ## [0.2.2] - 2026-12-04
 
 ### Fixed

@@ -102,6 +102,7 @@ function reachedState(i, ev, year) {
 
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.localClippingEnabled = true; // lets constellation lines be cut off at the horizon
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 $('scene').appendChild(renderer.domElement);
@@ -174,14 +175,48 @@ sky.scene.add(sky.stars, sky.rings);
 sky.screen = new Float32Array(N * 2); // last projected screen positions for picking
 sky.alt = new Float32Array(N + 1);
 {
-  // ground: a dark hemisphere with a faint horizon glow
+  // ground: dark earth with soft texture fading into horizon haze (generated, not a photo of anywhere real)
   const g = new THREE.SphereGeometry(SKY_R * 0.98, 64, 32, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, transparent: false,
     vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-    fragmentShader: `varying vec3 vP; void main(){ float h = clamp(-vP.y,0.0,1.0); vec3 top = vec3(0.045,0.06,0.10); vec3 low = vec3(0.012,0.014,0.02); gl_FragColor = vec4(mix(top, low, pow(h,0.35)),1.0);} `,
+    fragmentShader: `varying vec3 vP;
+      float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+      float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }
+      void main(){
+        float d = clamp(-vP.y,0.0,1.0);
+        vec2 q = vP.xz / max(d, 0.02); // flat-ground coordinates: texture shrinks toward the horizon
+        float n = vn(q*1.4)*0.55 + vn(q*5.0)*0.3 + vn(q*21.0)*0.15;
+        float fade = smoothstep(0.0, 0.16, d);              // detail fades into haze near the horizon
+        vec3 haze = vec3(0.050,0.062,0.095);
+        vec3 earth = mix(vec3(0.010,0.012,0.016), vec3(0.030,0.034,0.036), n);
+        vec3 col = mix(haze, earth, fade);
+        col = mix(col, vec3(0.006,0.007,0.010), smoothstep(0.35, 1.0, d)); // darker straight down
+        gl_FragColor = vec4(col, 1.0);
+      }`,
   });
   sky.scene.add(new THREE.Mesh(g, m));
+  // two mountain ridges (far = hazier, near = darker): opaque bands whose top edge follows smooth noise around the compass
+  const ridge = (R, base, amp, seed, colTop, colBot) => {
+    const SEG = 720, pos = [], col = [], idx = [];
+    const hash = (n) => { const x = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
+    const vnoise = (x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i) * (1 - u) + hash(i + 1) * u; };
+    for (let k = 0; k <= SEG; k++) {
+      const az = (k / SEG) * Math.PI * 2, t = k / SEG * 24; // 24 noise cells per full turn: smooth, wraps below
+      const wrap = (x, per) => vnoise(((x % per) + per) % per);
+      const n = 0.55 * wrap(t, 24) + 0.3 * wrap(t * 2.3, 55.2) + 0.15 * wrap(t * 5.1, 122.4);
+      const top = (base + amp * n) * DEG, bot = -0.4 * DEG; // stops at the horizon so it never fights the ground for depth
+      for (const [e, c] of [[bot, colBot], [top, colTop]]) {
+        pos.push(Math.sin(az) * Math.cos(e) * R, Math.sin(e) * R, -Math.cos(az) * Math.cos(e) * R); col.push(...c);
+      }
+      if (k < SEG) { const v = k * 2; idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); }
+    }
+    const gg = new THREE.BufferGeometry();
+    gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); gg.setIndex(idx);
+    return new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }));
+  };
+  sky.scene.add(ridge(SKY_R * 0.985, 0.8, 4.2, 3, [0.040, 0.050, 0.080], [0.050, 0.062, 0.095])); // far
+  sky.scene.add(ridge(SKY_R * 0.982, 0.2, 2.0, 11, [0.012, 0.014, 0.020], [0.010, 0.012, 0.016])); // near
   // sky glow near the horizon (above it)
   const g2 = new THREE.SphereGeometry(SKY_R * 0.99, 64, 32, 0, Math.PI * 2, 0, Math.PI / 2);
   const m2 = new THREE.ShaderMaterial({
@@ -212,7 +247,7 @@ makeGlow(celestial, SKY_R * 0.996, (bprp) => tempToRGB(teffFromBprp(bprp)), mani
   const pts = [];
   for (const segs of Object.values(conJson.lines)) for (const line of segs) for (let k = 0; k + 1 < line.length; k++) pts.push(...eq(line[k][0], line[k][1], SKY_R * 0.997), ...eq(line[k + 1][0], line[k + 1][1], SKY_R * 0.997));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  sky.conLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x6f86c6, transparent: true, opacity: 0.32, depthWrite: false }));
+  sky.conLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x6f86c6, transparent: true, opacity: 0.32, depthWrite: false, clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)] })); // nothing is drawn below the horizon
   celestial.add(sky.conLines);
   sky.conNames = conJson.names.filter((c) => c.rank <= 2).map((c) => ({ name: c.name, v: new THREE.Vector3(...eq(c.ra, c.dec, SKY_R * 0.997)) }));
 }
