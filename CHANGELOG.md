@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.10.0] - 2026-12-04
+
+### Added
+- Trees and shrubs in "Your sky": about 700 low-poly silhouettes (conifers, broadleaf trees, bushes) grouped in clumps with open gaps, none within 22 m of you, dark with the crown catching skylight or moonlight, sinking into haze with distance. A thin valley mist lies between the far and middle mountain ranges, and a few dozen faint far-off lights sit on the middle slopes.
+- All generated from a fixed random seed (the same view every visit), invented for atmosphere and not a real place; the tree shapes are stylised, not botanical. They never hide the sky behind the 22 m clearing, and phones draw half as many.
+
 ## [0.9.2] - 2026-12-04
 
 ### Changed

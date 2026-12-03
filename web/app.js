@@ -9,6 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg } from './astro.js';
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -289,6 +290,68 @@ sky.alt = new Float32Array(N + 1);
         }`,
     });
     const grass = new THREE.Mesh(base, gm); grass.frustumCulled = false; sky.scene.add(grass);
+  }
+  // trees and shrubs: low-poly silhouettes in clumps (conifers and broadleaf), none within 22 m of you; dark, with the crest lit by the sky
+  {
+    const cone = (r, h, y) => { const c = new THREE.ConeGeometry(r, h, 7, 1, true); c.translate(0, y + h / 2, 0); return c; };
+    const conifer = mergeGeometries([cone(0.30, 0.42, 0.10), cone(0.24, 0.36, 0.34), cone(0.17, 0.32, 0.58), cone(0.10, 0.26, 0.76)].map((c) => c.toNonIndexed()));
+    const blob = (x, y, z, r) => { const b = new THREE.IcosahedronGeometry(r, 1); b.translate(x, y, z); return b.toNonIndexed(); };
+    const trunk = new THREE.CylinderGeometry(0.025, 0.04, 0.45, 5, 1, true); trunk.translate(0, 0.225, 0);
+    const broad = mergeGeometries([trunk.toNonIndexed(), blob(0, 0.66, 0, 0.30), blob(0.2, 0.55, 0.05, 0.21), blob(-0.2, 0.57, -0.06, 0.22), blob(0.02, 0.84, 0.04, 0.2)]);
+    const shrub = mergeGeometries([blob(0, 0.5, 0, 0.5), blob(0.5, 0.35, 0.1, 0.35), blob(-0.45, 0.33, -0.1, 0.38)]);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: lightUniforms(), side: THREE.DoubleSide,
+      vertexShader: `varying float vH; varying float vTint; varying float vD;
+        float hh(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
+        void main(){
+          vec3 wp = (instanceMatrix * vec4(position,1.0)).xyz;
+          vec3 pos = position + (vec3(hh(position*91.0), hh(position*57.0+3.0), hh(position*33.0+7.0)) - 0.5) * 0.045; // ragged outline
+          vH = clamp(position.y, 0.0, 1.0);
+          vTint = hh(vec3(instanceMatrix[3].xz, 1.0));
+          vD = length(instanceMatrix[3].xyz);
+          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(pos, 1.0);
+        }`,
+      fragmentShader: `varying float vH; varying float vTint; varying float vD; ${LIGHT_U}
+        void main(){
+          vec3 base = mix(vec3(0.020, 0.040, 0.026), vec3(0.036, 0.046, 0.024), vTint);
+          vec3 lit = uAmb * 2.0 + uMoonCol * 0.9 * (0.4 + 0.6 * max(uMoonDir.y, 0.0));
+          vec3 col = base * lit * 3.0 * mix(0.35, 1.0, vH);
+          col += smoothstep(0.75, 1.0, vH) * (vec3(0.018, 0.026, 0.045) + uMoonCol * 0.5);  // crown catches skylight
+          col = mix(col, vec3(0.034, 0.044, 0.074), smoothstep(150.0, 650.0, vD) * 0.7);       // far trees sink into the haze
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    const rnd = (() => { let s = 20261204; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })(); // fixed seed: the same view every visit
+    const scatter = (geo, count, hMin, hMax, wMul, place) => {
+      const im = new THREE.InstancedMesh(geo, mat, count), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+      for (let i = 0; i < count; i++) {
+        const [x, z] = place(); const h = hMin + (hMax - hMin) * Math.pow(rnd(), 1.5);
+        p.set(x, -1.6, z); e.set(0, rnd() * 6.28, 0); q.setFromEuler(e); sc.set(h * wMul * (0.8 + 0.4 * rnd()), h, h * wMul * (0.8 + 0.4 * rnd()));
+        M.compose(p, q, sc); im.setMatrixAt(i, M);
+      }
+      im.frustumCulled = false; sky.scene.add(im);
+    };
+    // clump centres; trees gather around them, with a few loners
+    const clumps = Array.from({ length: 16 }, () => { const a = rnd() * 6.283, r = 45 + rnd() * 380; return { x: Math.cos(a) * r, z: Math.sin(a) * r, s: 14 + rnd() * 40, conif: rnd() < 0.5 }; });
+    const near = (x, z) => Math.hypot(x, z) < 22;
+    const around = (conif) => () => { for (;;) { const c = clumps[Math.floor(rnd() * clumps.length)]; if (c.conif !== conif && rnd() < 0.75) continue; const g = () => (rnd() + rnd() + rnd() - 1.5) * 0.9; const x = c.x + g() * c.s, z = c.z + g() * c.s; if (!near(x, z)) return [x, z]; } };
+    const small = innerWidth < 720 ? 0.5 : 1;
+    scatter(conifer, Math.round(260 * small), 7, 24, 0.5, around(true));
+    scatter(broad, Math.round(200 * small), 6, 16, 1.0, around(false));
+    scatter(shrub, Math.round(220 * small), 0.9, 2.2, 1.0, () => { for (;;) { const a = rnd() * 6.283, r = 14 + rnd() * 120; const x = Math.cos(a) * r, z = Math.sin(a) * r; return [x, z]; } });
+  }
+  // valley mist: a thin pale band lying between the far and middle ranges, and a few far-off lights (generated, like the rest)
+  {
+    const mist = new THREE.Mesh(new THREE.CylinderGeometry(SKY_R * 0.9855, SKY_R * 0.9855, SKY_R * 0.02, 96, 1, true), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.BackSide,
+      vertexShader: `varying float vY; void main(){ vY = position.y / ${(SKY_R * 0.01).toFixed(2)}; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+      fragmentShader: `varying float vY; void main(){ float a = (1.0 - abs(vY)) * 0.10; gl_FragColor = vec4(0.30,0.38,0.58,a); }`,
+    }));
+    mist.position.y = SKY_R * 0.0042; sky.scene.add(mist);
+    const lights = [], rl = (() => { let s = 77; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })();
+    for (let i = 0; i < 40; i++) { const c = rl() * 6.283 + (i % 4) * 0.15, a = c + (rl() - 0.5) * 0.25, e = (0.3 + rl() * 1.2) * DEG; lights.push(Math.sin(a) * Math.cos(e) * SKY_R * 0.9835, Math.sin(e) * SKY_R * 0.9835, -Math.cos(a) * Math.cos(e) * SKY_R * 0.9835); }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lights, 3));
+    sky.scene.add(new THREE.Points(lg, new THREE.PointsMaterial({ color: 0xffd9a0, size: 1.6 * DPR, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false })));
   }
   // sky glow near the horizon (above it): the faint airglow / far-off town light that makes silhouettes readable
   const g2 = new THREE.SphereGeometry(SKY_R * 0.99, 64, 32, 0, Math.PI * 2, 0, Math.PI / 2);
