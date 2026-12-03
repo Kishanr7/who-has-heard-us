@@ -5,7 +5,7 @@ Usage: python -I fetch_gaia_sync.py <out_dir> <layer> [<layer> ...]
   layers: D1/D2/D3 (distances for G 6-10 / 10-12 / 12-13), L2 (10<=G<12), L3 (12<=G<13), L4 (13<=G<14), glow (G>=14, 10% sample, 0.25 deg RA/Dec grid)
 Finished chunks are skipped on a re-run.
 """
-import os, sys, time, urllib.request, urllib.parse
+import os, re, sys, time, urllib.request, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
 OUT = sys.argv[1]
@@ -52,7 +52,10 @@ def run(name, query, split=None):
     if os.path.exists(path) and os.path.getsize(path) > 100:
         return f"{name}: already have it"
     halves = split() if split else None
-    if halves and any(f.startswith((name + "a", name + "b")) for f in os.listdir(OUT)):
+    # split already (earlier run), or an earlier chunk of this layer needed splitting: the rest are bigger, go straight to halves
+    layer_split = re.compile(re.escape(name.split("_")[0]) + r"_[mr]\d\d[ab]")
+    if halves and (any(f.startswith((name + "a", name + "b")) for f in os.listdir(OUT))
+                   or (len(name) == len(name.rstrip("ab")) and any(layer_split.match(f) for f in os.listdir(OUT)))):
         return run_halves(name, halves)   # split on an earlier run: keep going with the halves
     data = urllib.parse.urlencode({"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "MAXREC": "2000000", "QUERY": query}).encode()
     for attempt in range(1, 13):
