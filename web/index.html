@@ -94,6 +94,10 @@
   #legend.on { display: flex; }
   #solarPanel { position: fixed; left: 16px; top: 150px; padding: 10px 14px; font-size: 12px; color: var(--text, #dfe6f5); display: none; flex-direction: column; gap: 6px; max-width: 290px; line-height: 1.4; }
   #solarPanel.on { display: flex; }
+  #eyepiece { position: fixed; inset: 0; pointer-events: none; --d: 600px; background: radial-gradient(circle at 50% 50%, transparent calc(var(--d) / 2 - 1px), rgba(0,0,0,.94) calc(var(--d) / 2 + 1px)); }
+  #eyepiece[hidden] { display: none; }
+  #eyepiece::after { content: ''; position: absolute; left: 50%; top: 50%; width: var(--d); height: var(--d); transform: translate(-50%, -50%); border-radius: 50%; box-shadow: 0 0 0 2px rgba(127,214,255,.35); }
+  #eyeCap { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 6px 12px; z-index: 6; pointer-events: none; font-size: 12px; max-width: min(560px, 90vw); text-align: center; line-height: 1.35; }
   #solarPanel .muted { font-size: 11px; }
   #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
   #fade { position: fixed; inset: 0; background: var(--bg); opacity: 0; pointer-events: none; transition: opacity .25s ease; z-index: 3; }
@@ -141,6 +145,7 @@
 </head>
 <body>
 <div id="scene"></div>
+<div id="eyepiece" hidden><div id="eyeCap" class="glass"></div></div>
 <div id="labels"></div>
 <div class="hint" id="hint">Loading 28,000 real stars…</div>
 
@@ -184,6 +189,8 @@
   <label><input type="checkbox" id="lines" checked> Constellation lines</label>
   <label><input type="checkbox" id="mw" checked> Milky Way glow</label>
   <label><input type="checkbox" id="faint"> Show stars too faint to see</label>
+  <label><input type="checkbox" id="scope"> Telescope</label>
+  <label id="magRow" hidden>Magnification <select id="mag" aria-label="Telescope magnification"><option value="10">10×</option><option value="30" selected>30×</option><option value="100">100×</option><option value="200">200×</option></select></label>
 </div>
 
 <aside id="info" class="glass" aria-live="polite"></aside>

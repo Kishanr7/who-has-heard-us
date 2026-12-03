@@ -882,7 +882,7 @@ addEventListener('pointermove', (e) => {
   if (!dragging) { hover(e); return; }
   if (view === 'sky' && pointers.size === 2) {
     const [a, b] = [...pointers.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    if (pinchD) { sky.cam.fov = Math.max(1.5, Math.min(100, sky.cam.fov * pinchD / d)); sky.cam.updateProjectionMatrix(); }
+    if (pinchD) { if (!scopeOn) sky.cam.fov = Math.max(minFov(), Math.min(100, sky.cam.fov * pinchD / d)); sky.cam.updateProjectionMatrix(); }
     pinchD = d; moved = true; return;
   }
   const dx = e.clientX - px, dy = e.clientY - py;
@@ -904,7 +904,8 @@ addEventListener('pointercancel', endPointer);
 renderer.domElement.addEventListener('wheel', (e) => {
   if (view !== 'sky') return;
   e.preventDefault();
-  sky.cam.fov = Math.max(1.5, Math.min(100, sky.cam.fov * (1 + Math.sign(e.deltaY) * 0.1)));
+  if (scopeOn) { const sel = $('mag'), k = Math.max(0, Math.min(sel.options.length - 1, sel.selectedIndex - Math.sign(e.deltaY))); if (k !== sel.selectedIndex) { sel.selectedIndex = k; applyScope(); } return; } // wheel steps the magnification
+  sky.cam.fov = Math.max(minFov(), Math.min(100, sky.cam.fov * (1 + Math.sign(e.deltaY) * 0.1)));
   sky.cam.updateProjectionMatrix();
 }, { passive: false });
 
@@ -928,6 +929,29 @@ function updateWhere() {
   $('skyNote').hidden = !skyDate;
 }
 
+// Telescope: a simulated eyepiece with a 50 degree apparent field. True field = 50 / magnification. Stars stay points (as in a
+// real telescope); the Moon and Sun grow; stars come from Gaia down to about magnitude 14, so very faint ones are not shown.
+let scopeOn = false, savedFov = 70;
+const EYE_APPARENT_DEG = 50;
+const minFov = () => scopeOn ? 0.01 : 1.5;
+function applyScope() {
+  const on = scopeOn && view === 'sky';
+  $('eyepiece').hidden = !on;
+  $('magRow').hidden = !scopeOn;
+  if (!scopeOn) return;
+  const D = Math.min(innerWidth, innerHeight) * 0.84, mag = +$('mag').value, trueFov = EYE_APPARENT_DEG / mag;
+  $('eyepiece').style.setProperty('--d', D + 'px');
+  sky.cam.fov = trueFov * innerHeight / D; sky.cam.updateProjectionMatrix();
+  const f = trueFov < 1 ? `${(trueFov * 60).toFixed(0)} arcminutes` : `${trueFov.toFixed(1)}°`;
+  $('eyeCap').textContent = `${mag}×: the circle shows ${f} of sky (the Moon is 31 arcminutes wide). A simulation: stars from catalogues, nothing added, very faint stars missing.`;
+}
+$('scope').addEventListener('change', () => {
+  scopeOn = $('scope').checked;
+  if (scopeOn) { savedFov = sky.cam.fov; } else { sky.cam.fov = savedFov; sky.cam.updateProjectionMatrix(); }
+  applyScope();
+});
+$('mag').addEventListener('change', applyScope);
+addEventListener('resize', () => { if (scopeOn) applyScope(); });
 let view = 'sky';
 function setView(v) {
   if (v === view) return;
@@ -942,6 +966,7 @@ function setView(v) {
     $('solarPanel').classList.toggle('on', v === 'solar');
     if (v === 'solar') updateSolar();
     $('settings').style.display = v === 'sky' ? '' : 'none';
+    applyScope();
     refresh(); placeMarker();
     fade.classList.remove('on');
   }, reduceMotion ? 0 : 260);
@@ -1063,5 +1088,5 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();
