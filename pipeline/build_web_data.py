@@ -111,14 +111,19 @@ for k, s in near.items():
     if h is not None:
         used_hyg.add(id(h))
     name = (h and (h["proper"] or h["name"])) or s["name"] or (f'Gaia EDR3 {s["gaia"]}' if s["gaia"] else f'HIP {s["hip"]}')
+    hyg_f = {"mag", "bv", "con", "spect", "gl"} if h else set()
+    if h and (h["proper"] or h["name"]):
+        hyg_f.add("name")
     if companion_of:
         name = f"Companion of {pretty_name(companion_of)}"
+        hyg_f.add("name")
     bv = h["bv"] if h and h["bv"] is not None else None
     mag = h["mag"] if h else None
     bprp, wdp = gaia_col.get(s["gaia"] or "", (None, 0.0))
     out.append({"ra": s["ra"], "dec": s["dec"], "mag": mag, "g": s["g"], "bv": bv, "bprp": bprp, "wd": wdp > 0.5,
                 "d16": s["d16"], "d50": s["d50"], "d84": s["d84"], "src": s["src"], "name": name,
-                "planets": s.get("planets") or [], "etz": s["etz"], "con": h["con"] if h else "", "spect": h["spect"] if h else "", "gl": h["gl"] if h else ""})
+                "planets": s.get("planets") or [], "etz": s["etz"], "con": h["con"] if h else "", "spect": h["spect"] if h else "", "gl": h["gl"] if h else "",
+                "hyg": hyg_f})
 
 # naked-eye stars not already included
 for h in hyg:
@@ -128,7 +133,8 @@ for h in hyg:
         beta = g["ecl_lat"](h["ra"], h["dec"])
         out.append({"ra": h["ra"], "dec": h["dec"], "mag": h["mag"], "g": None, "bv": h["bv"], "bprp": None, "wd": False,
                     "d16": None, "d50": h["d"], "d84": None, "src": "HYG", "name": h["proper"] or h["name"],
-                    "planets": [], "etz": abs(beta) <= 0.2666, "con": h["con"], "spect": h["spect"], "gl": h["gl"]})
+                    "planets": [], "etz": abs(beta) <= 0.2666, "con": h["con"], "spect": h["spect"], "gl": h["gl"],
+                    "hyg": {"ra", "mag", "bv", "d", "name", "con", "spect", "gl"}})
 
 # hand-checked distances (each with a source) override catalogue values
 _cur = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "curated_distances.json"), encoding="utf-8"))["stars"]
@@ -136,6 +142,7 @@ for o in out:
     c = _cur.get(o["name"])
     if c:
         o["d16"], o["d50"], o["d84"], o["src"] = c["d16"], c["d50"], c["d84"], "CURATED"
+        o["hyg"].discard("d")
 
 # components of double stars share a name (61 Cygni A and B): add the component letter from Gliese
 from collections import Counter
@@ -143,6 +150,7 @@ _n = Counter(o["name"] for o in out if o["name"])
 for o in out:
     if o["name"] and _n[o["name"]] > 1 and o.get("gl") and o["gl"][-1:] in "ABCD" and not o["name"].endswith(o["gl"][-1]):
         o["name"] = f'{o["name"]} {o["gl"][-1]}'
+        o["hyg"].add("name")
 
 # compact columns
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -150,6 +158,11 @@ from names import pretty_name, con_name, star_type, bprp_to_teff, bv_to_teff, ty
 cols = ["ra", "dec", "mag", "g", "teff", "d16", "d50", "d84", "name", "planets", "etz", "con", "spect", "src", "type", "typeEst"]
 rows = []
 types = {}
+# HYG (CC BY-SA 4.0) values go to a separate file, stars-hyg.json, row for row; stars.json holds null there.
+# The browser merges the two. This keeps HYG's ShareAlike data apart from Gaia's NonCommercial data.
+HYG_COLS = ["ra", "dec", "mag", "teff", "d16", "d50", "d84", "name", "con", "spect", "type", "typeEst"]
+hyg_rows = []
+merged = []   # full rows, for the summary printed at the end
 for s in out:
     vmag = s["mag"] if s["mag"] is not None else (s["g"] + 0.4 if s["g"] is not None else None)
     absm = vmag - 5 * math.log10(s["d50"] / PC_LY / 10) if vmag is not None and s["d50"] else None
@@ -173,15 +186,37 @@ for s in out:
                  None if s["d16"] is None else round(s["d16"], 3), None if s["d50"] is None else round(s["d50"], 3),
                  None if s["d84"] is None else round(s["d84"], 3), s["name"], s["planets"], 1 if s["etz"] else 0,
                  s["con"], s["spect"], s["src"], types.setdefault(stype, len(types)), 1 if est else 0])
+    hf = s["hyg"]
+    teff_hyg = s["bv"] is not None and "bv" in hf
+    tainted = set()
+    if "ra" in hf: tainted |= {"ra", "dec"}
+    if "mag" in hf: tainted.add("mag")
+    if teff_hyg: tainted.add("teff")
+    if "d" in hf: tainted |= {"d16", "d50", "d84"}
+    tainted |= {"name", "con", "spect"} & hf
+    # the type label is derived from spectral type, colour, magnitude and distance: HYG-derived if any input is
+    if (s["spect"] and "spect" in hf) or teff_hyg or "mag" in hf or "d" in hf: tainted |= {"type", "typeEst"}
+    row = rows[-1]
+    merged.append(list(row))
+    hyg_rows.append([row[cols.index(c)] if c in tainted else None for c in HYG_COLS] if tainted else None)
+    for c in tainted:
+        row[cols.index(c)] = None
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 json.dump({"cols": cols, "rows": rows, "types": list(types), "built": "2026-12-01",
            "credits": ["ESA/Gaia/DPAC (Gaia Catalogue of Nearby Stars, Gaia Collaboration 2021)",
                        "Hipparcos new reduction (van Leeuwen 2007), ESA",
-                       "HYG database v4.1 (astronexus, CC BY-SA 4.0)",
                        "NASA Exoplanet Archive",
                        "Earth Transit Zone geometry after Kaltenegger & Faherty 2021, Nature 594, 505"]},
           open(OUT, "w", encoding="utf-8"), separators=(",", ":"))
-naked = sum(1 for r in rows if r[2] is not None and r[2] <= 6.5)
+HYG_OUT = os.path.join(os.path.dirname(OUT), "stars-hyg.json")
+json.dump({"license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)",
+           "source": "HYG Database v4.1 by astronexus (https://github.com/astronexus/HYG-Database); values here are "
+                     "taken or derived from it (names, constellations, spectral types, V magnitudes, B-V colour "
+                     "temperatures, type labels, and positions/distances of stars only HYG provides).",
+           "rows_match": "stars.json, row for row; null = no HYG value for that star",
+           "cols": HYG_COLS, "rows": hyg_rows},
+          open(HYG_OUT, "w", encoding="utf-8"), separators=(",", ":"))
+naked = sum(1 for r in merged if r[2] is not None and r[2] <= 6.5)
 print("companions split from shared records:", companions)
-print("stars:", len(rows), "| naked-eye (V<=6.5):", naked, "| within 130 ly:", sum(1 for r in rows if r[6] is not None and r[6] <= 130), "| no distance:", sum(1 for r in rows if r[6] is None),
+print("stars:", len(rows), "| naked-eye (V<=6.5):", naked, "| within 130 ly:", sum(1 for r in merged if r[6] is not None and r[6] <= 130), "| no distance:", sum(1 for r in merged if r[6] is None),
       "| size MB:", round(os.path.getsize(OUT) / 1e6, 2))

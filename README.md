@@ -28,7 +28,7 @@ Then open http://localhost:8765. Debug switches: `?nobloom` (no glow pass), `?dr
 ```
 bash pipeline/fetch_catalogues.sh sources/catalogues
 python -I pipeline/build_web_data.py sources/catalogues web/data/stars.json
-python -I pipeline/fetch_gaia_sync.py sources/gaia L2 L3 glow
+python -I pipeline/fetch_gaia_sync.py sources/gaia L2 L3 glow D1 D2 D3   # one request at a time; be kind to GAVO
 python -I pipeline/build_tiles.py sources/gaia sources/catalogues/gcns_45pc.tsv web/tiles L1 L2 L3
 python -I pipeline/build_glow.py sources/gaia web/data
 ```
@@ -46,4 +46,9 @@ python -I pipeline/validate_distances.py sources/catalogues
 
 ## Data and credits
 
-Gaia (ESA/Gaia/DPAC), Gaia Catalogue of Nearby Stars (Gaia Collaboration 2021), Hipparcos new reduction (van Leeuwen 2007), HYG Database v4.1 (astronexus, CC BY-SA 4.0), NASA Exoplanet Archive, d3-celestial constellation data (Olaf Frohn, BSD-3-Clause), Earth transit zone after Kaltenegger & Faherty 2021, *Nature* 594, 505. Gaia archive data is for non-commercial use with credit.
+- Gaia DR3 (Gaia Collaboration, Vallenari et al. 2023, A&A 674, A1) and the Gaia Catalogue of Nearby Stars (Gaia Collaboration 2021), ESA/Gaia/DPAC: [CC BY-NC 3.0 IGO](https://www.cosmos.esa.int/web/gaia-users/license). Non-commercial use only; the sky tiles round positions, brightnesses and colours.
+- Gaia EDR3 distances, Bailer-Jones et al. 2021, AJ 161, 147: CC BY 4.0 (stored in light-years).
+- Hipparcos new reduction (van Leeuwen 2007), ESA.
+- HYG Database v4.1 (astronexus): CC BY-SA 4.0. Every value taken or derived from HYG lives in its own file, `web/data/stars-hyg.json` (same licence), row for row with `stars.json`; the browser merges them. This keeps ShareAlike data apart from Gaia's NonCommercial data.
+- NASA Exoplanet Archive; d3-celestial constellation data (Olaf Frohn, BSD-3-Clause); Earth transit zone after Kaltenegger & Faherty 2021, Nature 594, 505.
+- This work is based in part on services provided by the GAVO data center (dc.g-vo.org).

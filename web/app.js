@@ -39,20 +39,23 @@ function fmtWhen(t, width) {
 const fmtNum = (n) => n.toLocaleString('en-US');
 
 // ---------- load data ----------
-const [starsJson, eventsJson, conJson, manifest] = await Promise.all([
+const [starsJson, hygJson, eventsJson, conJson, manifest] = await Promise.all([
   fetch('data/stars.json').then((r) => r.json()),
+  fetch('data/stars-hyg.json').then((r) => r.json()), // HYG-derived values, kept in their own CC BY-SA file
   fetch('data/events.json').then((r) => r.json()),
   fetch('data/constellations.json').then((r) => r.json()),
   fetch('data/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : { layers: [], glow: false, build: '0' })),
 ]);
 const C = Object.fromEntries(starsJson.cols.map((c, i) => [c, i]));
 const R = starsJson.rows;
+// merge the HYG values back in, row for row (null = no HYG value for that star)
+hygJson.rows.forEach((h, i) => { if (h) hygJson.cols.forEach((c, k) => { if (h[k] != null) R[i][C[c]] = h[k]; }); });
 const N = R.length;
 const S = {
-  ra: new Float64Array(N), dec: new Float64Array(N), mag: new Float32Array(N), vis: new Uint8Array(N),
-  d16: new Float32Array(N), d50: new Float32Array(N), d84: new Float32Array(N), hasErr: new Uint8Array(N),
-  etz: new Uint8Array(N), planets: [], name: [], con: [], spect: [], src: [], rgb: new Float32Array(N * 3),
-  absMag: new Float32Array(N), type: [], typeEst: new Uint8Array(N),
+  ra: new Float64Array(N + 1), dec: new Float64Array(N + 1), mag: new Float32Array(N + 1), vis: new Uint8Array(N + 1),
+  d16: new Float32Array(N + 1), d50: new Float32Array(N + 1), d84: new Float32Array(N + 1), hasErr: new Uint8Array(N + 1),
+  etz: new Uint8Array(N + 1), planets: [], name: [], con: [], spect: [], src: [], rgb: new Float32Array((N + 1) * 3),
+  absMag: new Float32Array(N + 1), type: [], typeEst: new Uint8Array(N + 1),
 };
 for (let i = 0; i < N; i++) {
   const r = R[i];
@@ -70,6 +73,10 @@ for (let i = 0; i < N; i++) {
   S.absMag[i] = v - 5 * Math.log10(r[C.d50] / 3.26156 / 10);
 }
 const nakedTotal = S.vis.reduce((a, b) => a + b, 0);
+// slot N is a guest: a streamed Gaia star the user tapped. Loops over the census use i < N, so it is never counted.
+const GUEST = N;
+S.planets[GUEST] = []; S.name[GUEST] = ''; S.con[GUEST] = ''; S.spect[GUEST] = ''; S.src[GUEST] = 'GDR3'; S.type[GUEST] = '';
+let guestWorld = null, guestG = null;
 
 // ---------- events ----------
 const events = eventsJson.events.map((e) => ({ ...e, t: e.date ? dateToYear(new Date(e.date)) : null }));
@@ -165,7 +172,7 @@ sky.stars = makePoints(N, starFrag);
 sky.rings = makePoints(N, ringFrag);
 sky.scene.add(sky.stars, sky.rings);
 sky.screen = new Float32Array(N * 2); // last projected screen positions for picking
-sky.alt = new Float32Array(N);
+sky.alt = new Float32Array(N + 1);
 {
   // ground: a dark hemisphere with a faint horizon glow
   const g = new THREE.SphereGeometry(SKY_R * 0.98, 64, 32, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
@@ -386,8 +393,10 @@ function placeMarker() {
     const a = mk.geometry.attributes;
     if (selected == null) { a.size.array[0] = 0; a.size.needsUpdate = true; continue; }
     let p;
-    if (v === 'sky') { const s = sky.stars.geometry.attributes.position.array; p = [s[selected * 3], s[selected * 3 + 1], s[selected * 3 + 2]]; }
-    else if (S.d50[selected] <= NEAR_LY) { const k = space.idx.indexOf(selected); p = [space.xyz[k * 3], space.xyz[k * 3 + 1], space.xyz[k * 3 + 2]]; }
+    if (v === 'sky') {
+      if (selected === GUEST) { if (guestWorld) p = [guestWorld.x, guestWorld.y, guestWorld.z]; }
+      else { const s = sky.stars.geometry.attributes.position.array; p = [s[selected * 3], s[selected * 3 + 1], s[selected * 3 + 2]]; }
+    } else if (S.d50[selected] <= NEAR_LY) { const k = space.idx.indexOf(selected); if (k >= 0) p = [space.xyz[k * 3], space.xyz[k * 3 + 1], space.xyz[k * 3 + 2]]; }
     if (!p) { a.size.array[0] = 0; a.size.needsUpdate = true; continue; }
     a.position.array.set(p); a.position.needsUpdate = true;
     a.size.array[0] = 30 * DPR; a.size.needsUpdate = true;
@@ -448,7 +457,7 @@ function select(ev) {
   evBar.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.id === ev.id));
   spaceYear = nowYear();
   // our star census is complete only to 130 ly, so the timeline stops when the signal gets there
-  $('year').min = Math.floor(ev.t);
+  $('year').min = (Math.ceil(ev.t * 10) / 10).toFixed(1); // never before the moment itself (step is 0.1 yr)
   $('year').max = ev.kind === 'beamed' ? Math.ceil(ev.t + 460) : (ev.t + NEAR_LY).toFixed(1);
   $('year').value = spaceYear;
   refresh();
@@ -469,7 +478,7 @@ function refresh() {
   const ev = active;
   const year = view === 'space' ? spaceYear : nowYear();
   const st = computeStats(ev, year);
-  const radius = year - ev.t;
+  const radius = Math.max(0, year - ev.t);
   const when = view === 'space' ? `By ${Math.floor(year)}` : 'Today';
   if (ev.kind === 'beamed') {
     const ti = starIndexByName.get(ev.target), a = arrival(ti, ev);
@@ -560,7 +569,8 @@ function showInfo(i) {
   const d = S.d50[i], err = S.hasErr[i] ? (S.d84[i] - S.d16[i]) / 2 : null;
   const dTxt = d < 20 ? d.toFixed(2) : d < 100 ? d.toFixed(1) : Math.round(d);
   const tags = [];
-  tags.push(S.vis[i] ? '<span class="tag">You can see it without a telescope</span>' : '<span class="tag">Too faint to see without a telescope</span>');
+  if (i === GUEST) tags.push(`<span class="tag">Gaia brightness G ${guestG.toFixed(1)}: ${guestG <= 6 ? 'just visible from a dark site' : 'needs binoculars or a telescope'}</span>`);
+  else tags.push(S.vis[i] ? '<span class="tag">You can see it without a telescope</span>' : '<span class="tag">Too faint to see without a telescope</span>');
   if (S.planets[i].length) tags.push(`<span class="tag hot">${S.planets[i].length} known planet${S.planets[i].length > 1 ? 's' : ''}</span>`);
   if (S.etz[i]) tags.push('<span class="tag hot">Can see Earth cross the Sun</span>');
   let evHtml = '';
@@ -579,7 +589,7 @@ function showInfo(i) {
     evHtml += `<div class="ev"><b>${ev.label}</b> <span class="muted">· ${ev.id === 'birthday' ? 'your birthday' : new Date(ev.date).getUTCFullYear()}</span><br>${txt}</div>`;
   }
   const where = view === 'sky' ? (sky.alt[i] > 0 ? `${(sky.alt[i] / DEG).toFixed(0)}° above your horizon right now` : 'below your horizon right now') : '';
-  const src = S.src[i] === 'GCNS' ? 'Gaia space telescope (ESA)' : S.src[i] === 'HIP2' ? 'Hipparcos satellite (ESA)' : S.src[i] === 'CURATED' ? 'Gaia measurement of its companion star (see credits)' : 'HYG star catalogue';
+  const src = S.src[i] === 'GDR3' ? 'Gaia space telescope (ESA), as a distance estimate by Bailer-Jones et al. 2021,' : S.src[i] === 'GCNS' ? 'Gaia space telescope (ESA)' : S.src[i] === 'HIP2' ? 'Hipparcos satellite (ESA)' : S.src[i] === 'CURATED' ? 'Gaia measurement of its companion star (see credits)' : 'HYG star catalogue';
   const type = S.type[i] ? `${S.type[i][0].toUpperCase()}${S.type[i].slice(1)}${S.typeEst[i] ? ' (estimated from its brightness)' : ''}.` : '';
   $('info').innerHTML = `<button class="close" aria-label="Close">×</button>
     <h2>${displayName(i)}</h2>
@@ -624,7 +634,31 @@ function nearestStar(x, y, radius) {
   }
   return best;
 }
-function pick(x, y) { const i = nearestStar(x, y, 18); if (i >= 0) showInfo(i); }
+function pick(x, y) {
+  const i = nearestStar(x, y, 18);
+  if (i >= 0) return showInfo(i);
+  if (view !== 'sky') return;
+  const hit = starTiles.pick(x, y, sky.cam, 14); // one of the streamed Gaia stars
+  if (hit) showGaiaStar(hit);
+}
+async function showGaiaStar(hit) {
+  const d = await starTiles.distanceOf(hit);
+  guestWorld = hit.world; guestG = hit.G;
+  sky.alt[GUEST] = Math.asin(Math.min(1, hit.world.y / hit.world.length()));
+  S.mag[GUEST] = hit.G; S.vis[GUEST] = 0; S.etz[GUEST] = 0;
+  S.name[GUEST] = d ? `Gaia DR3 ${d.id}` : 'A Gaia star';
+  const ok = d && isFinite(d.d50) && isFinite(d.d16) && isFinite(d.d84);
+  S.d50[GUEST] = ok ? d.d50 : NaN; S.d16[GUEST] = ok ? d.d16 : NaN; S.d84[GUEST] = ok ? d.d84 : NaN; S.hasErr[GUEST] = ok ? 1 : 0;
+  if (ok) return showInfo(GUEST);
+  selected = GUEST; placeMarker();
+  $('info').innerHTML = `<button class="close" aria-label="Close">×</button>
+    <h2>${d ? 'An unnamed star' : 'A Gaia star'}</h2>
+    <div class="sub">${[d && S.name[GUEST], `Gaia brightness G ${hit.G.toFixed(1)}`].filter(Boolean).join(' · ')}</div>
+    <div class="dist"><span class="big">?</span> <span>distance not ${d ? 'reliably measured' : 'loaded yet'}</span></div>
+    <p class="explain">${d ? 'Gaia has no parallax for this star, so there is no published distance estimate' : 'Distances for this layer of Gaia stars are not on the site yet'}, so we can't say when, or whether, our broadcasts have reached it. We won't guess.</p>`;
+  $('info').classList.add('on');
+  $('info').querySelector('.close').onclick = () => { $('info').classList.remove('on'); selected = null; placeMarker(); };
+}
 
 // hover: show the star's name next to the cursor (desktop)
 const tip = document.createElement('div'); tip.className = 'tip'; document.body.appendChild(tip);
@@ -687,6 +721,7 @@ $('geo').addEventListener('click', () => navigator.geolocation?.getCurrentPositi
 }));
 $('faint').addEventListener('change', () => { showFaint = $('faint').checked; updateSkyStyle(); });
 $('lines').addEventListener('change', () => { showLines = $('lines').checked; sky.conLines.visible = showLines; });
+if (!manifest.glow) $('mw').closest('label').style.display = 'none'; // no glow map in this build: hide its toggle
 $('mw').addEventListener('change', () => { showMW = $('mw').checked; if (glowMesh) glowMesh.visible = showMW; });
 function updateWhere() {
   const t = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -817,5 +852,5 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) setInterval(frame, 120);
+if (DRIVE) { setInterval(frame, 120); window.__heard = { starTiles, sky, pick }; } // handles for automated checks
 frame();

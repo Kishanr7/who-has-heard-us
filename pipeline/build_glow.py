@@ -1,7 +1,7 @@
 """Turn the Gaia faint-star aggregates into a Milky Way surface-brightness map (a computed data grid, not a photo).
 
 Input: glow_dNN.csv from fetch_gaia_sync.py: per 0.25 x 0.25 deg RA/Dec cell, the count and summed flux
-(10^(-0.4 m)) in G, BP and RP of a 10% random sample of Gaia DR3 stars with G >= 14.
+(10^(-0.4 m)) in G, BP and RP of a 2% random sample of Gaia DR3 stars with G >= 14.
 Output: web/data/glow.bin, 1440 x 720 cells (RA 0..360 left to right, Dec -90..+90 bottom to top), 2 bytes each:
   byte 0: surface brightness, mu = G mag per square arcsecond, encoded as round((26 - mu) * 25), clamped 0..255
           (0 = 26 mag/arcsec^2 or fainter; 255 = 15.8)
@@ -47,7 +47,7 @@ os.makedirs(OUT, exist_ok=True)
 open(os.path.join(OUT, "glow.bin"), "wb").write(out)
 mus.sort()
 meta = {"width": W, "height": H, "cellDeg": 0.25, "encoding": {"brightness": "mu = 26 - byte0/25 (G mag/arcsec^2)", "colour": "bp_rp = byte1/60 - 0.5; 255 = none"},
-        "source": "Gaia DR3 (ESA/Gaia/DPAC) via GAVO TAP, 10% random sample of stars with G >= 14, summed per cell",
+        "source": "Gaia DR3 (ESA/Gaia/DPAC) via GAVO TAP, 2% random sample of stars with G >= 14, summed per cell",
         "cellsWithLight": len(mus), "mu_percentiles": {p: round(mus[int(len(mus) * p / 100)], 2) for p in (1, 10, 50, 90, 99)} if mus else {}}
 json.dump(meta, open(os.path.join(OUT, "glow.json"), "w"), indent=1)
 print(f"glow: {len(files)} files, {len(mus)} cells with light; mu percentiles {meta['mu_percentiles']}")
