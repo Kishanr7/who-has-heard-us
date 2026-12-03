@@ -15,4 +15,33 @@ check('Meeus 21.b Dec (deg)', dec / DEG, 49.348483, 0.000005);
 // Refraction: Saemundsson formula gives ~0.48 deg at the true horizon and ~1 arcmin at 45 deg (Meeus ch. 16).
 check('refraction at 0 deg (deg)', refractionDeg(0), 0.4806, 0.003);
 check('refraction at 45 deg (arcmin)', refractionDeg(45) * 60, 1.02, 0.03);
+
+// Sun: Meeus Example 25.a, 1992 Oct 13 0h TD (JD 2448908.5): apparent RA 198.38083 deg, Dec -7.78507 deg, R 0.99766 AU.
+import { sunPosition, moonPosition } from '../web/solar.js';
+const s = sunPosition(2448908.5);
+check('Sun RA 25.a (deg)', s.ra / DEG, 198.38083, 0.02);
+check('Sun Dec 25.a (deg)', s.dec / DEG, -7.78507, 0.02);
+check('Sun distance 25.a (AU)', s.distKm / 149597870.7, 0.99766, 0.0001);
+// Moon: Meeus Example 47.a, 1992 Apr 12 0h TD (JD 2448724.5): lon 133.162655, lat -3.229126, dist 368409.7 km, RA 134.688470, Dec 13.768368.
+const m = moonPosition(2448724.5);
+check('Moon lon 47.a (deg)', m.lon, 133.162655, 0.25);
+check('Moon lat 47.a (deg)', m.lat, -3.229126, 0.1);
+check('Moon dist 47.a (km)', m.distKm, 368409.7, 1200);
+check('Moon RA 47.a (deg)', m.ra / DEG, 134.688470, 0.25);
+check('Moon Dec 47.a (deg)', m.dec / DEG, 13.768368, 0.15);
+// Phase: Meeus Example 48.a gives illuminated fraction k = 0.6786 for 1992 Apr 12 0h TD.
+check('Moon illuminated fraction 48.a', m.illum, 0.6786, 0.01);
+// Real new/full moons (USNO): full moon 2024-01-25 17:54 UT, new moon 2024-01-11 11:57 UT.
+check('Full moon 2024-01-25 17:54 UT', moonPosition(2460334.5 + 17.9 / 24).illum, 1, 0.01);
+check('New moon 2024-01-11 11:57 UT', moonPosition(2460320.5 + 11.95 / 24).illum, 0, 0.01);
+
+// Planets (Standish elements): Earth's heliocentric longitude and distance must agree with the Sun's geocentric position from
+// Meeus ch. 25 (an independent method): longitude = Sun longitude + 180 deg. Checked at J2000, 1969-07-21 and 2024-06-01.
+import { planetPositions } from '../web/solar.js';
+for (const jd of [2451545.0, 2440423.0, 2460462.5]) {
+  const e = planetPositions(jd).Earth.xyz, sunL = (sunPosition(jd).lon + 180) % 360;
+  const lonE = (Math.atan2(e[1], e[0]) / DEG + 360) % 360, dl = Math.abs(((lonE - sunL + 540) % 360) - 180);
+  check(`Earth helio longitude vs Sun, JD ${jd} (deg diff; Sun's is of date, Standish's J2000, up to ~0.4 deg of precession)`, dl, 0, 0.45);
+  check(`Earth distance vs Sun, JD ${jd} (AU)`, Math.hypot(...e), sunPosition(jd).distKm / 149597870.7, 0.0005);
+}
 process.exit(fail ? 1 : 0);

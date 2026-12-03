@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.7.0] - 2026-12-04
+
+### Added
+- A third view, "Planets": the eight planets seen from above the ecliptic, for today or for the date of the chosen moment. The orbits are drawn to scale; the Sun and planets are dots, not to scale (to scale they would be invisible). Rings mark how far a signal travels in 1, 2 and 4 light-hours, and the panel says how long a signal leaving Earth takes to reach Mars, Jupiter and Neptune at those positions (the Moon: 1.3 seconds). It ties the view back to the question: this is the first few light-hours of a journey that has taken our oldest broadcasts light-years.
+- Source and accuracy: planet positions from the approximate Keplerian elements of E. M. Standish (JPL, "Keplerian Elements for Approximate Positions of the Major Planets", Table 1, valid 1800-2050); Earth is the Earth-Moon barycentre (a few thousand km, invisible at this scale). Checked here against the SOFA/ERFA planetary series (via astropy), sampled 1900-2050: heliocentric direction within 15 arcseconds for Earth, 13 for Mercury, 21 for Venus, 57 for Mars, 51 for Neptune, 95 for Uranus, 340 for Jupiter and 632 for Saturn (0.18 degrees, the worst case), radius within 0.02 AU. The panel says positions are within about 0.2 degrees. Outside 1800-2050 the screen says positions are extrapolated and less certain. Tests cross-check Earth against the independent Sun series.
+- Not included: dwarf planets, moons, comets, spacecraft.
+
 ## [0.6.0] - 2026-12-04
 
 ### Added
