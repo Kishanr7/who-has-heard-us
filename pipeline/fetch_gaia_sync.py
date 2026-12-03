@@ -2,7 +2,7 @@
 (The async queue was estimating a 6-hour wait; sync answers immediately.)
 
 Usage: python -I fetch_gaia_sync.py <out_dir> <layer> [<layer> ...]
-  layers: D1/D2/D3 (distances for G 6-10 / 10-12 / 12-13), L2 (10<=G<12), L3 (12<=G<13), L4 (13<=G<14), glow (G>=14, 10% sample, 0.25 deg RA/Dec grid)
+  layers: D1/D2/D3 (distances for G 6-10 / 10-12 / 12-13), L2 (10<=G<12), L3 (12<=G<13), L4 (13<=G<14), glow (G>=14, 2% sample, 0.25 deg RA/Dec grid)
 Finished chunks are skipped on a re-run.
 """
 import os, re, sys, time, urllib.request, urllib.parse
@@ -30,7 +30,10 @@ LAYERS = {"L2": slices(10, 12, 0.25), "L3": slices(12, 13, 0.1), "L4": slices(13
 # gedr3dist.litewithdist indexes phot_g_mean_mag too; only stars with a distance estimate are in it.
 DIST = {"D1": slices(6, 10, 1.0), "D2": slices(10, 12, 0.25), "D3": slices(12, 13, 0.1)}
 DCOLS, DT = "source_id, r_med_geo, r_lo_geo, r_hi_geo", "gedr3dist.litewithdist"
-GLOW_CHUNK, GLOW_CHUNKS = 2000000, 18   # random_index < 36M = 2% random sample of the catalogue
+# random_index < 36M = 2% random sample of the catalogue. GAVO cancels this aggregate
+# within ~20 s ("Query timed out"). Uncached it manages ~1,200 rows/s: 20k rows take ~17 s, 50k time out.
+# So chunks are 20k rows; the full 2% sample is 1,800 chunks, roughly 8-9 hours. (Glow deferred from v0.2.0.)
+GLOW_CHUNK, GLOW_CHUNKS = 20000, 1800
 
 def task(name, tmpl, lo, hi, step_min):
     """A download chunk over [lo, hi) of one indexed column. GAVO ends sync queries after about 5 minutes,
@@ -94,7 +97,7 @@ for layer in sys.argv[2:]:
     if layer == "glow":
         for i in range(GLOW_CHUNKS):
             lo, hi = i * GLOW_CHUNK, (i + 1) * GLOW_CHUNK
-            tasks.append(task(f"glow_r{i:02d}",
+            tasks.append(task(f"glow_r{i:04d}",
                           "SELECT FLOOR(ra * 4) AS ira, FLOOR((dec + 90) * 4) AS idec, COUNT(*) AS n, "
                           "SUM(POWER(10, -0.4 * phot_g_mean_mag)) AS flux, SUM(POWER(10, -0.4 * phot_bp_mean_mag)) AS flux_bp, "
                           f"SUM(POWER(10, -0.4 * phot_rp_mean_mag)) AS flux_rp FROM {T} "

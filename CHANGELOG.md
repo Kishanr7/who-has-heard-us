@@ -14,6 +14,24 @@ A clutter-free view of the sky.
 ### Fixed
 - On phones the settings box no longer touches the view switcher.
 
+## [0.2.0] - 2026-12-03
+
+The Gaia Milky Way: millions more real stars, and you can tap them.
+
+### Added
+- Two deeper Gaia DR3 star layers: L2 (G 10 to 12) and L3 (G 12 to 13), streamed as tiles when you zoom in.
+- Tap any streamed Gaia star to see its distance: the Bailer-Jones et al. (2021) geometric distance, median with its 16th to 84th percentile range, and the source named in the panel. Stars without an estimate say so; nothing is guessed. Distances ship as small per-tile sidecar files that load only on a tap. Distances cover about 99% of streamed stars (99.1% in L1, 99.2% in L2 and L3).
+
+### Changed
+- Credits give each dataset's exact licence and what was changed: Gaia DR3 and GCNS (CC BY-NC 3.0 IGO), Bailer-Jones et al. 2021 (CC BY 4.0), HYG v4.1 (CC BY-SA 4.0). GAVO is thanked for the TAP service.
+- Every value taken or derived from HYG now lives in its own file, `web/data/stars-hyg.json`, so its ShareAlike licence stays separate; the on-screen star totals are unchanged.
+- The Gaia download script survives GAVO outages (15-minute stall limit, every failed attempt logged, waits for the service before retrying) and splits a chunk in two when GAVO cuts it off at its roughly 5-minute limit.
+
+### Fixed (also released as part of this version; planned as 0.1.2)
+- The timeline can no longer start before the event, so the Beatles timeline never shows a negative distance.
+- On phones the moment chips wrap instead of scrolling sideways out of sight, so the birthday date picker is visible.
+- Browsers without WebGL 2 or import maps (for example Safari before 16.4) get an explanation instead of an endless loading spinner.
+
 ## [0.1.1] - 2026-12-03
 
 Fixes from an audit of the live site.
@@ -21,7 +39,7 @@ Fixes from an audit of the live site.
 ### Fixed
 - Polaris note: the Beatles' February 2008 transmission reaches Polaris between about 2454 and 2456 (445.5 to 448.0 light-years, 16th to 84th percentile of the Gaia distance of its companion), not "2453 to 2456".
 - Bottom controls, star panel and credits no longer sit under the hosting badge; on phones "Data & credits" no longer covers the title.
-- The site only requests star-tile layers and the glow map that are actually deployed (new `data/manifest.json`, written by `pipeline/write_manifest.py`); tile URLs carry the build id so updates are not hidden by caches.
+- The site only requests star-tile layers that are actually deployed (new `data/manifest.json`, written by `pipeline/write_manifest.py`); tile URLs carry the build id so updates are not hidden by caches.
 - From-above view: the Earth transit zone is now a barely visible sheet instead of a large brown disc.
 - Star, constellation and ring labels that would overlap another label are skipped; brighter stars win.
 

@@ -721,6 +721,7 @@ $('geo').addEventListener('click', () => navigator.geolocation?.getCurrentPositi
 }));
 $('faint').addEventListener('change', () => { showFaint = $('faint').checked; updateSkyStyle(); });
 $('lines').addEventListener('change', () => { showLines = $('lines').checked; sky.conLines.visible = showLines; });
+if (!manifest.glow) $('mw').closest('label').style.display = 'none'; // no glow map in this build: hide its toggle
 $('mw').addEventListener('change', () => { showMW = $('mw').checked; if (glowMesh) glowMesh.visible = showMW; });
 function updateWhere() {
   const t = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
