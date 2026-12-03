@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.9.0] - 2026-12-04
+
+### Changed
+- "Your sky" landscape rebuilt. A meadow of tens of thousands of grass blades around you (bending in a light breeze), lit by faint skylight and, when the Moon is up, by the Moon (stronger for a fuller, higher Moon). You can now look down to 60 degrees below the horizon to see it. Beyond it, three mountain ranges with sharp ridged peaks: the far range is hazier and paler, the near hills darker (atmospheric perspective), with slanted erosion texture, a faint lit crest and moonlit faces. A soft airglow along the horizon makes the silhouettes readable.
+- The landscape is generated for atmosphere, not a real place, and the colours are an artistic choice (real night scenes vary a lot); the credits already say so.
+- The two left-hand panels are smaller: shorter intro, location and options packed into rows, shorter wording.
+- Controls fade after a few seconds of stillness (as since v0.2.1) and come back on any movement; now also: resting the pointer on a control keeps it up, and a drop-down no longer keeps the controls on screen after you choose a value. The Planets panel is part of the fade too.
+
 ## [0.8.2] - 2026-12-04
 
 ### Fixed

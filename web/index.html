@@ -26,9 +26,9 @@
   .glass { background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 16px; }
   header { position: fixed; top: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; }
   header > * { pointer-events: auto; }
-  .brand { padding: 14px 18px; max-width: 420px; }
-  .brand h1 { font-family: Fraunces, serif; font-weight: 600; font-size: 22px; margin: 0 0 4px; letter-spacing: .2px; }
-  .brand p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .brand { padding: 10px 14px; max-width: 330px; }
+  .brand h1 { font-family: Fraunces, serif; font-weight: 600; font-size: 19px; margin: 0 0 2px; letter-spacing: .2px; }
+  .brand p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.35; }
   .views { display: flex; padding: 4px; gap: 4px; }
   .views button, .chip { font: inherit; font-size: 13px; color: var(--ink); background: transparent; border: 0; padding: 8px 12px; border-radius: 12px; cursor: pointer; white-space: nowrap; }
   .views button[aria-pressed="true"] { background: rgba(127,214,255,.16); color: var(--accent); }
@@ -38,7 +38,7 @@
   .chip { border: 1px solid var(--line); }
   .chip[aria-pressed="true"] { border-color: var(--accent); background: rgba(127,214,255,.12); color: var(--accent); }
   .linkbtn { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; padding: 0 0 0 6px; cursor: pointer; text-decoration: underline; }
-  #skyNote { font-size: 11px; color: var(--muted); margin: 4px 0 2px; max-width: 300px; line-height: 1.35; }
+  #skyNote { font-size: 10.5px; color: var(--muted); margin: 0; flex-basis: 100%; line-height: 1.3; }
   .chip .dpick { margin-left: 6px; } .chip .dpick.bad select { outline: 1px solid #e0795f; }
   .chip select { font: inherit; font-size: 0.92em; color: var(--ink); background: #0c1222; border: 1px solid #2a3558; border-radius: 6px; padding: 2px 2px; margin-right: 3px; color-scheme: dark; }
   .chip input { font: inherit; color: var(--ink); background: transparent; border: 0; color-scheme: dark; width: 128px; margin-left: 6px; }
@@ -71,10 +71,12 @@
   #labels { position: fixed; inset: 0; pointer-events: none; }
   .lbl { position: absolute; font-size: 11px; color: rgba(220,228,250,.72); transform: translate(8px, -50%); white-space: nowrap; text-shadow: 0 0 4px #000; }
   .lbl.reached { color: var(--reached); }
-  .settings { position: fixed; left: 16px; top: 150px; padding: 10px 14px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
+  .settings { position: fixed; left: 16px; top: 112px; padding: 8px 12px; font-size: 12px; color: var(--muted); display: flex; flex-flow: row wrap; align-items: center; gap: 4px 12px; width: 286px; }
+  .settings > #where { flex-basis: 100%; color: var(--ink); line-height: 1.3; }
   .settings label { display: flex; align-items: center; gap: 6px; }
-  .settings input[type=number] { width: 70px; font: inherit; color: var(--ink); background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; }
-  .settings button { font: inherit; color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; cursor: pointer; }
+  .settings input[type=number] { width: 58px; font: inherit; color: var(--ink); background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; }
+  .settings button { font: inherit; color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; cursor: pointer; }
+  .settings #tonight { border: 0; padding: 0; }
   #info h3 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 16px 0 6px; font-weight: 600; }
   #info .type { margin: 0 0 8px; font-size: 13px; line-height: 1.45; }
   #info .dist { margin: 14px 0 4px; display: flex; align-items: baseline; gap: 8px; }
@@ -90,9 +92,9 @@
   .tip { position: fixed; display: none; pointer-events: none; z-index: 5; font-size: 12px; padding: 5px 9px; border-radius: 8px; background: rgba(9,13,26,.88); border: 1px solid var(--line); color: var(--ink); white-space: nowrap; }
   .tip span { color: var(--muted); margin-left: 6px; }
   #where { color: var(--ink); font-size: 12px; font-weight: 500; }
-  #legend { position: fixed; left: 16px; top: 150px; padding: 10px 14px; font-size: 12px; color: var(--muted); display: none; flex-direction: column; gap: 6px; }
+  #legend { position: fixed; left: 16px; top: 112px; padding: 10px 14px; font-size: 12px; color: var(--muted); display: none; flex-direction: column; gap: 6px; }
   #legend.on { display: flex; }
-  #solarPanel { position: fixed; left: 16px; top: 150px; padding: 10px 14px; font-size: 12px; color: var(--text, #dfe6f5); display: none; flex-direction: column; gap: 6px; max-width: 290px; line-height: 1.4; }
+  #solarPanel { position: fixed; left: 16px; top: 112px; padding: 10px 14px; font-size: 12px; color: var(--text, #dfe6f5); display: none; flex-direction: column; gap: 6px; max-width: 290px; line-height: 1.4; }
   #solarPanel.on { display: flex; }
   #eyepiece { position: fixed; inset: 0; pointer-events: none; --d: 600px; background: radial-gradient(circle at 50% 50%, transparent calc(var(--d) / 2 - 1px), rgba(0,0,0,.94) calc(var(--d) / 2 + 1px)); }
   #eyepiece[hidden] { display: none; }
@@ -153,7 +155,7 @@
 <header>
   <div class="brand glass">
     <h1>Who has heard us?</h1>
-    <p>Every broadcast from Earth is still travelling outward at the speed of light. Pick a moment, then tap a star to see whether it has reached it yet.</p>
+    <p>Earth's broadcasts are still travelling outward at light speed. Pick a moment, then tap a star: has it reached it yet?</p>
   </div>
   <div class="hdr-right">
     <div class="views glass" role="group" aria-label="View">
@@ -183,13 +185,13 @@
 </div>
 <div class="settings glass" id="settings">
   <span id="where"></span> <button id="tonight" class="linkbtn" hidden>Back to tonight</button>
-  <div id="skyNote" class="note" hidden>Positions are the catalogue's plus the slow wobble of Earth's axis. Stars' own motion is ignored; over a century it shifts even the fastest nearby stars by well under a degree.</div>
+  <div id="skyNote" class="note" hidden>Catalogue positions turned by Earth's axis wobble; stars' own motion ignored (well under a degree per century).</div>
   <label>Lat <input type="number" id="lat" step="0.1" min="-90" max="90"></label>
   <label>Lon <input type="number" id="lon" step="0.1" min="-180" max="180"></label>
-  <button id="geo">Use my location</button>
-  <label><input type="checkbox" id="lines" checked> Constellation lines</label>
+  <button id="geo" title="Use my location">Locate</button>
+  <label><input type="checkbox" id="lines" checked> Constellations</label>
   <label><input type="checkbox" id="mw" checked> Milky Way glow</label>
-  <label><input type="checkbox" id="faint"> Show stars too faint to see</label>
+  <label><input type="checkbox" id="faint"> Faint stars</label>
   <label><input type="checkbox" id="scope"> Telescope</label>
   <label id="magRow" hidden>Magnification <select id="mag" aria-label="Telescope magnification"><option value="10">10×</option><option value="30" selected>30×</option><option value="100">100×</option><option value="200">200×</option></select></label>
 </div>

@@ -3,7 +3,7 @@
 // (or H) hides them until shown again, for screenshots. Nothing is removed from the page:
 // faded controls stay in the accessibility tree and Tab still reaches them (and shows them).
 const IDLE_MS = 4000;
-const CHROME = '.brand, .views, .eye, footer > *, .settings, #legend, .credits';
+const CHROME = '.brand, .views, .eye, footer > *, .settings, #legend, #solarPanel, .credits';
 const body = document.body;
 const eye = document.getElementById('eye');
 const info = document.getElementById('info');
@@ -15,8 +15,9 @@ const hidden = () => body.classList.contains('ui-hidden');
 const typing = (el) => !!el?.matches?.('input:not([type=checkbox]):not([type=range]):not([type=button]), select, textarea, [contenteditable]');
 
 // never fade while the user is dragging or typing, a panel is open or a control has keyboard focus
+let hovering = false;
 function busy() {
-  if (pressed || info.classList.contains('on') || credits.open) return true;
+  if (hovering || pressed || info.classList.contains('on') || credits.open) return true;
   const a = document.activeElement;
   return !!a && a !== body && (typing(a) || a.matches(':focus-visible'));
 }
@@ -67,6 +68,10 @@ addEventListener('focusin', (e) => {
   if (hidden() && e.target !== eye && e.target.closest?.(CHROME)) setHidden(false);
   wake();
 });
+// resting the pointer on a control keeps the controls up; moving off lets them fade after the idle time
+for (const t of ['pointerover', 'pointerout']) addEventListener(t, (e) => { hovering = !!e.target.closest?.(CHROME) && t === 'pointerover' || (t === 'pointerout' && !!e.relatedTarget?.closest?.(CHROME)); if (!hovering) arm(); }, { passive: true });
 reduce.addEventListener?.('change', () => { if (reduce.matches) body.classList.remove('ui-idle'); arm(); });
 
 setHidden(false);
+// a drop-down that keeps keyboard focus would stop the controls fading for ever: let go of it once a choice is made
+addEventListener('change', (e) => { if (e.target.matches?.('select')) e.target.blur(); });
