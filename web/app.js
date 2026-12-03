@@ -247,7 +247,7 @@ sky.alt = new Float32Array(N + 1);
           vec3 alb = mix(grass, forest, smoothstep(250.0, 700.0, alt + 120.0 * fb(wm.xz * 0.002)) * (1.0 - smoothstep(1500.0, 1900.0, alt)));
           alb = mix(alb, scree, smoothstep(1500.0, 2200.0, alt));
           alb = mix(alb, rock, smoothstep(0.30, 0.55, slope) + smoothstep(1800.0, 3000.0, alt) * 0.6);
-          float snowLine = 3300.0 + 450.0 * fb(wm.xz * 0.0006) + 220.0 * (vn(wm.xz * 0.004) - 0.5) - 500.0 * smoothstep(0.35, 0.8, slope);   // steep faces hold less snow
+          float snowLine = 1500.0 + 450.0 * fb(wm.xz * 0.0006) + 220.0 * (vn(wm.xz * 0.004) - 0.5) - 500.0 * smoothstep(0.35, 0.8, slope);   // steep faces hold less snow
           alb = mix(alb, snow, smoothstep(snowLine, snowLine + 260.0, alt) * smoothstep(0.85, 0.45, slope * 1.1));
           // light: main light (Sun or Moon) with a soft terminator, plus sky light from above and a bounce from below
           float ndl = dot(N, uMoonDir);

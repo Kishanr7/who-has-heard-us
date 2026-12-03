@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.16.2] - 2026-12-04
+
+### Changed
+- Mountains lowered at Kishan's request, to leave the night sky open: the skyline now reaches about 5 degrees at its highest and averages about 3 degrees (v0.16.1 reached about 20), with the same lighting, rock, gullies and haze. The snow line is lower so the highest peaks still carry a little snow. Generated terrain, not a real range; the terrain test now checks these heights.
+
 ## [0.16.1] - 2026-12-04
 
 ### Changed
