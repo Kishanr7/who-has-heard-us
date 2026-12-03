@@ -25,7 +25,7 @@ function ridgedFbm(x, z, wave, oct, seed) {
     const s = 2 * tmp[0] - 1, r = 1 - Math.abs(s), sg = s < 0 ? 1 : -1;     // ridge: 1 on the crest line of the noise
     dx += 2 * tmp[1] * sg * f; dz += 2 * tmp[2] * sg * f;                    // derivative of r in metres
     const damp = 1 / (1 + (dx * dx + dz * dz) * wave * wave * 0.0016);        // steep ground gets less new detail
-    sum += amp * r * r * damp; tot += amp; amp *= 0.5; f *= 2.07;
+    sum += amp * Math.pow(r, 2.6) * damp; tot += amp; amp *= 0.5; f *= 2.07;
     const t = rx; rx = 0.8 * rx - 0.6 * rz; rz = 0.6 * t + 0.8 * rz;         // rotate each octave so the lattice does not show
   }
   return sum / tot;
@@ -39,7 +39,7 @@ export function heightAt(x, z, oct = 8) {
   let h = 0;
   const near = smooth(R_MIN, 1400, d);
   if (near > 0) h += near * (30 + 130 * smooth(1400, 6000, d)) * (ridgedFbm(x, z, 1800, Math.min(oct, 5), 5) - 0.18);          // foothills and ridges
-  if (M > 0) h += M * 5600 * Math.pow(ridgedFbm(x + 5000, z - 3000, 14000, oct, 11), 1.15);                                     // the high mountains
+  if (M > 0) h += M * 8200 * Math.pow(ridgedFbm(x + 5000, z - 3000, 14000, oct, 11), 1.05);                                     // the high mountains
   return Math.max(h, 0);
 }
 export const GRID = { rings: 250, segs: 2880, rMin: R_MIN, rMax: R_MAX };
