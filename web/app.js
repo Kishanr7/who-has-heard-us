@@ -9,6 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg } from './astro.js';
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
+import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM } from './solar.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -266,6 +267,21 @@ function setCelestialMatrix(lst, phi, P) {
 }
 let showLines = true, showMW = true;
 
+// Sun and Moon at their real angular size (about 0.5 deg across: far smaller than most drawings suggest), phase and position
+// from solar.js (Meeus low precision, see CHANGELOG for stated accuracy). Placed just beyond the hills so the horizon hides them.
+const BODY_R = SKY_R * 0.99;
+const bodies = {
+  sun: { mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.9, 2.2) })), dir: new THREE.Vector3(0, -1, 0), alt: -1 },
+  moon: {
+    mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
+      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) } },
+      vertexShader: 'varying vec3 vN; void main(){ vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 uSun; varying vec3 vN; void main(){ float l = max(dot(normalize(vN), uSun), 0.0); gl_FragColor = vec4(vec3(0.86, 0.84, 0.78) * (0.02 + 0.98 * l), 1.0); }',
+    })), dir: new THREE.Vector3(0, -1, 0), alt: -1,
+  },
+};
+for (const k of ['sun', 'moon']) { bodies[k].mesh.visible = false; sky.scene.add(bodies[k].mesh); }
+
 let lat = 20.6, lon = 78.9; // default if we can't guess; user can change
 try {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
@@ -321,7 +337,32 @@ function updateSkyPositions() {
   sky.stars.geometry.attributes.position.needsUpdate = true;
   sky.rings.geometry.setAttribute('position', sky.stars.geometry.attributes.position);
   setCelestialMatrix(lst, phi, P);
+  updateBodies(now, lst, phi);
   updateSkyStyle();
+}
+// Sun/Moon: positions are already for the equator of date (no precession). The Moon is shifted for parallax (observer on the
+// surface of a spherical Earth, up to ~1 deg), then both are lifted by refraction like the stars.
+function updateBodies(now, lst, phi) {
+  const jd = julianDate(now), sp = Math.sin(phi), cp = Math.cos(phi), sL = Math.sin(lst), cL = Math.cos(lst);
+  const sun = sunPosition(jd), moon = moonPosition(jd);
+  sky.sunData = sun; sky.moonData = moon;
+  const place = (b, key, dist, parallax) => {
+    const e = unitVec(b.ra, b.dec), hx = cL * e[0] + sL * e[1];
+    let up = sp * e[2] + cp * hx, north = cp * e[2] - sp * hx, east = -sL * e[0] + cL * e[1];
+    let d = dist;
+    if (parallax) { up = up * dist - MOON_PARALLAX_KM; north *= dist; east *= dist; d = Math.hypot(east, north, up); up /= d; north /= d; east /= d; }
+    const alt = Math.asin(Math.max(-1, Math.min(1, up))), altR = alt + refractionDeg(alt / DEG) * DEG;
+    const horiz = Math.hypot(east, north) || 1, k = Math.cos(altR) / horiz;
+    const body = bodies[key];
+    body.dir.set(east * k, Math.sin(altR), -north * k);
+    body.alt = altR; body.rad = Math.asin(Math.min(1, (key === 'sun' ? 695700 : 1737.4) / d));
+    body.mesh.position.copy(body.dir).multiplyScalar(BODY_R);
+    body.mesh.scale.setScalar(BODY_R * Math.tan(body.rad));
+    body.mesh.visible = altR > -body.rad;
+  };
+  place(sun, 'sun', sun.distKm, false);
+  place(moon, 'moon', moon.distKm, true);
+  bodies.moon.mesh.material.uniforms.uSun.value.copy(bodies.sun.dir); // Sun's direction lights the Moon's phase
 }
 function updateSkyStyle() {
   const g = sky.stars.geometry.attributes, rg = sky.rings.geometry.attributes;
@@ -710,7 +751,46 @@ function nearestStar(x, y, radius) {
   }
   return best;
 }
+function pickBody(x, y) {
+  if (view !== 'sky') return null;
+  const f = innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2);
+  let best = null, bestD = 1e9;
+  for (const k of ['sun', 'moon']) {
+    const b = bodies[k]; if (!b.mesh.visible) continue;
+    v3.copy(b.mesh.position).project(sky.cam);
+    if (v3.z > 1) continue;
+    const dd = Math.hypot((v3.x + 1) / 2 * innerWidth - x, (1 - v3.y) / 2 * innerHeight - y);
+    if (dd < Math.max(b.rad * f, 16) && dd < bestD) { bestD = dd; best = k; }
+  }
+  return best;
+}
+// A figure of the Sun, the Moon and the Earth as seen from the Moon at true relative angular size (60 px per degree).
+function bodyFigure(sunAng, moonAng, earthAng) {
+  const c = (deg, bg) => `<span style="display:inline-block;width:${Math.max(3, deg * 60)}px;height:${Math.max(3, deg * 60)}px;border-radius:50%;background:${bg}"></span>`;
+  return `<div class="bodyfig">${c(sunAng, '#ffe9b0')}${c(moonAng, '#d9d5c8')}${c(earthAng, '#5b8fd6')}</div>
+    <div class="figcap">Sun, Moon, and Earth as seen from the Moon, at their true relative sizes (60 px per degree).</div>`;
+}
+function showBody(k) {
+  selected = null; placeMarker();
+  const sun = sky.sunData, moon = sky.moonData, RAD = 180 / Math.PI;
+  const sunAng = 2 * bodies.sun.rad * RAD, moonAng = 2 * bodies.moon.rad * RAD, earthAng = 2 * moon.earthAngRadius * RAD;
+  const when = skyDate ? 'that night' : 'right now';
+  const alt = (b) => b.alt > 0 ? `${(b.alt / DEG).toFixed(0)}° above your horizon ${when}` : `below your horizon ${when}`;
+  const ph = phaseName(moon.illum, moon.waxing);
+  const body = k === 'sun'
+    ? `<h3>The Sun</h3><p class="where">${alt(bodies.sun)}</p>
+       <p class="explain">About ${sunAng.toFixed(2)}° across, at ${(sun.distKm / 149597870.7).toFixed(3)} AU (${(sun.distKm / 1e6).toFixed(1)} million km). Light from it takes about ${(sun.distKm / 299792.458 / 60).toFixed(1)} minutes to reach you.</p>`
+    : `<h3>The Moon</h3><p class="where">${alt(bodies.moon)}</p>
+       <p class="explain">${ph[0].toUpperCase() + ph.slice(1)}: about ${(moon.illum * 100).toFixed(0)}% of the face lit${skyDate ? ' that night' : ''}. About ${moonAng.toFixed(2)}° across, ${(Math.round(moon.distKm / 1000) * 1000).toLocaleString('en-US')} km away (it varies between roughly 357,000 and 406,000 km).</p>`;
+  $('info').innerHTML = `<button class="close" aria-label="Close">×</button>${body}${bodyFigure(sunAng, moonAng, earthAng)}
+    <p class="explain">Earth would look about ${earthAng.toFixed(1)}° wide from the Moon, ${(earthAng / moonAng).toFixed(1)} times the Moon's width. Stars within a fraction of a degree of the ecliptic can see Earth cross the Sun; they carry that tag in the star panel.</p>
+    <p class="muted fine">Positions and phase are computed from the date (Meeus, <i>Astronomical Algorithms</i>, low-precision series): Sun within about 0.01°, Moon within about 0.2°, lit fraction within about 1 percentage point. Drawn at true angular size, with no surface detail added.</p>`;
+  $('info').classList.add('on');
+  $('info').querySelector('.close').onclick = () => $('info').classList.remove('on');
+}
 function pick(x, y) {
+  const bk = pickBody(x, y);
+  if (bk) return showBody(bk);
   const i = nearestStar(x, y, 18);
   if (i >= 0) return showInfo(i);
   if (view !== 'sky') return;
@@ -805,6 +885,7 @@ function updateWhere() {
   const place = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
   if (skyDate) $('where').textContent = `The sky on ${skyLabel}, 10 pm local sun time · ${place}`;
   else $('where').textContent = `Your sky at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${place}`;
+  if (bodies.sun.alt > 0) $('where').textContent += ' · The Sun is up: stars are drawn as they would look without daylight';
   $('tonight').hidden = !skyDate;
   $('skyNote').hidden = !skyDate;
 }
@@ -878,6 +959,7 @@ function drawLabels() {
   const sx = () => (v3.x + 1) / 2 * innerWidth, sy = () => (1 - v3.y) / 2 * innerHeight;
   if (view === 'sky') {
     const pos = sky.stars.geometry.attributes.position.array, re = sky.stars.geometry.attributes.reached.array;
+    for (const k of ['sun', 'moon']) { const b = bodies[k]; if (!b.mesh.visible) continue; v3.copy(b.mesh.position).project(sky.cam); if (onScreen()) put(sx(), sy() - 8, k === 'sun' ? 'Sun' : 'Moon', 'reached'); }
     for (const c of compass) { v3.copy(c.v).project(sky.cam); if (onScreen()) put(sx() - 4, sy() - 12, c.t, 'compass'); }
     for (const i of skyLabelIdx) {
       if (sky.alt[i] <= 0) continue;
@@ -933,5 +1015,5 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { starTiles, sky, pick }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { starTiles, sky, pick, bodies, setSkyMoment, events }; } // handles for automated checks
 frame();

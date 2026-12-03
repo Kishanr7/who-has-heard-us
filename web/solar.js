@@ -1,0 +1,56 @@
+// Low-precision Sun and Moon (Meeus, "Astronomical Algorithms" 2nd ed.: ch. 25 Sun, ch. 47 Moon truncated, ch. 48 phase).
+// Stated accuracy: Sun position ~0.01 deg; Moon position ~0.2 deg (truncated series, about 0.1 deg typical), Moon distance ~0.3%,
+// illuminated fraction within ~0.01 (1 percentage point). All results are for the equator/equinox of date; jd = Julian Date (UT ~ TT).
+const DEG = Math.PI / 180, AU_KM = 149597870.7, R_SUN_KM = 695700, R_MOON_KM = 1737.4, R_EARTH_KM = 6378.137;
+const sinD = (x) => Math.sin(x * DEG), cosD = (x) => Math.cos(x * DEG);
+const norm = (x) => ((x % 360) + 360) % 360;
+const obliquity = (T) => 23.439291 - 0.0130042 * T;
+
+function toEquatorial(lamDeg, betaDeg, epsDeg) {
+  const l = lamDeg * DEG, b = betaDeg * DEG, e = epsDeg * DEG;
+  const ra = Math.atan2(Math.sin(l) * Math.cos(e) - Math.tan(b) * Math.sin(e), Math.cos(l));
+  const dec = Math.asin(Math.sin(b) * Math.cos(e) + Math.cos(b) * Math.sin(e) * Math.sin(l));
+  return { ra: (ra + 2 * Math.PI) % (2 * Math.PI), dec };
+}
+
+export function sunPosition(jd) {
+  const T = (jd - 2451545.0) / 36525;
+  const L0 = 280.46646 + 36000.76983 * T + 0.0003032 * T * T, M = 357.52911 + 35999.05029 * T - 0.0001537 * T * T;
+  const e = 0.016708634 - 0.000042037 * T;
+  const C = (1.914602 - 0.004817 * T - 0.000014 * T * T) * sinD(M) + (0.019993 - 0.000101 * T) * sinD(2 * M) + 0.000289 * sinD(3 * M);
+  const trueLon = L0 + C, v = M + C;
+  const R = 1.000001018 * (1 - e * e) / (1 + e * cosD(v)); // AU
+  const om = 125.04 - 1934.136 * T;
+  const lam = trueLon - 0.00569 - 0.00478 * sinD(om); // apparent
+  const eq = toEquatorial(lam, 0, obliquity(T) + 0.00256 * cosD(om));
+  return { ...eq, lon: norm(lam), distKm: R * AU_KM, angRadius: Math.asin(R_SUN_KM / (R * AU_KM)) };
+}
+
+export function moonPosition(jd) {
+  const T = (jd - 2451545.0) / 36525;
+  const Lp = norm(218.3164477 + 481267.88123421 * T), D = norm(297.8501921 + 445267.1114034 * T);
+  const M = norm(357.5291092 + 35999.0502909 * T), Mp = norm(134.9633964 + 477198.8675055 * T), F = norm(93.2720950 + 483202.0175233 * T);
+  const lon = Lp + 6.288774 * sinD(Mp) + 1.274027 * sinD(2 * D - Mp) + 0.658314 * sinD(2 * D) + 0.213618 * sinD(2 * Mp)
+    - 0.185116 * sinD(M) - 0.114332 * sinD(2 * F) + 0.058793 * sinD(2 * D - 2 * Mp) + 0.057066 * sinD(2 * D - M - Mp)
+    + 0.053322 * sinD(2 * D + Mp) + 0.045758 * sinD(2 * D - M);
+  const lat = 5.128122 * sinD(F) + 0.280602 * sinD(Mp + F) + 0.277693 * sinD(Mp - F) + 0.173237 * sinD(2 * D - F)
+    + 0.055413 * sinD(2 * D - Mp + F) + 0.046271 * sinD(2 * D - Mp - F) + 0.032573 * sinD(2 * D + F);
+  const distKm = 385000.56 - 20905.355 * cosD(Mp) - 3699.111 * cosD(2 * D - Mp) - 2955.968 * cosD(2 * D) - 569.925 * cosD(2 * Mp)
+    + 48.888 * cosD(M) - 3.149 * cosD(2 * F) + 246.158 * cosD(2 * D - 2 * Mp) - 204.586 * cosD(2 * D - M)
+    - 170.733 * cosD(2 * D + Mp) - 152.138 * cosD(2 * D - M - Mp);
+  const eq = toEquatorial(lon, lat, obliquity(T));
+  // phase: elongation from the Sun, then phase angle i (Meeus ch. 48)
+  const sun = sunPosition(jd), sLon = sun.lon;
+  const cosPsi = cosD(lat) * cosD(lon - sLon), psi = Math.acos(Math.max(-1, Math.min(1, cosPsi)));
+  const inc = Math.atan2(sun.distKm * Math.sin(psi), distKm - sun.distKm * Math.cos(psi));
+  const illum = (1 + Math.cos(inc)) / 2;
+  const waxing = norm(lon - sLon) < 180;
+  return { ...eq, lon: norm(lon), lat, distKm, angRadius: Math.asin(R_MOON_KM / distKm), illum, waxing, elongationDeg: psi / DEG, earthAngRadius: Math.asin(R_EARTH_KM / distKm) };
+}
+export const MOON_PARALLAX_KM = R_EARTH_KM;
+export function phaseName(illum, waxing) {
+  if (illum < 0.02) return 'new moon';
+  if (illum > 0.98) return 'full moon';
+  if (illum > 0.45 && illum < 0.55) return waxing ? 'first quarter' : 'last quarter';
+  return `${illum < 0.5 ? 'crescent' : 'gibbous'}, ${waxing ? 'waxing' : 'waning'}`;
+}
