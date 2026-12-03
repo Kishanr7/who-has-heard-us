@@ -39,10 +39,11 @@ function fmtWhen(t, width) {
 const fmtNum = (n) => n.toLocaleString('en-US');
 
 // ---------- load data ----------
-const [starsJson, eventsJson, conJson] = await Promise.all([
+const [starsJson, eventsJson, conJson, manifest] = await Promise.all([
   fetch('data/stars.json').then((r) => r.json()),
   fetch('data/events.json').then((r) => r.json()),
   fetch('data/constellations.json').then((r) => r.json()),
+  fetch('data/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : { layers: [], glow: false, build: '0' })),
 ]);
 const C = Object.fromEntries(starsJson.cols.map((c, i) => [c, i]));
 const R = starsJson.rows;
@@ -192,10 +193,10 @@ const celestial = new THREE.Group();
 celestial.matrixAutoUpdate = false;
 sky.scene.add(celestial);
 // millions of fainter Gaia stars, streamed by zoom and direction (see tiles.js)
-const starTiles = new StarTiles(celestial, SKY_R * 0.999, Math.min(devicePixelRatio, 2));
+const starTiles = new StarTiles(celestial, SKY_R * 0.999, Math.min(devicePixelRatio, 2), manifest);
 // the Milky Way's diffuse light, computed from Gaia's faint stars (see glow.js)
 let glowMesh = null;
-makeGlow(celestial, SKY_R * 0.996, (bprp) => tempToRGB(teffFromBprp(bprp))).then((m) => { glowMesh = m; if (m) m.visible = showMW; });
+makeGlow(celestial, SKY_R * 0.996, (bprp) => tempToRGB(teffFromBprp(bprp)), manifest).then((m) => { glowMesh = m; if (m) m.visible = showMW; });
 {
   // (The Milky Way photo was removed: the Milky Way is to be drawn from real Gaia stars plus a data-derived glow.)
 
@@ -339,7 +340,7 @@ for (const r of [25, 50, 100]) {
   // the transit zone is a very thin wedge (+/-0.27 deg) around the ecliptic plane: drawn as a faint amber sheet
   const g = new THREE.RingGeometry(0.5, NEAR_LY, 128, 1);
   g.rotateX(-Math.PI / 2);
-  const m = new THREE.MeshBasicMaterial({ color: 0xffc978, transparent: true, opacity: 0.016, side: THREE.DoubleSide, depthWrite: false });
+  const m = new THREE.MeshBasicMaterial({ color: 0xffc978, transparent: true, opacity: 0.0035, side: THREE.DoubleSide, depthWrite: false });
   eclGroup.add(new THREE.Mesh(g, m));
 }
 // the expanding wavefront
@@ -739,6 +740,7 @@ addEventListener('resize', fitToWindow);
 // ---------- labels ----------
 const labelsEl = $('labels');
 const skyLabelIdx = []; for (let i = 0; i < N; i++) if (S.vis[i] && S.mag[i] < 1.6 && !/^(HIP|Gaia|Gl |GJ)/.test(S.name[i])) skyLabelIdx.push(i);
+skyLabelIdx.sort((a, b) => S.mag[a] - S.mag[b]); // brightest first, so they win label collisions
 const spaceNamed = ['Proxima Centauri', 'Wolf 359', "Barnard's Star", 'TRAPPIST-1', "Teegarden's Star", "Van Maanen's Star", 'τ Ceti', 'ρ Coronae Borealis'];
 const spaceLabelIdx = space.idx.filter((i) => (S.vis[i] && S.mag[i] < 1.8) || spaceNamed.includes(S.name[i]));
 const spaceLabelK = new Map(space.idx.map((i, k) => [i, k]));
@@ -746,7 +748,13 @@ const ringLabels = [25, 50, 100].map((r) => ({ r, v: new THREE.Vector3(r, 0, 0).
 const pool = [];
 function drawLabels() {
   let n = 0;
+  const boxes = [];
   const put = (x, y, text, cls) => {
+    // skip a label whose box would overlap one already placed (earlier calls have priority)
+    const w = text.length * (cls === 'con' ? 7.2 : 6.3) + 4, h = 14;
+    const x0 = cls === 'con' ? x - w / 2 : x + 8, y0 = y - h / 2;
+    for (const b of boxes) if (x0 < b[2] && x0 + w > b[0] && y0 < b[3] && y0 + h > b[1]) return;
+    boxes.push([x0, y0, x0 + w, y0 + h]);
     let el = pool[n]; if (!el) { el = document.createElement('div'); labelsEl.appendChild(el); pool[n] = el; }
     el.className = 'lbl ' + (cls || ''); el.textContent = text; el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.display = ''; n++;
   };
@@ -754,26 +762,26 @@ function drawLabels() {
   const sx = () => (v3.x + 1) / 2 * innerWidth, sy = () => (1 - v3.y) / 2 * innerHeight;
   if (view === 'sky') {
     const pos = sky.stars.geometry.attributes.position.array, re = sky.stars.geometry.attributes.reached.array;
+    for (const c of compass) { v3.copy(c.v).project(sky.cam); if (onScreen()) put(sx() - 4, sy() - 12, c.t, 'compass'); }
     for (const i of skyLabelIdx) {
       if (sky.alt[i] <= 0) continue;
       v3.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).project(sky.cam);
       if (onScreen()) put(sx(), sy(), S.name[i], re[i] ? 'reached' : '');
     }
-    for (const c of compass) { v3.copy(c.v).project(sky.cam); if (onScreen()) put(sx() - 4, sy() - 12, c.t, 'compass'); }
     if (showLines) for (const c of sky.conNames) {
       v3.copy(c.v).applyMatrix4(celestial.matrix);
       if (v3.y < 0.02 * SKY_R) continue; // below the horizon
       v3.project(sky.cam); if (onScreen()) put(sx(), sy(), c.name, 'con');
     }
   } else {
+    v3.set(0, 0, 0).project(space.cam);
+    if (onScreen()) put(sx(), sy(), 'Sun & Earth', 'home');
     for (const i of spaceLabelIdx) {
       const k = spaceLabelK.get(i);
       v3.set(space.xyz[k * 3], space.xyz[k * 3 + 1], space.xyz[k * 3 + 2]).project(space.cam);
       if (onScreen()) put(sx(), sy(), S.name[i], reachedState(i, active, spaceYear) ? 'reached' : '');
     }
     for (const rl of ringLabels) { v3.copy(rl.v).project(space.cam); if (onScreen()) put(sx(), sy(), `${rl.r} light-years`, 'ring'); }
-    v3.set(0, 0, 0).project(space.cam);
-    if (onScreen()) put(sx(), sy(), 'Sun & Earth', 'home');
   }
   for (let k = n; k < pool.length; k++) pool[k].style.display = 'none';
 }

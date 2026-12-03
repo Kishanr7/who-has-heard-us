@@ -2,7 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
-## [0.1.0] - 2026-12-02
+## [0.1.1] - 2026-12-03
+
+Fixes from an audit of the live site.
+
+### Fixed
+- Polaris note: the Beatles' February 2008 transmission reaches Polaris between about 2454 and 2456 (445.5 to 448.0 light-years, 16th to 84th percentile of the Gaia distance of its companion), not "2453 to 2456".
+- Bottom controls, star panel and credits no longer sit under the hosting badge; on phones "Data & credits" no longer covers the title.
+- The site only requests star-tile layers and the glow map that are actually deployed (new `data/manifest.json`, written by `pipeline/write_manifest.py`); tile URLs carry the build id so updates are not hidden by caches.
+- From-above view: the Earth transit zone is now a barely visible sheet instead of a large brown disc.
+- Star, constellation and ring labels that would overlap another label are skipped; brighter stars win.
+
+### Added
+- Security headers (Content Security Policy, nosniff, referrer policy, no framing, permissions policy) and `noindex` until launch.
+- Own SVG favicon and link-preview title and description.
+
+ - 2026-12-02
 
 First prototype.
 

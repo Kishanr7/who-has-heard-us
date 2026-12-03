@@ -30,7 +30,7 @@
       "target": "Polaris",
       "targetDistanceLy": [445.5, 448],
       "blurb": "NASA transmitted 'Across the Universe' from the 70-metre DSS-63 dish near Madrid straight at Polaris, the North Star, at 7 p.m. US Eastern time on 4 February 2008.",
-      "caveat": "A beamed message travels only toward its target. Polaris is about 445 to 448 light-years away (Gaia measurement of its companion star), so it arrives around 2453 to 2456.",
+      "caveat": "A beamed message travels only toward its target. Polaris is about 445 to 448 light-years away (Gaia measurement of its companion star), so it arrives between about 2454 and 2456.",
       "sources": ["https://www.jpl.nasa.gov/news/nasa-and-the-beatles-celebrate-anniversaries-by-beaming-song-across-the-universe-into-deep-space", "https://www.livescience.com/11527-nasa-takes-beatles-universe-literally.html", "https://cfa.harvard.edu/news/polaris-north-star"]
     },
     {
