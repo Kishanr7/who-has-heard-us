@@ -448,7 +448,7 @@ function select(ev) {
   evBar.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.id === ev.id));
   spaceYear = nowYear();
   // our star census is complete only to 130 ly, so the timeline stops when the signal gets there
-  $('year').min = Math.floor(ev.t);
+  $('year').min = (Math.ceil(ev.t * 10) / 10).toFixed(1); // never before the moment itself (step is 0.1 yr)
   $('year').max = ev.kind === 'beamed' ? Math.ceil(ev.t + 460) : (ev.t + NEAR_LY).toFixed(1);
   $('year').value = spaceYear;
   refresh();
@@ -469,7 +469,7 @@ function refresh() {
   const ev = active;
   const year = view === 'space' ? spaceYear : nowYear();
   const st = computeStats(ev, year);
-  const radius = year - ev.t;
+  const radius = Math.max(0, year - ev.t);
   const when = view === 'space' ? `By ${Math.floor(year)}` : 'Today';
   if (ev.kind === 'beamed') {
     const ti = starIndexByName.get(ev.target), a = arrival(ti, ev);

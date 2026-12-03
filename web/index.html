@@ -101,6 +101,9 @@
     .stat { font-size: 12.5px; padding: 10px 12px; }
     .stat .caveat { font-size: 11px; }
     footer { left: 12px; right: 12px; bottom: 60px; }
+    .events { flex-wrap: wrap; justify-content: center; overflow-x: visible; }
+    .chip { padding: 6px 9px; font-size: 12px; }
+    .chip input { width: 112px; }
   }
 </style>
 <script type="importmap">
@@ -165,6 +168,7 @@
   <div class="events glass" id="events" role="group" aria-label="Moment"></div>
 </footer>
 
+<script src="boot.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
