@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.4.0] - 2026-12-04
+
+### Added
+- The sky as it was on the day of a moment. Choosing an event or entering your birthday now turns "Your sky" to that night, 10 pm local mean solar time at your longitude (so no historical time zones are needed), and says so on screen. "Back to tonight" returns to the live sky. The signal rings still show how far the broadcast from that moment has reached by today.
+- Positions are the catalogue's (J2000) turned by precession for that date. Stars' own motion is not applied; the on-screen note says so.
+
 ## [0.3.0] - 2026-12-04
 
 ### Changed
