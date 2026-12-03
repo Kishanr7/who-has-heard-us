@@ -39,14 +39,17 @@ function fmtWhen(t, width) {
 const fmtNum = (n) => n.toLocaleString('en-US');
 
 // ---------- load data ----------
-const [starsJson, eventsJson, conJson, manifest] = await Promise.all([
+const [starsJson, hygJson, eventsJson, conJson, manifest] = await Promise.all([
   fetch('data/stars.json').then((r) => r.json()),
+  fetch('data/stars-hyg.json').then((r) => r.json()), // HYG-derived values, kept in their own CC BY-SA file
   fetch('data/events.json').then((r) => r.json()),
   fetch('data/constellations.json').then((r) => r.json()),
   fetch('data/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : { layers: [], glow: false, build: '0' })),
 ]);
 const C = Object.fromEntries(starsJson.cols.map((c, i) => [c, i]));
 const R = starsJson.rows;
+// merge the HYG values back in, row for row (null = no HYG value for that star)
+hygJson.rows.forEach((h, i) => { if (h) hygJson.cols.forEach((c, k) => { if (h[k] != null) R[i][C[c]] = h[k]; }); });
 const N = R.length;
 const S = {
   ra: new Float64Array(N + 1), dec: new Float64Array(N + 1), mag: new Float32Array(N + 1), vis: new Uint8Array(N + 1),
