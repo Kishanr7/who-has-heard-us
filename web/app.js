@@ -9,7 +9,6 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg } from './astro.js';
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -180,21 +179,22 @@ sky.alt = new Float32Array(N + 1);
 {
   // ---------- the landscape (generated, not a photo of anywhere real; the credits say so) ----------
   // Night light on the ground: faint sky light plus moonlight (strength set in updateBodies from the Moon's height and phase).
-  sky.light = { amb: { value: new THREE.Vector3(0.022, 0.030, 0.042) }, moonDir: { value: new THREE.Vector3(0, 1, 0) }, moonCol: { value: new THREE.Vector3(0, 0, 0) }, time: { value: 0 } };
+  const walk = sky.walk = { x: 0, z: 0, keys: new Set(), u: { value: new THREE.Vector2() } }; // metres walked from the start, east / south
+  sky.light = { amb: { value: new THREE.Vector3(0.022, 0.030, 0.042) }, moonDir: { value: new THREE.Vector3(0, 1, 0) }, moonCol: { value: new THREE.Vector3(0, 0, 0) }, hz: { value: new THREE.Vector3(0.046, 0.060, 0.098) }, time: { value: 0 } };
   const NOISE = `
     float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
     float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }`;
-  const LIGHT_U = 'uniform vec3 uAmb; uniform vec3 uMoonDir; uniform vec3 uMoonCol;';
-  const lightUniforms = () => ({ uAmb: sky.light.amb, uMoonDir: sky.light.moonDir, uMoonCol: sky.light.moonCol });
+  const LIGHT_U = 'uniform vec3 uAmb; uniform vec3 uMoonDir; uniform vec3 uMoonCol; uniform vec3 uHz;';
+  const lightUniforms = () => ({ uAmb: sky.light.amb, uMoonDir: sky.light.moonDir, uMoonCol: sky.light.moonCol, uHz: sky.light.hz });
   // ground: meadow texture in metres (camera 1.6 m above it), streaky like grass, fading into haze at the horizon
   const g = new THREE.SphereGeometry(SKY_R * 0.98, 64, 32, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
   const m = new THREE.ShaderMaterial({
-    side: THREE.BackSide, uniforms: lightUniforms(),
+    side: THREE.BackSide, uniforms: { ...lightUniforms(), uWalk: walk.u },
     vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-    fragmentShader: `varying vec3 vP; ${LIGHT_U} ${NOISE}
+    fragmentShader: `varying vec3 vP; uniform vec2 uWalk; ${LIGHT_U} ${NOISE}
       void main(){
         float d = clamp(-vP.y,0.0,1.0);
-        vec2 q = vP.xz / max(d, 0.003) * 1.6;           // position on flat ground, metres
+        vec2 q = vP.xz / max(d, 0.003) * 1.6 + uWalk;           // position on flat ground, metres
         float broad = vn(q*0.05)*0.6 + vn(q*0.3)*0.4;     // patches of taller / drier grass
         float blades = vn(vec2(q.x*9.0, q.y*2.2)) * 0.5 + vn(vec2(q.x*31.0, q.y*7.0)) * 0.5; // fine streaks
         float tex = mix(0.55, 1.0, blades) * mix(0.7, 1.1, broad);
@@ -202,23 +202,23 @@ sky.alt = new Float32Array(N + 1);
         vec3 lit = uAmb + uMoonCol * max(uMoonDir.y, 0.0) * 1.6;
         vec3 col = grass * lit * 3.0;
         float fade = smoothstep(0.0, 0.018, d);          // far ground melts into the haze
-        vec3 haze = vec3(0.024,0.032,0.055) + uMoonCol*0.2;
+        vec3 haze = uHz * 0.52 + uMoonCol*0.2;
         col = mix(haze, col, fade);
-        col = mix(col, col*0.55, smoothstep(0.5, 1.0, d));
+        col = mix(col, col*0.8, smoothstep(0.5, 1.0, d));
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
   sky.scene.add(new THREE.Mesh(g, m));
   // mountain ranges: three layers, sharp ridged peaks, hazier and lighter with distance (atmospheric perspective), erosion streaks,
   // a faint rim along each crest and moonlit faces. Each is an opaque band whose top edge follows ridged noise around the compass.
-  const ridge = (R, base, amp, seed, cells, sharp, topCol, botCol, hazeMix) => {
+  const ridge = (R, base, amp, seed, cells, sharp, topCol, botCol, hazeMix, snow) => {
     const SEG = 2160, pos = [], tt = [], az_ = [], idx = [];
     const hash = (n) => { const x = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
     const vnoise = (x, per) => { x = ((x % per) + per) % per; const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i % per) * (1 - u) + hash((i + 1) % per) * u; };
     for (let k = 0; k <= SEG; k++) {
       const az = (k / SEG) * Math.PI * 2, t = k / SEG;
       let n = 0, w = 0.5, tot = 0;
-      for (let o = 0; o < 5; o++) { const c = cells * 2 ** o, v = vnoise(t * c, c); n += w * (1 - Math.abs(2 * v - 1)) ** sharp; tot += w; w *= 0.5; } // ridged noise: sharp crests
+      for (let o = 0; o < 6; o++) { const c = cells * 2 ** o, v = vnoise(t * c, c); n += w * (1 - Math.abs(2 * v - 1)) ** sharp; tot += w; w *= 0.5; } // ridged noise: sharp crests
       n /= tot;
       const top = (base + amp * n) * DEG, bot = -0.5 * DEG;
       for (const [e, tv] of [[bot, 0], [top, 1]]) { pos.push(Math.sin(az) * Math.cos(e) * R, Math.sin(e) * R, -Math.cos(az) * Math.cos(e) * R); tt.push(tv); az_.push(az); }
@@ -227,19 +227,22 @@ sky.alt = new Float32Array(N + 1);
     const gg = new THREE.BufferGeometry();
     gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setAttribute('aT', new THREE.Float32BufferAttribute(tt, 1)); gg.setAttribute('aAz', new THREE.Float32BufferAttribute(az_, 1)); gg.setIndex(idx);
     const mat = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, uniforms: { ...lightUniforms(), uTop: { value: new THREE.Vector3(...topCol) }, uBot: { value: new THREE.Vector3(...botCol) }, uHaze: { value: hazeMix }, uSeed: { value: seed } },
+      side: THREE.DoubleSide, uniforms: { ...lightUniforms(), uTop: { value: new THREE.Vector3(...topCol) }, uBot: { value: new THREE.Vector3(...botCol) }, uHaze: { value: hazeMix }, uSeed: { value: seed }, uSnow: { value: snow } },
       vertexShader: `attribute float aT; attribute float aAz; varying float vT; varying float vAz; varying vec3 vP;
         void main(){ vT = aT; vAz = aAz; vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-      fragmentShader: `varying float vT; varying float vAz; varying vec3 vP; ${LIGHT_U} uniform vec3 uTop; uniform vec3 uBot; uniform float uHaze; uniform float uSeed; ${NOISE}
+      fragmentShader: `varying float vT; varying float vAz; varying vec3 vP; ${LIGHT_U} uniform vec3 uTop; uniform vec3 uBot; uniform float uHaze; uniform float uSeed; uniform float uSnow; ${NOISE}
         void main(){
           // vT: 0 at the foot, 1 at the crest. Texture in (azimuth, height): vertical streaks like gullies, plus blotches
           vec2 p = vec2(vAz * 70.0 + uSeed * 9.0 + vT * 5.0, vT * 6.0); // slanted, so the streaks read as slopes not curtains
           float gully = vn(vec2(p.x * 3.0, p.y * 0.6)) * 0.6 + vn(vec2(p.x * 11.0, p.y * 1.5)) * 0.4;
           float blot = vn(p * vec2(0.8, 1.2));
-          float shade = mix(0.75, 1.2, gully) * mix(0.85, 1.12, blot);
+          float face = smoothstep(0.38, 0.62, vn(vec2(vAz * 120.0 + vT * 26.0 + uSeed, vT * 3.0))); // slanted rock faces: one side lit, one in shade
+          float shade = mix(0.75, 1.2, gully) * mix(0.85, 1.12, blot) * mix(0.62, 1.28, face);
           vec3 col = mix(uBot, uTop, pow(vT, 0.7)) * shade;
-          vec3 haze = vec3(0.046,0.060,0.098) + uMoonCol * 0.3;
+          vec3 haze = uHz + uMoonCol * 0.3;
           col = mix(col, haze, uHaze * (1.0 - 0.5 * vT));           // distant ranges dissolve toward the sky colour
+          float cap = uSnow * smoothstep(0.80, 0.92, vT) * (0.55 + 0.45 * face); // snow on the highest ground
+          col = mix(col, (vec3(0.16,0.19,0.27) + uMoonCol * 2.0 + uHz * 0.5) , cap * 0.85);
           float rim = smoothstep(0.90, 1.0, vT);
           col += rim * (vec3(0.05,0.07,0.11) + uMoonCol*0.8) * (0.4 + 0.6 * gully); // crest catches skylight / moonlight
           col += uMoonCol * max(uMoonDir.y, 0.0) * 0.5 * gully;      // moonlit faces
@@ -249,9 +252,9 @@ sky.alt = new Float32Array(N + 1);
     const mesh = new THREE.Mesh(gg, mat); mesh.frustumCulled = false; return mesh;
   };
   //                   radius          base  amp  seed cells sharp  top colour            foot colour           haze
-  sky.scene.add(ridge(SKY_R * 0.986, 1.4, 12.0, 3, 9, 2.0, [0.050, 0.064, 0.108], [0.040, 0.052, 0.090], 0.50)); // far range
-  sky.scene.add(ridge(SKY_R * 0.984, 0.5, 7.0, 7, 15, 1.7, [0.026, 0.034, 0.058], [0.022, 0.030, 0.050], 0.22)); // middle range
-  sky.scene.add(ridge(SKY_R * 0.982, 0.1, 3.4, 11, 24, 1.4, [0.010, 0.014, 0.022], [0.008, 0.011, 0.017], 0.04)); // near hills
+  sky.scene.add(ridge(SKY_R * 0.986, 0.8, 6.0, 3, 10, 2.1, [0.050, 0.064, 0.108], [0.040, 0.052, 0.090], 0.30, 1.0)); // far range, with snow on the highest peaks
+  sky.scene.add(ridge(SKY_R * 0.984, 0.3, 3.4, 7, 17, 1.9, [0.026, 0.034, 0.058], [0.022, 0.030, 0.050], 0.12, 0.0)); // middle range
+  sky.scene.add(ridge(SKY_R * 0.982, 0.1, 1.5, 11, 26, 1.5, [0.010, 0.014, 0.022], [0.008, 0.011, 0.017], 0.03, 0.0)); // near hills
   // meadow grass around the observer: thousands of blades, bending in a light breeze, lit like the ground
   {
     const COUNT = innerWidth < 720 ? 16000 : 36000;
@@ -267,16 +270,17 @@ sky.alt = new Float32Array(N + 1);
     base.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 3));
     base.setAttribute('aPrm', new THREE.InstancedBufferAttribute(prm, 4));
     const gm = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, uniforms: { ...lightUniforms(), uTime: sky.light.time },
-      vertexShader: `attribute vec3 aOff; attribute vec4 aPrm; uniform float uTime; varying float vH; varying float vSeed; varying float vDist;
+      side: THREE.DoubleSide, uniforms: { ...lightUniforms(), uTime: sky.light.time, uWalk: walk.u },
+      vertexShader: `attribute vec3 aOff; attribute vec4 aPrm; uniform float uTime; uniform vec2 uWalk; varying float vH; varying float vSeed; varying float vDist;
         void main(){
           float h = aPrm.x, ang = aPrm.y, w = aPrm.w;
           float up = position.y;
           float sway = sin(uTime * 1.3 + aOff.x * 0.9 + aOff.z * 0.7 + aPrm.z * 6.0) * 0.06 * up * up;
           vec2 dir = vec2(cos(ang), sin(ang));
-          vec3 p = aOff + vec3(dir.y * position.x * w, up * h, -dir.x * position.x * w);
+          vec2 rel = mod(aOff.xz - uWalk + 32.0, 64.0) - 32.0;   // the meadow wraps around you as you walk
+          vec3 p = vec3(rel.x, aOff.y, rel.y) + vec3(dir.y * position.x * w, up * h, -dir.x * position.x * w);
           p.xz += dir * (up * up * h * (0.35 + aPrm.z * 0.5) + sway * h);  // blades lean over
-          vH = up; vSeed = aPrm.z; vDist = length(aOff.xz);
+          vH = up; vSeed = aPrm.z; vDist = length(rel);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: `varying float vH; varying float vSeed; varying float vDist; ${LIGHT_U}
@@ -285,62 +289,13 @@ sky.alt = new Float32Array(N + 1);
           vec3 albedo = mix(root, tip, vH);
           vec3 lit = uAmb + uMoonCol * (0.35 + 0.65 * max(uMoonDir.y, 0.0)) * 1.6;
           vec3 col = albedo * lit * 3.0;
-          col = mix(col, vec3(0.040,0.052,0.085) + uMoonCol*0.25, smoothstep(14.0, 32.0, vDist) * 0.6);
+          col = mix(col, uHz * 0.9 + uMoonCol*0.25, smoothstep(18.0, 34.0, vDist) * 0.3);
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
     const grass = new THREE.Mesh(base, gm); grass.frustumCulled = false; sky.scene.add(grass);
   }
-  // trees and shrubs: low-poly silhouettes in clumps (conifers and broadleaf), none within 22 m of you; dark, with the crest lit by the sky
-  {
-    const cone = (r, h, y) => { const c = new THREE.ConeGeometry(r, h, 7, 1, true); c.translate(0, y + h / 2, 0); return c; };
-    const conifer = mergeGeometries([cone(0.30, 0.42, 0.10), cone(0.24, 0.36, 0.34), cone(0.17, 0.32, 0.58), cone(0.10, 0.26, 0.76)].map((c) => c.toNonIndexed()));
-    const blob = (x, y, z, r) => { const b = new THREE.IcosahedronGeometry(r, 1); b.translate(x, y, z); return b.toNonIndexed(); };
-    const trunk = new THREE.CylinderGeometry(0.025, 0.04, 0.45, 5, 1, true); trunk.translate(0, 0.225, 0);
-    const broad = mergeGeometries([trunk.toNonIndexed(), blob(0, 0.66, 0, 0.30), blob(0.2, 0.55, 0.05, 0.21), blob(-0.2, 0.57, -0.06, 0.22), blob(0.02, 0.84, 0.04, 0.2)]);
-    const shrub = mergeGeometries([blob(0, 0.5, 0, 0.5), blob(0.5, 0.35, 0.1, 0.35), blob(-0.45, 0.33, -0.1, 0.38)]);
-    const mat = new THREE.ShaderMaterial({
-      uniforms: lightUniforms(), side: THREE.DoubleSide,
-      vertexShader: `varying float vH; varying float vTint; varying float vD;
-        float hh(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
-        void main(){
-          vec3 wp = (instanceMatrix * vec4(position,1.0)).xyz;
-          vec3 pos = position + (vec3(hh(position*91.0), hh(position*57.0+3.0), hh(position*33.0+7.0)) - 0.5) * 0.045; // ragged outline
-          vH = clamp(position.y, 0.0, 1.0);
-          vTint = hh(vec3(instanceMatrix[3].xz, 1.0));
-          vD = length(instanceMatrix[3].xyz);
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(pos, 1.0);
-        }`,
-      fragmentShader: `varying float vH; varying float vTint; varying float vD; ${LIGHT_U}
-        void main(){
-          vec3 base = mix(vec3(0.020, 0.040, 0.026), vec3(0.036, 0.046, 0.024), vTint);
-          vec3 lit = uAmb * 2.0 + uMoonCol * 0.9 * (0.4 + 0.6 * max(uMoonDir.y, 0.0));
-          vec3 col = base * lit * 3.0 * mix(0.35, 1.0, vH);
-          col += smoothstep(0.75, 1.0, vH) * (vec3(0.018, 0.026, 0.045) + uMoonCol * 0.5);  // crown catches skylight
-          col = mix(col, vec3(0.034, 0.044, 0.074), smoothstep(150.0, 650.0, vD) * 0.7);       // far trees sink into the haze
-          gl_FragColor = vec4(col, 1.0);
-        }`,
-    });
-    const rnd = (() => { let s = 20261204; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })(); // fixed seed: the same view every visit
-    const scatter = (geo, count, hMin, hMax, wMul, place) => {
-      const im = new THREE.InstancedMesh(geo, mat, count), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
-      for (let i = 0; i < count; i++) {
-        const [x, z] = place(); const h = hMin + (hMax - hMin) * Math.pow(rnd(), 1.5);
-        p.set(x, -1.6, z); e.set(0, rnd() * 6.28, 0); q.setFromEuler(e); sc.set(h * wMul * (0.8 + 0.4 * rnd()), h, h * wMul * (0.8 + 0.4 * rnd()));
-        M.compose(p, q, sc); im.setMatrixAt(i, M);
-      }
-      im.frustumCulled = false; sky.scene.add(im);
-    };
-    // clump centres; trees gather around them, with a few loners
-    const clumps = Array.from({ length: 16 }, () => { const a = rnd() * 6.283, r = 45 + rnd() * 380; return { x: Math.cos(a) * r, z: Math.sin(a) * r, s: 14 + rnd() * 40, conif: rnd() < 0.5 }; });
-    const near = (x, z) => Math.hypot(x, z) < 22;
-    const around = (conif) => () => { for (;;) { const c = clumps[Math.floor(rnd() * clumps.length)]; if (c.conif !== conif && rnd() < 0.75) continue; const g = () => (rnd() + rnd() + rnd() - 1.5) * 0.9; const x = c.x + g() * c.s, z = c.z + g() * c.s; if (!near(x, z)) return [x, z]; } };
-    const small = innerWidth < 720 ? 0.5 : 1;
-    scatter(conifer, Math.round(260 * small), 7, 24, 0.5, around(true));
-    scatter(broad, Math.round(200 * small), 6, 16, 1.0, around(false));
-    scatter(shrub, Math.round(220 * small), 0.9, 2.2, 1.0, () => { for (;;) { const a = rnd() * 6.283, r = 14 + rnd() * 120; const x = Math.cos(a) * r, z = Math.sin(a) * r; return [x, z]; } });
-  }
-  // valley mist: a thin pale band lying between the far and middle ranges, and a few far-off lights (generated, like the rest)
+  // valley mist: a thin pale band lying between the far and middle ranges
   {
     const mist = new THREE.Mesh(new THREE.CylinderGeometry(SKY_R * 0.9855, SKY_R * 0.9855, SKY_R * 0.02, 96, 1, true), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.BackSide,
@@ -348,19 +303,22 @@ sky.alt = new Float32Array(N + 1);
       fragmentShader: `varying float vY; void main(){ float a = (1.0 - abs(vY)) * 0.10; gl_FragColor = vec4(0.30,0.38,0.58,a); }`,
     }));
     mist.position.y = SKY_R * 0.0042; sky.scene.add(mist);
-    const lights = [], rl = (() => { let s = 77; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })();
-    for (let i = 0; i < 40; i++) { const c = rl() * 6.283 + (i % 4) * 0.15, a = c + (rl() - 0.5) * 0.25, e = (0.3 + rl() * 1.2) * DEG; lights.push(Math.sin(a) * Math.cos(e) * SKY_R * 0.9835, Math.sin(e) * SKY_R * 0.9835, -Math.cos(a) * Math.cos(e) * SKY_R * 0.9835); }
-    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lights, 3));
-    sky.scene.add(new THREE.Points(lg, new THREE.PointsMaterial({ color: 0xffd9a0, size: 1.6 * DPR, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false })));
   }
-  // sky glow near the horizon (above it): the faint airglow / far-off town light that makes silhouettes readable
-  const g2 = new THREE.SphereGeometry(SKY_R * 0.99, 64, 32, 0, Math.PI * 2, 0, Math.PI / 2);
-  const m2 = new THREE.ShaderMaterial({
-    side: THREE.BackSide, transparent: true, depthWrite: false,
+  // the sky itself: a gradient dome whose colours follow the Sun's height (night, astronomical/nautical/civil twilight, day), with a glow on the Sun's side
+  sky.atm = { uZen: { value: new THREE.Vector3() }, uHor: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uGlow: { value: new THREE.Vector3() } };
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(SKY_R * 1.02, 48, 24), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthTest: false, depthWrite: false, uniforms: sky.atm,
     vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-    fragmentShader: `varying vec3 vP; void main(){ float y = clamp(vP.y,0.0,1.0); float a = pow(1.0 - y, 5.0) * 0.30 + pow(1.0 - y, 18.0) * 0.18; gl_FragColor = vec4(0.22,0.30,0.50,a);} `,
-  });
-  sky.scene.add(new THREE.Mesh(g2, m2));
+    fragmentShader: `varying vec3 vP; uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSunDir; uniform vec3 uGlow;
+      void main(){
+        float y = clamp(vP.y, 0.0, 1.0);
+        vec3 col = mix(uZen, uHor, pow(1.0 - y, 3.2));
+        float c = max(dot(normalize(vP), normalize(uSunDir)), 0.0);
+        col += uGlow * (pow(c, 6.0) * 0.7 + pow(c, 40.0) * 0.5) * (0.35 + 0.65 * pow(1.0 - y, 1.5)); // glow around the Sun, strongest low down
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  }));
+  dome.renderOrder = -100; dome.frustumCulled = false; sky.scene.add(dome);
 }
 // compass labels
 const compass = [['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([t, az]) => ({ t, v: new THREE.Vector3(Math.sin(az * DEG) * SKY_R, 0, -Math.cos(az * DEG) * SKY_R) }));
@@ -405,7 +363,7 @@ let showLines = true, showMW = true;
 // from solar.js (Meeus low precision, see CHANGELOG for stated accuracy). Placed just beyond the hills so the horizon hides them.
 const BODY_R = SKY_R * 0.99;
 const bodies = {
-  sun: { mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.9, 2.2) })), dir: new THREE.Vector3(0, -1, 0), alt: -1 },
+  sun: { mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.75, 1.35) })), dir: new THREE.Vector3(0, -1, 0), alt: -1 },
   moon: {
     mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
       uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) } },
@@ -476,6 +434,42 @@ function updateSkyPositions() {
 }
 // Sun/Moon: positions are already for the equator of date (no precession). The Moon is shifted for parallax (observer on the
 // surface of a spherical Earth, up to ~1 deg), then both are lifted by refraction like the stars.
+// ---- sky colour and daylight from the Sun's height. Keyframes are display (sRGB) colours: [Sun altitude deg, zenith, horizon].
+const SKY_KEYS = [[-18, [0.012, 0.020, 0.045], [0.26, 0.29, 0.39]], [-12, [0.03, 0.05, 0.13], [0.30, 0.30, 0.45]], [-9, [0.05, 0.08, 0.20], [0.45, 0.35, 0.50]], [-6, [0.08, 0.13, 0.30], [0.65, 0.42, 0.45]],
+  [-3, [0.13, 0.22, 0.46], [0.85, 0.50, 0.40]], [0, [0.20, 0.34, 0.62], [0.97, 0.62, 0.40]], [5, [0.22, 0.40, 0.75], [0.90, 0.76, 0.66]], [30, [0.25, 0.50, 0.88], [0.65, 0.80, 0.95]]];
+let showDaylight = true;
+const lin = (c) => c.map((x) => Math.pow(x, 2.2));
+function skyColours(alt) {
+  const K = SKY_KEYS; if (alt <= K[0][0]) return [lin(K[0][1]), lin(K[0][2])]; if (alt >= K[K.length - 1][0]) return [lin(K[K.length - 1][1]), lin(K[K.length - 1][2])];
+  let k = 1; while (alt > K[k][0]) k++;
+  const f = (alt - K[k - 1][0]) / (K[k][0] - K[k - 1][0]), mix = (a, b) => a.map((x, i) => x + (b[i] - x) * f);
+  return [lin(mix(K[k - 1][1], K[k][1])), lin(mix(K[k - 1][2], K[k][2]))];
+}
+// faintest star magnitude you can see with the Sun at this height (rough textbook values: 6.5 in full dark, about 1 at -6 deg, none by the Sun's rising)
+const LIM_KEYS = [[-18, 6.5], [-15, 5.8], [-12, 4.3], [-9, 2.6], [-6, 0.8], [-3, -1.2], [0, -3]];
+function limitingMag(alt) {
+  if (alt <= -18) return 6.5; if (alt >= 0) return -3;
+  let k = 1; while (alt > LIM_KEYS[k][0]) k++;
+  const f = (alt - LIM_KEYS[k - 1][0]) / (LIM_KEYS[k][0] - LIM_KEYS[k - 1][0]); return LIM_KEYS[k - 1][1] + (LIM_KEYS[k][1] - LIM_KEYS[k - 1][1]) * f;
+}
+sky.limMag = 6.5; sky.day = 0;
+function updateAtmosphere() {
+  const alt = showDaylight ? bodies.sun.alt / DEG : -30;
+  const [zen, hor] = skyColours(alt);
+  sky.atm.uZen.value.set(...zen); sky.atm.uHor.value.set(...hor);
+  sky.atm.uSunDir.value.copy(bodies.sun.dir);
+  const tw = Math.max(0, Math.min(1, (alt + 14) / 12)) * (1 - Math.max(0, Math.min(1, alt / 14)));   // twilight glow peaks around the Sun's setting
+  sky.atm.uGlow.value.set(1.0, 0.45, 0.18).multiplyScalar(tw * 0.55);
+  sky.light.hz.value.set(hor[0] * 0.9, hor[1] * 0.9, hor[2] * 0.9);
+  sky.limMag = limitingMag(alt);
+  if (sky.composer) sky.composer.passes[1].strength = 0.55 * Math.max(0, Math.min(1, 1 - (alt + 8) / 10)); // no star glow against a bright sky
+  const day = Math.max(0, Math.min(1, (alt + 6) / 12)); sky.day = day;                       // 0 at night, 1 with the Sun well up
+  sky.light.amb.value.set(0.022, 0.030, 0.042).lerp(new THREE.Vector3(0.050, 0.062, 0.085), day);
+  if (alt > -4) { // the Sun is the main light on the landscape
+    const e = Math.max(0, Math.sin(Math.max(alt, 0) * DEG)) ** 0.6 * 0.07 * Math.min(1, (alt + 4) / 6);
+    sky.light.moonDir.value.copy(bodies.sun.dir); sky.light.moonCol.value.set(1.0, 0.82 + 0.15 * Math.min(1, alt / 25), 0.62 + 0.38 * Math.min(1, alt / 25)).multiplyScalar(e);
+  }
+}
 function updateBodies(now, lst, phi) {
   const jd = julianDate(now), sp = Math.sin(phi), cp = Math.cos(phi), sL = Math.sin(lst), cL = Math.cos(lst);
   const sun = sunPosition(jd), moon = moonPosition(jd);
@@ -499,6 +493,7 @@ function updateBodies(now, lst, phi) {
   // moonlight on the landscape: strength from the Moon's height and lit fraction (full moon overhead is about 0.25 in these units)
   const mu = Math.max(0, bodies.moon.dir.y) * moon.illum * moon.illum;
   sky.light.moonDir.value.copy(bodies.moon.dir); sky.light.moonCol.value.set(0.78, 0.86, 1.0).multiplyScalar(0.05 * mu);
+  updateAtmosphere();
   bodies.moon.mesh.material.uniforms.uSun.value.copy(bodies.sun.dir); // Sun's direction lights the Moon's phase
 }
 function updateSkyStyle() {
@@ -513,10 +508,11 @@ function updateSkyStyle() {
     let size = Math.max(2.6, 20 * Math.pow(10, -0.12 * (m + 1.5)));
     let alpha = Math.min(1, Math.max(0.35, 0.45 + (6.5 - m) / 6)) * (0.25 + 0.75 * ext);
     if (!S.vis[i]) { size = 2.2; alpha = 0.35; }
-    if (!visible || !above) { size = 0; alpha = 0; }
+    alpha *= Math.max(0, Math.min(1, (sky.limMag - m) / 1.2 + 0.15)); // daylight drowns the fainter stars first
+    if (!visible || !above || alpha < 0.01) { size = 0; alpha = 0; }
     g.size.array[i] = size * DPR; g.alpha.array[i] = alpha;
     g.color.array.set(S.rgb.subarray(i * 3, i * 3 + 3), i * 3);
-    const st = visible && above ? reachedState(i, active, year) : 0;
+    const st = size > 0 ? reachedState(i, active, year) : 0; // rings follow the star: gone when daylight hides it
     g.reached.array[i] = st;
     rg.size.array[i] = st ? Math.max(9, size * 1.9) * DPR : 0;
     rg.alpha.array[i] = 1; rg.reached.array[i] = st;
@@ -526,6 +522,26 @@ function updateSkyStyle() {
 }
 // look-around controls
 let yaw = 180 * DEG, pitch = 35 * DEG; // start facing south, looking up
+// walking: W/S or Up/Down arrows forward/back, A/D or Left/Right arrows sideways (Shift to hurry). The stars, Sun, Moon and mountains
+// are effectively at infinity and do not move; the meadow slides past. Pointer drag still turns your head.
+let shiftDown = false;
+addEventListener('keydown', (e) => { if (e.key === 'Shift') shiftDown = true; });
+addEventListener('keyup', (e) => { if (e.key === 'Shift') shiftDown = false; });
+const WALK_KEYS = { w: 'f', arrowup: 'f', s: 'b', arrowdown: 'b', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' };
+addEventListener('keydown', (e) => {
+  const k = WALK_KEYS[e.key.toLowerCase()]; if (!k || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.matches?.('input, select, textarea, [contenteditable]')) return;
+  if (view !== 'sky') return;
+  sky.walk.keys.add(k); e.preventDefault();
+});
+addEventListener('keyup', (e) => { const k = WALK_KEYS[e.key.toLowerCase()]; if (k) sky.walk.keys.delete(k); });
+addEventListener('blur', () => sky.walk.keys.clear());
+function stepWalk(dt, fast) {
+  const w = sky.walk, K = w.keys; if (!K.size) return;
+  const f = (K.has('f') ? 1 : 0) - (K.has('b') ? 1 : 0), r = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0), v = (fast ? 7 : 2.2) * dt;
+  w.x += (Math.sin(yaw) * f + Math.cos(yaw) * r) * v; w.z += (-Math.cos(yaw) * f + Math.sin(yaw) * r) * v;
+  w.u.value.set(w.x, w.z);
+}
 function applySkyCam() {
   pitch = Math.max(-60 * DEG, Math.min(89.9 * DEG, pitch));
   const d = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
@@ -1053,6 +1069,7 @@ $('geo').addEventListener('click', () => navigator.geolocation?.getCurrentPositi
   lat = +p.coords.latitude.toFixed(2); lon = +p.coords.longitude.toFixed(2);
   $('lat').value = lat; $('lon').value = lon; updateSkyPositions(); updateWhere();
 }));
+$('day').addEventListener('change', () => { showDaylight = $('day').checked; updateSkyPositions(); updateWhere(); });
 $('faint').addEventListener('change', () => { showFaint = $('faint').checked; updateSkyStyle(); });
 $('lines').addEventListener('change', () => { showLines = $('lines').checked; sky.conLines.visible = showLines; });
 if (!manifest.glow) $('mw').closest('label').style.display = 'none'; // no glow map in this build: hide its toggle
@@ -1061,7 +1078,7 @@ function updateWhere() {
   const place = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
   if (skyDate) $('where').textContent = `The sky on ${skyLabel}, 10 pm local sun time · ${place}`;
   else $('where').textContent = `Your sky at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${place}`;
-  if (bodies.sun.alt > 0) $('where').textContent += ' · The Sun is up: stars are drawn as they would look without daylight';
+  if (bodies.sun.alt > 0) $('where').textContent += ' · Daytime sky';
   $('tonight').hidden = !skyDate;
   $('skyNote').hidden = !skyDate;
 }
@@ -1202,7 +1219,7 @@ function frame() {
   fitToWindow();
   const dt = clock.getDelta(), t = clock.elapsedTime;
   for (const m of [sky.stars.material, space.stars.material]) m.uniforms.uTime.value = t;
-  sky.light.time.value = t;
+  sky.light.time.value = t; stepWalk(dt, shiftDown);
   if (view === 'space') {
     if (playing) {
       spaceYear = Math.min(+$('year').max, spaceYear + dt * 12); // 12 years per second
@@ -1218,7 +1235,7 @@ function frame() {
   } else {
     if (performance.now() - lastSkyUpdate > 30000) { updateSkyPositions(); updateWhere(); placeMarker(); lastSkyUpdate = performance.now(); } // the sky turns
     const camDir = new THREE.Vector3(); sky.cam.getWorldDirection(camDir);
-    starTiles.update(camDir, sky.cam.fov * DEG, sky.cam.aspect, celestial.matrix, magLimitForFov(sky.cam.fov));
+    starTiles.update(camDir, sky.cam.fov * DEG, sky.cam.aspect, celestial.matrix, Math.min(magLimitForFov(sky.cam.fov), sky.limMag + 0.5));
     if (NO_BLOOM) renderer.render(sky.scene, sky.cam); else sky.composer.render();
   }
   drawLabels();
@@ -1226,5 +1243,5 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();
