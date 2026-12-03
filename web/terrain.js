@@ -34,12 +34,12 @@ function ridgedFbm(x, z, wave, oct, seed) {
 export function heightAt(x, z, oct = 8) {
   const d = Math.hypot(x, z), th = Math.atan2(x, -z);
   const mid = (Math.sin(th * 2 + 1.3) + Math.sin(th * 3 - 0.4) * 0.8 + Math.sin(th * 5 + 2.1) * 0.5) / 2.3;   // -1..1: some bearings open to the plain, others walled in
-  const start = 4500 + mid * 1800, full = start + 10000;
+  const start = 6000 + mid * 2000, full = start + 12000;
   const M = smooth(start, full, d) * (0.7 + 0.3 * (0.5 + 0.5 * Math.sin(th * 3 + 0.7)));   // mountain weight, with gaps
   let h = 0;
   const near = smooth(R_MIN, 1400, d);
-  if (near > 0) h += near * (30 + 130 * smooth(1400, 6000, d)) * (ridgedFbm(x, z, 1800, Math.min(oct, 5), 5) - 0.18);          // foothills and ridges
-  if (M > 0) h += M * 8200 * Math.pow(ridgedFbm(x + 5000, z - 3000, 14000, oct, 11), 1.05);                                     // the high mountains
+  if (near > 0) h += near * (25 + 60 * smooth(1400, 6000, d)) * (ridgedFbm(x, z, 1800, Math.min(oct, 5), 5) - 0.18);          // foothills and ridges
+  if (M > 0) h += M * 1900 * Math.pow(ridgedFbm(x + 5000, z - 3000, 14000, oct, 11), 1.05);                                     // the high mountains
   return Math.max(h, 0);
 }
 export const GRID = { rings: 250, segs: 2880, rMin: R_MIN, rMax: R_MAX };
