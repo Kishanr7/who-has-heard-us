@@ -57,9 +57,11 @@ def gauss(img, sigma_deg):
 # per-cell surface brightness (linear, flux per square arcsecond) of the scaled-up sample
 area = (0.25 * 3600) ** 2 * cosd[:, None]
 chans = [x * SAMPLE / area for x in (flux, fbp, frp)]
-n1 = gauss(cnt, 1.0) * (2 * math.pi * 4 ** 2)            # sample stars inside about one kernel
-w = np.clip(n1 / 1500.0, 0, 1)                           # thin sample: lean on the wider (3 degree) smoothing
-sm = [w * gauss(c, 1.0) + (1 - w) * gauss(c, 3.0) for c in chans]
+SIG = [float(x) for x in os.environ.get("GLOW_SIGMAS", "0.5,1,3").split(",")]   # fine, medium, coarse smoothing (degrees)
+nk = [gauss(cnt, sg) * (2 * math.pi * (sg / 0.25) ** 2) for sg in SIG[:2]]       # sample stars inside about one kernel
+wf = np.clip(nk[0] / float(os.environ.get("GLOW_NFINE", "10000")), 0, 1)           # enough stars for the fine kernel?
+wm = np.clip(nk[1] / 1500.0, 0, 1)                                                  # else medium, else coarse
+sm = [wf * gauss(c, SIG[0]) + (1 - wf) * (wm * gauss(c, SIG[1]) + (1 - wm) * gauss(c, SIG[2])) for c in chans]
 B, Bbp, Brp = sm
 out = np.zeros((H, W, 2), np.uint8)
 good = B > 0

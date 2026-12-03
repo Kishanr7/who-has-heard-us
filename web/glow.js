@@ -28,7 +28,7 @@ const FRAG = `
     vec4 g = bspline(uGlow, uv);
     float mu = 26.0 - g.r * 255.0 / 25.0;                  // G mag per square arcsecond
     float I = pow(10.0, -0.4 * (mu - uMu0));               // relative surface brightness
-    float v = I / (1.0 + I);                               // gentle tone mapping
+    float q = pow(I, 0.6); float v = q / (1.0 + q);         // compressive tone mapping: the bright core keeps its gradients instead of clipping to white
     vec3 col = texture2D(uColours, vec2(g.g, 0.5)).rgb;     // colour of the summed starlight
     float horizon = smoothstep(-0.01, 0.18, vAlt);         // atmosphere dims it near the horizon
     gl_FragColor = vec4(col * v * uGain * horizon, 1.0);
@@ -50,7 +50,7 @@ export async function makeGlow(group, radius, coloursForBprp, manifest) {
   const lutTex = new THREE.DataTexture(lut, 256, 1); lutTex.needsUpdate = true; lutTex.magFilter = THREE.LinearFilter;
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uGlow: { value: tex }, uColours: { value: lutTex }, uSize: { value: new THREE.Vector2(W, H) }, uMu0: { value: 20.4 }, uGain: { value: 0.55 } },
+    uniforms: { uGlow: { value: tex }, uColours: { value: lutTex }, uSize: { value: new THREE.Vector2(W, H) }, uMu0: { value: 20.0 }, uGain: { value: 0.55 } },
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 160, 80), mat);
   mesh.renderOrder = -1;
