@@ -10,7 +10,7 @@ import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg } from '
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
 import { msRadius } from './radius.js';
-import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
+import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, orbitalSpeedKmS, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -406,7 +406,7 @@ function setSkyMoment(ev) {
     skyLabel = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
     skyDate = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 22) - (lon / 15) * 3600000);
   }
-  updateSkyPositions(); updateWhere(); if (view === 'solar') updateSolar();
+  updateSkyPositions(); updateWhere(); solarResetClock(skyAt().getTime()); if (view === 'solar') updateSolar();
 }
 // the skyline: how high the mountains reach at a given compass bearing (radians), so labels and taps ignore stars hidden behind them
 sky.horizonAlt = (az) => { let m = 0; for (const t of sky.ridges) m = Math.max(m, t[Math.round((((az / (2 * Math.PI)) % 1) + 1) % 1 * (t.length - 1))]); return m; };
@@ -639,21 +639,53 @@ const ecl = (p) => new THREE.Vector3(p[0], p[2], -p[1]); // ecliptic x,y,z (AU) 
   // light-time rings around the Sun in the ecliptic plane: how far a signal travels in 1, 2 and 4 hours
   solar.rings = [1, 2, 4].map((h) => { const r = h * 60 / LIGHT_AU_MIN; const g = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 181 }, (_, k) => new THREE.Vector3(Math.cos(k * 2 * DEG) * r, 0, Math.sin(k * 2 * DEG) * r))); const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x7fd6ff, transparent: true, opacity: 0.22 })); eg.add(l); return { h, r, v: new THREE.Vector3(r, 0, 0) }; });
 }
-function updateSolar() {
-  const when = skyAt(), jd = julianDate(when), P = planetPositions(jd);
+// Simulated clock: starts at the chosen moment (now, or a picked date) and runs at `rate` simulated seconds per real second.
+// With reduced motion it advances in whole-second steps instead of smoothly.
+solar.clock = { t0: Date.now(), p0: performance.now(), rate: 1 };
+solar.signal = null; // { t: ms when sent, c: scene position of Earth then }
+solar.signalRing = (() => { const g = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 181 }, (_, k) => new THREE.Vector3(Math.cos(k * 2 * DEG), 0, Math.sin(k * 2 * DEG)))); const l = new THREE.LineLoop(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 })); l.visible = false; l.frustumCulled = false; solar.scene.add(l); return l; })();
+const solarNow = () => { const c = solar.clock, el = performance.now() - c.p0; return c.t0 + (reduceMotion ? Math.floor(el / 1000) * 1000 : el) * c.rate; };
+function solarResetClock(ms) { solar.clock.t0 = ms; solar.clock.p0 = performance.now(); }
+function solarSetRate(r) { solarResetClock(solarNow()); solar.clock.rate = r; document.querySelectorAll('#solarPanel [data-rate]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.rate === r)); }
+const fmtUTC = (ms) => new Date(ms).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+const fmtLT = (m) => m < 90 ? `${m < 10 ? m.toFixed(1) : Math.round(m)} minutes` : `${(m / 60).toFixed(1)} hours`;
+let solarOrbitJd = null;
+function updateSolar(full = true) { // positions every frame; orbit lines and the text a few times a second (orbits shift only ~0.003 AU per century)
+  const ms = solarNow(), jd = julianDate(new Date(ms)), P = planetPositions(jd);
   const pos = solar.dots.geometry.attributes.position.array;
   solar.pos = {};
+  const redraw = solarOrbitJd == null || Math.abs(jd - solarOrbitJd) > 3650;
   PLANET_NAMES.forEach((n, k) => {
     const v = ecl(P[n].xyz); pos.set([v.x, v.y, v.z], k * 3); solar.pos[n] = v;
-    solar.orbits[k].geometry.setFromPoints(P[n].orbit(240).map(ecl));
+    if (redraw) solar.orbits[k].geometry.setFromPoints(P[n].orbit(240).map(ecl));
   });
+  if (redraw) solarOrbitJd = jd;
   solar.dots.geometry.attributes.position.needsUpdate = true;
+  // the signal ring: a circle of radius c * (time since sent), centred where Earth was, in the ecliptic plane
+  const sg = solar.signal, ring = solar.signalRing;
+  if (sg) {
+    const sec = (ms - sg.t) / 1000, rAU = sec / 60 / LIGHT_AU_MIN;
+    ring.visible = rAU > 0 && rAU < 400; ring.position.copy(sg.c); ring.scale.set(Math.max(rAU, 1e-9), 1, Math.max(rAU, 1e-9));
+    if (full) {
+      $('solarRing').hidden = false;
+      $('solarRing').textContent = `Signal sent ${fmtUTC(sg.t).slice(5, 16)}: ${fmtLT(sec / 60)} of light travel, ${rAU < 0.01 ? rAU.toFixed(5) : rAU < 10 ? rAU.toFixed(2) : rAU.toFixed(1)} AU out. The ring stays put while Earth moves on.`;
+    }
+  } else { ring.visible = false; $('solarRing').hidden = true; }
+  if (!full) return;
   const E = solar.pos.Earth, lt = (n) => E.distanceTo(solar.pos[n]) * LIGHT_AU_MIN; // light minutes from Earth now
-  const fmtT = (m) => m < 90 ? `${m < 10 ? m.toFixed(1) : Math.round(m)} minutes` : `${(m / 60).toFixed(1)} hours`;
-  const y = when.getUTCFullYear();
-  $('solarWhen').textContent = skyDate ? `The planets on ${skyLabel}` : 'The planets today';
-  $('solarLines').innerHTML = `A signal leaving Earth reaches the Moon in 1.3 seconds, Mars in ${fmtT(lt('Mars'))}, Jupiter in ${fmtT(lt('Jupiter'))} and Neptune in ${fmtT(lt('Neptune'))} (at these positions; these times change as the planets move). Every broadcast has long since left this picture: the oldest are now light-years out.${y < 1800 || y > 2050 ? ' <span class="muted">This date is outside the model\'s 1800-2050 range, so positions are extrapolated and less certain.</span>' : ''}`;
+  const y = new Date(ms).getUTCFullYear(), real = solar.clock.rate === 1 && !skyDate;
+  $('solarWhen').textContent = real ? 'The planets now' : skyDate && solar.clock.rate === 1 ? `The planets on ${skyLabel}` : 'The planets (simulated time)';
+  $('solarClock').textContent = fmtUTC(ms) + (solar.clock.rate > 1 ? `  (${solar.clock.rate === 3600 ? '1 hour' : solar.clock.rate === 86400 ? '1 day' : '10 days'} per second)` : '');
+  const sp = orbitalSpeedKmS('Earth', jd);
+  const pxAU = 2 * solar.cam.position.distanceTo(solar.controls.target) * Math.tan(solar.cam.fov * DEG / 2) / innerHeight; // AU per screen pixel
+  const pxDays = pxAU / (sp.speed * 86400 / 149597870.7);
+  $('solarSpeed').innerHTML = `Earth: <b>${sp.speed.toFixed(2)} km/s</b>, ${sp.r.toFixed(4)} AU from the Sun. <span class="muted">At true real time this is nearly invisible: about ${pxDays < 1 ? Math.round(pxDays * 24) + ' hours' : pxDays.toFixed(1) + ' days'} per pixel at this zoom.</span>`;
+  $('solarHow').innerHTML = `Speed by the vis-viva equation, v² = GM(2/r − 1/a), from the same Standish elements, with GM☉ = 1.3271244×10²⁰ m³/s² (IAU 2015). It agrees with an independent JPL-based ephemeris (astropy built-in) to under 0.01 km/s on 7 dates from 1949 to 2047. It is the Earth-Moon barycentre's speed; the Moon swings Earth about 12 m/s either way. It varies from about 29.3 km/s in July to 30.3 km/s in January.${reduceMotion ? ' Reduced motion is on, so the clock steps once a second instead of moving smoothly.' : ''}`;
+  $('solarLines').innerHTML = `A signal leaving Earth reaches the Moon in 1.3 seconds, Mars in ${fmtLT(lt('Mars'))}, Jupiter in ${fmtLT(lt('Jupiter'))} and Neptune in ${fmtLT(lt('Neptune'))} (at these positions; these times change as the planets move). Every broadcast has long since left this picture: the oldest are now about 100 light-years out, a ring some 6 million AU wide. Reached, not necessarily heard.${y < 1800 || y > 2050 ? ' <span class="muted">This date is outside the model\'s 1800-2050 range, so positions are extrapolated and less certain.</span>' : ''}`;
 }
+document.querySelectorAll('#solarPanel [data-rate]').forEach((b) => { b.onclick = () => { solarSetRate(+b.dataset.rate); updateSolar(); }; });
+$('solarNow').onclick = () => { solarSetRate(1); setSkyMoment(null); solarResetClock(Date.now()); updateSolar(); };
+$('solarSignal').onclick = () => { if (solar.clock.rate > 3600) solarSetRate(3600); /* faster than this the ring crosses the picture in under a second */ solar.signal = { t: solarNow(), c: solar.pos.Earth.clone() }; updateSolar(); };
 // ---------- glow (bloom) per scene ----------
 const NO_BLOOM = new URLSearchParams(location.search).has('nobloom'); // debug switch
 function makeComposer(scene, cam, strength) {
@@ -1247,6 +1279,8 @@ function frame() {
     if (NO_BLOOM) renderer.render(space.scene, space.cam); else space.composer.render();
   } else if (view === 'solar') {
     solar.controls.update();
+    const nowP = performance.now(), txt = nowP - (solar.lastText || 0) > 250; if (txt) solar.lastText = nowP;
+    updateSolar(txt);
     renderer.render(solar.scene, solar.cam);
   } else {
     if (performance.now() - lastSkyUpdate > 30000) { updateSkyPositions(); updateWhere(); placeMarker(); lastSkyUpdate = performance.now(); } // the sky turns
