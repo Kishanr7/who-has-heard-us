@@ -772,7 +772,7 @@ function starFigure(i) {
   if (!(T > 0)) return '';
   const [r, g, b] = tempToRGB(T), c = (k) => `rgb(${Math.round(Math.min(1, r * k + (k > 1 ? 0.06 : 0)) * 255)},${Math.round(Math.min(1, g * k + (k > 1 ? 0.06 : 0)) * 255)},${Math.round(Math.min(1, b * k + (k > 1 ? 0.06 : 0)) * 255)})`;
   const ball = `radial-gradient(circle at 38% 34%, ${c(1.25)} 0%, ${c(1)} 45%, ${c(0.55)} 85%, ${c(0.3)} 100%)`;
-  return `<div class="starfig"><span class="ball" style="background:${ball};box-shadow:0 0 22px ${c(0.9)}55"></span><span class="figcap">Illustration, not a photo. Colour from a temperature of about ${(Math.round(T / 100) * 100).toLocaleString('en-US')} K${i === GUEST ? ' (estimated from the star colour)' : ''}. Size and surface detail are not real.</span></div>`;
+  return `<div class="starfig"><span class="ball" style="background:${ball};box-shadow:0 0 22px ${c(0.9)}55"></span><span class="figcap">Illustration, not a photo. Colour from a temperature of about ${(Math.round(T / 100) * 100).toLocaleString('en-US')} K${i === GUEST ? ' (estimated from the star colour, uncertain by roughly 10 to 25%)' : ''}. Size and surface detail are not real.</span></div>`;
 }
 // a visible star whose distance has not been reliably measured: say so instead of inventing dates
 function showNoDistance(i) {

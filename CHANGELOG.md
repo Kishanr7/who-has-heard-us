@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.9.2] - 2026-12-04
+
+### Changed
+- Star close-up: for stars whose temperature is estimated from Gaia colour, the caption now says it is uncertain by roughly 10 to 25%. Checked against Gaia's own temperatures (GSP-Phot) for 600 stars: our colour table reads a median 5% cooler, and 95% of stars agree within 27% (worse for red dwarfs, where the two methods themselves disagree). The rounded "about 5,800 K" figure promised more precision than that.
+- Accuracy notes (no behaviour change): the brightness of a few faint stars without a measured V magnitude is estimated as Gaia G + 0.4; red dwarfs are really fainter in V by up to a magnitude, which affects at most 7 of the 8,891 naked-eye-flagged stars.
+
 ## [0.9.1] - 2026-12-04
 
 ### Fixed
