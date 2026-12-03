@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.8.1] - 2026-12-04
+
+### Fixed
+- Event facts re-checked against their cited sources (accuracy review). The Berlin 1936 text said "about 160,000 people watched in public TV rooms"; the cited Federal Archives page does not say that. It says the opening ceremony was watched by just under 1,000 people in the city's public TV rooms and was the first live-broadcast event in television history, so the text now says exactly that. The Beatles text no longer names the Madrid dish (not in the cited pages), and notes that NASA's 2008 announcement gave Polaris as 431 light-years while the site uses the newer Gaia-based 445 to 448. The Moon landing time, the Polaris transmission time (7 p.m. Eastern = 00:00 UTC on 5 February) and the "530 million" scale of the audience were confirmed.
+
 ## [0.8.0] - 2026-12-04
 
 ### Added
