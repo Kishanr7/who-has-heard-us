@@ -233,6 +233,9 @@ sky.alt = new Float32Array(N + 1);
           float steep = 1.0 - N.y;
           float k = (0.5 + 3.0 * steep) * (1.0 - smoothstep(2000.0, 14000.0, dist));       // only resolvable near
           N = normalize(N + vec3(-(hx - h0), 0.0, -(hz - h0)) / e * 0.22 * k);
+          vec2 dn = normalize(N.xz + vec2(1e-4)); vec2 along = vec2(-dn.y, dn.x);        // across the fall line
+          float gl = vn(vec2(dot(wm.xz, along) * 0.012, dot(wm.xz, dn) * 0.0018 + alt * 0.0008)), gl2 = vn(vec2(dot(wm.xz, along) * 0.012 + 0.7, dot(wm.xz, dn) * 0.0018 + alt * 0.0008));
+          N = normalize(N + vec3(along.x, 0.0, along.y) * (gl - gl2) * 0.9 * smoothstep(0.25, 0.6, steep) * (1.0 - smoothstep(6000.0, 28000.0, dist)));
           // materials
           float grain = fb(wm.xz * 0.2 + 3.0), strata = vn(vec2(wm.x * 0.004 + wm.z * 0.003, alt * 0.05));
           vec3 grass = mix(vec3(0.34,0.50,0.22), vec3(0.52,0.56,0.28), vn(wm.xz*0.01)) * mix(0.7, 1.1, grain);
@@ -243,8 +246,8 @@ sky.alt = new Float32Array(N + 1);
           float slope = 1.0 - clamp(N.y, 0.0, 1.0);
           vec3 alb = mix(grass, forest, smoothstep(250.0, 700.0, alt + 120.0 * fb(wm.xz * 0.002)) * (1.0 - smoothstep(1500.0, 1900.0, alt)));
           alb = mix(alb, scree, smoothstep(1500.0, 2200.0, alt));
-          alb = mix(alb, rock, smoothstep(0.30, 0.55, slope) + smoothstep(2000.0, 3000.0, alt) * 0.5);
-          float snowLine = 2300.0 + 350.0 * fb(wm.xz * 0.0006) - 500.0 * smoothstep(0.35, 0.8, slope);   // steep faces hold less snow
+          alb = mix(alb, rock, smoothstep(0.30, 0.55, slope) + smoothstep(1800.0, 3000.0, alt) * 0.6);
+          float snowLine = 3300.0 + 450.0 * fb(wm.xz * 0.0006) + 220.0 * (vn(wm.xz * 0.004) - 0.5) - 500.0 * smoothstep(0.35, 0.8, slope);   // steep faces hold less snow
           alb = mix(alb, snow, smoothstep(snowLine, snowLine + 260.0, alt) * smoothstep(0.85, 0.45, slope * 1.1));
           // light: main light (Sun or Moon) with a soft terminator, plus sky light from above and a bounce from below
           float ndl = dot(N, uMoonDir);

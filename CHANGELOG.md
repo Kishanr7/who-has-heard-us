@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.16.1] - 2026-12-04
+
+### Changed
+- Mountains refined: taller and more pointed (generated peaks up to about 5 to 8 km relief, so a skyline of up to about 20 degrees on the highest bearings; this is invented, not a real range), sharper crests, gullies running down the steep faces, rocky faces above the forest, and a snow line that follows height and wanders with the terrain instead of one flat level. Day and moonlight checked in the browser pane at a few bearings; the same generated terrain every time.
+
 ## [0.16.0] - 2026-12-04
 
 ### Changed
