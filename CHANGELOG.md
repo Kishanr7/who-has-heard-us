@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.15.1] - 2026-12-04
+
+### Fixed
+- The Milky Way glow no longer breaks into blotches when you zoom in. The blotches were noise in the data itself: each 0.25 degree cell holds only a handful of sampled stars, and one bright star in a cell was scaled up hundreds of times. The map is now smoothed on the sphere (Gaussian, 1 degree, widened to 3 degrees where the sample is thin), so it shows broad structure and the large dust lanes smoothly at any zoom, and nothing finer than about 2 degrees.
+
+### Corrected
+- The glow was described as "a 2% random sample scaled up by 50". That was wrong. The download covers Gaia stars with random_index below about 8.2 million, which is a random sample of 0.46% of Gaia DR3 (the 2% download is still running and not finished); the old map also used the wrong scale factor. `pipeline/build_glow.py` now derives the sample fraction from the chunks it finds (scale 219.9 for this build) and refuses to build if chunks are missing. The map is therefore about 20 times brighter in the plane than before (Galactic centre region 22.0 instead of 25.5 mag per square arcsecond, G band, for stars fainter than G = 14 only); the display gain was lowered to keep the look. It is still a display brightness, not a calibrated surface brightness. A rebuild once more of the download has arrived will make it less noisy.
+
 ## [0.15.0] - 2026-12-04
 
 ### Added
