@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.12.0] - 2026-12-04
+
+### Added
+- The Milky Way is back, drawn from real data: the summed light of the Gaia DR3 stars fainter than G = 14 (the ones too faint to draw one by one), computed per 0.25 degree cell from a 2% random sample of Gaia scaled up by 50, with the colour of that light from Gaia's BP and RP fluxes. The dust lanes appear where Gaia sees fewer stars. It is a computed brightness map, not a photograph, and it is statistical: a 2% sample is noisy in the sparse regions and does not include the stars already drawn individually. Brightness scaling is a display choice, not a calibrated surface brightness. It fades as the sky brightens and the "Milky Way glow" tick box turns it off. Settings and credits say so.
+- Data: `web/data/glow.bin` (about 2 MB), built by `pipeline/build_glow.py` from the Gaia aggregates fetched earlier via GAVO (all 720 declination rows were already complete).
+
 ## [0.11.0] - 2026-12-04
 
 ### Added
