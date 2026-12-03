@@ -9,6 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg } from './astro.js';
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
+import { msRadius } from './radius.js';
 import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -857,7 +858,16 @@ function starFigure(i) {
   if (!(T > 0)) return '';
   const [r, g, b] = tempToRGB(T), c = (k) => `rgb(${Math.round(Math.min(1, r * k + (k > 1 ? 0.06 : 0)) * 255)},${Math.round(Math.min(1, g * k + (k > 1 ? 0.06 : 0)) * 255)},${Math.round(Math.min(1, b * k + (k > 1 ? 0.06 : 0)) * 255)})`;
   const ball = `radial-gradient(circle at 38% 34%, ${c(1.25)} 0%, ${c(1)} 45%, ${c(0.55)} 85%, ${c(0.3)} 100%)`;
-  return `<div class="starfig"><span class="ball" style="background:${ball};box-shadow:0 0 22px ${c(0.9)}55"></span><span class="figcap">Illustration, not a photo. Colour from a temperature of about ${(Math.round(T / 100) * 100).toLocaleString('en-US')} K${i === GUEST ? ' (estimated from the star colour, uncertain by roughly 10 to 25%)' : ''}. Size and surface detail are not real.</span></div>`;
+  const tTxt = (Math.round(T / 100) * 100).toLocaleString('en-US');
+  // radius only for stars the catalogue calls main-sequence / dwarf (not white or brown dwarfs): from absolute magnitude on the dwarf sequence
+  const Mv = S.absMag[i], mainSeq = i !== GUEST && /dwarf|main part of its life|main-sequence/.test(S.type[i] || '') && !/white dwarf|brown dwarf/.test(S.type[i] || '') && Number.isFinite(Mv);
+  const R = mainSeq ? msRadius(Mv) : 0;
+  const px = R ? Math.max(6, Math.min(100, 40 * R)) : 64;
+  const sun = R ? `<span class="ball" title="The Sun, same scale" style="width:40px;height:40px;background:radial-gradient(circle at 38% 34%,#fff4c2,#ffd36b 60%,#c98a2b);opacity:.85"></span>` : '';
+  const rTxt = R ? ` Size from its brightness on the main sequence: about ${R < 0.95 ? R.toFixed(2) : R < 10 ? R.toFixed(1) : Math.round(R)} times the Sun's radius, uncertain by roughly 30% (Sun shown beside it at the same scale${40 * R > 100 ? ', star drawn smaller than true' : ''}).` : ' Size not shown: we have no reliable radius for this star.';
+  const flat = { Altair: ['Interferometry resolves it as strongly flattened by fast rotation', 'Monnier et al. 2007, Science 317, 342'], Vega: ['It spins at about 93% of break-up speed and we look nearly down its pole', 'Peterson et al. 2006, Nature 440, 896'] }[S.name[i]];
+  const flatTxt = flat ? ` <b>${flat[0]}</b> (${flat[1]}); this illustration draws it round.` : '';
+  return `<div class="starfig">${sun}<span class="ball" style="width:${px}px;height:${px}px;background:${ball};box-shadow:0 0 22px ${c(0.9)}55"></span><span class="figcap">Illustration, not a photo. Colour from a temperature of about ${tTxt} K${i === GUEST ? ' (estimated from the star colour, uncertain by roughly 10 to 25%)' : ''}. Surface detail is not real.${rTxt}${flatTxt}</span></div>`;
 }
 // a visible star whose distance has not been reliably measured: say so instead of inventing dates
 function showNoDistance(i) {
@@ -1249,5 +1259,5 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();

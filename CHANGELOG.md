@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.13.0] - 2026-12-04
+
+### Added
+- Star close-up: for stars the catalogue classes as main-sequence or dwarf (not white or brown dwarfs), the panel now shows how big the star is next to the Sun, drawn at the same scale, with the radius in solar radii. The radius comes from the star's absolute magnitude on the dwarf sequence of Pecaut & Mamajek (2013, ApJS 208, 9, updated table). Checked against Gaia DR3 FLAME radii for 171 nearby dwarfs: median ratio 1.05, 90% of stars within a factor of 1.28, so the panel says "uncertain by roughly 30%". (A first attempt using luminosity and our colour temperature came out 45% too large for the same stars, because our colour temperatures read cool, so it was dropped.)
+- Giants, subgiants, white dwarfs and stars without a catalogue class show no size: the main-sequence relation would be wrong for them.
+- Altair and Vega carry a one-line note that they are measurably flattened by fast rotation (Monnier et al. 2007, Science 317, 342; Peterson et al. 2006, Nature 440, 896), and that the ball is drawn round. No numbers for the flattening are shown because they were not checked against the papers' full text. No real interferometric images are included.
+
 ## [0.12.1] - 2026-12-04
 
 ### Fixed
