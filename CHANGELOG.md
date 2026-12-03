@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.2.1] - 2026-12-03
+
+A clutter-free view of the sky.
+
+### Added
+- Controls, title, moment chips and other overlays fade out after about 4 seconds without input and come back on any pointer move, tap, scroll or key, like a video player. They stay while a panel is open, a control has keyboard focus or you are dragging or typing; a tap on a faded control only brings the controls back.
+- Eye button (top right) and the `H` key hide everything except the sky until pressed again, for screenshots. A tapped star still opens its panel, with its distance, uncertainty and sources.
+- No fading when the system asks for reduced motion. Faded and hidden controls stay reachable by keyboard and screen reader; tabbing to one shows the controls again.
+
+### Fixed
+- On phones the settings box no longer touches the view switcher.
+
 ## [0.2.0] - 2026-12-03
 
 The Gaia Milky Way: millions more real stars, and you can tap them.
