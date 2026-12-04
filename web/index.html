@@ -379,16 +379,7 @@
 <script src="boot.js"></script>
 <script type="module" src="app.js"></script>
 <script type="module" src="immersive.js"></script>
-<script>
-  // phones: tap the place bar to open its controls, tap the stat card to read all of it
-  const bar = document.getElementById('settings'), more = document.getElementById('moreBtn');
-  const sync = () => { const o = bar.classList.contains('open'); more.textContent = o ? 'Date & options ▴' : 'Date & options ▾'; more.setAttribute('aria-expanded', o); };
-  new MutationObserver(sync).observe(bar, { attributes: true, attributeFilter: ['class'] });
-  more.addEventListener('click', () => { bar.classList.toggle('open'); if (bar.classList.contains('open')) document.getElementById('dtPick').open = true; });
-  new MutationObserver(() => { if (document.getElementById('info').classList.contains('on') && (innerWidth <= 720 || innerHeight <= 520)) bar.classList.remove('open'); }).observe(document.getElementById('info'), { attributes: true, attributeFilter: ['class'] }); // the details sheet and the open bar share a phone screen: the sheet wins
-  bar.addEventListener('click', (e) => { if (!e.target.closest('button, a, label, input, select, summary, details')) bar.classList.toggle('open'); });
-  document.getElementById('stat').addEventListener('click', e => { if (!e.target.closest('a,button')) e.currentTarget.classList.toggle('open'); });
-</script>
+<script src="ui.js" defer></script>
 <script type="module" src="onboarding.js"></script>
 </body>
 </html>
