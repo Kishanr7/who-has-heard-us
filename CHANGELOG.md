@@ -5,6 +5,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Changed
+- Hiding the controls now slides the ? button next to the eye button, and it slides back when the controls return.
+- Desktop: the place bar is a small fixed box (it no longer stretches), and the text shown when you hover the title now sits on top of it instead of being covered. The browser test now hovers the title and checks that no control or text is covered by something else.
 - Fixed the place bar not opening on the live site: its small script was blocked by the site's content security policy. It now lives in its own file (ui.js), and the browser test applies the same policy locally.
 - The controls are back in view, only smaller: Star of the day, Transit hunt, Names and a Date & options button sit in the compact bar; the date picker and display options open from it. The whole bar opens on a click or tap.
 - The place defaults to this device's location (the browser asks once; the place stays on the device, rounded to about 1 km). Refusing keeps the time-zone guess.

@@ -7,3 +7,9 @@ more.addEventListener('click', () => { bar.classList.toggle('open'); if (bar.cla
 new MutationObserver(() => { if (document.getElementById('info').classList.contains('on') && (innerWidth <= 720 || innerHeight <= 520)) bar.classList.remove('open'); }).observe(document.getElementById('info'), { attributes: true, attributeFilter: ['class'] }); // the details sheet and the open bar share a phone screen: the sheet wins
 bar.addEventListener('click', (e) => { if (!e.target.closest('button, a, label, input, select, summary, details')) bar.classList.toggle('open'); });
 document.getElementById('stat').addEventListener('click', e => { if (!e.target.closest('a,button')) e.currentTarget.classList.toggle('open'); });
+
+// the ? button slides next to the eye while the controls are hidden: its travel is the width of the view tabs plus the gap
+const views = document.querySelector('.views'), help = () => document.getElementById('helpBtn');
+const setSlide = () => { const v = views.getBoundingClientRect(), h = help(); if (!h) return; const gap = parseFloat(getComputedStyle(views.parentElement).columnGap) || 8; document.documentElement.style.setProperty('--slide', Math.round(v.width + gap) + 'px'); };
+setSlide(); addEventListener('resize', setSlide); setTimeout(setSlide, 600);
+new MutationObserver(setSlide).observe(document.body, { attributes: true, attributeFilter: ['class'] });

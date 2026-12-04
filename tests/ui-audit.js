@@ -2,7 +2,7 @@
 // Lists visible fixed UI boxes that overlap each other, leave the screen, or are too small to tap.
 (() => {
   const sels = ['.brand', '#helpBtn', '.views', '.eye', '.settings', '#legend', '#solarPanel', '.credits', '#info', '#raceBtn', '#raceHud', '.timeline', '.stat', '.events', '#zoomRead', '#eyeCap'];
-  const vw = innerWidth, vh = innerHeight, out = { size: `${vw}x${vh}`, boxes: [], overlaps: [], offscreen: [], small: [] };
+  const vw = innerWidth, vh = innerHeight, out = { size: `${vw}x${vh}`, boxes: [], overlaps: [], offscreen: [], small: [], covered: [] };
   const els = [];
   for (const s of sels) for (const el of document.querySelectorAll(s)) {
     const cs = getComputedStyle(el);
@@ -13,6 +13,19 @@
     els.push({ name, r, el });
     out.boxes.push(`${name} ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`);
     if (r.left < -1 || r.top < -1 || r.right > vw + 1 || r.bottom > vh + 1) out.offscreen.push(name);
+  }
+  // text or controls that something else sits on top of: sample the middle of each visible control and each brand paragraph
+  for (const el of document.querySelectorAll('button, summary, select, input, label, .brand p, .brand h1, #where, .stat, .chip')) {
+    const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) continue;
+    if (el.parentElement.closest('details:not([open])') || [...(function* () { for (let n = el; n; n = n.parentElement) yield n; })()].some((n) => +getComputedStyle(n).opacity === 0 || getComputedStyle(n).visibility === 'hidden')) continue; // inside a closed section, or faded out on purpose
+    const r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4 || r.right < 0 || r.bottom < 0 || r.left > vw || r.top > vh) continue;
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (x < 0 || y < 0 || x >= vw || y >= vh) continue; // its middle is off screen (a scrolling row), not covered
+    let clipped = false; // scrolled out of a panel that clips it
+    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n); if (/(auto|scroll|hidden)/.test(o.overflowY + o.overflowX)) { const c = n.getBoundingClientRect(); if (x < c.left || x > c.right || y < c.top || y > c.bottom) { clipped = true; break; } } }
+    if (clipped) continue;
+    const top = document.elementFromPoint(x, y);
+    if (top && !el.contains(top) && !top.contains(el) && !top.closest('label')?.contains(el) && !el.closest('.events, .settings, .views')?.contains(top)) out.covered.push(`${el.id || el.className || el.tagName} (${(el.textContent || '').trim().slice(0, 16)}) under ${top.id || top.className || top.tagName}`);
   }
   for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
     const a = els[i].r, b = els[j].r;
