@@ -29,3 +29,11 @@ export function refractionDeg(trueAltDeg) {
   const h = trueAltDeg;
   return (1.02 / Math.tan((h + 10.3 / (h + 5.11)) * DEG)) / 60;
 }
+
+// Relative air mass at an apparent altitude (Kasten & Young 1989): 1 at the zenith, about 38 at the horizon.
+export function airmass(altDeg) {
+  const h = Math.max(altDeg, -1);
+  return 1 / (Math.sin(h * DEG) + 0.50572 * Math.pow(h + 6.07995, -1.6364));
+}
+// Extinction per air mass in magnitudes for a clear sky at a good low-altitude site: B 0.33, V 0.20, R 0.12 (typical textbook values, site-dependent).
+export const EXT_B = 0.33, EXT_V = 0.20, EXT_R = 0.12;

@@ -67,4 +67,7 @@ check('Sub-solar latitude, 2024-01-01 12:00 UTC (deg)', subSolarPoint(jdOf('2024
 check('Sub-solar longitude, 2024-01-01 12:00 UTC (deg east)', subSolarPoint(jdOf('2024-01-01T12:00:00Z')).lonDeg, 0.78, 0.15);
 // Sidereal rate: Earth turns 360.98564736629 deg per solar day = 15.0411 deg per hour (sidereal day 23 h 56 min 4.09 s).
 check('Sidereal rotation per hour (deg)', (gmstDeg(2451545.0 + 1 / 24) - gmstDeg(2451545.0) + 360) % 360, 15.0411, 0.0001);
+// Air mass, Kasten & Young 1989 table: 38.0 at the horizon, 5.60 at 10 deg, 2.00 at 30 deg, 1.41 at 45 deg, 1.15 at 60 deg, 1.00 at the zenith.
+import { airmass } from '../web/astro.js';
+for (const [h, x, tol] of [[0, 38.0, 0.2], [10, 5.60, 0.05], [30, 2.00, 0.01], [45, 1.41, 0.01], [60, 1.15, 0.01], [90, 1.0, 0.001]]) check(`air mass at ${h} deg`, airmass(h), x, tol);
 process.exit(fail ? 1 : 0);
