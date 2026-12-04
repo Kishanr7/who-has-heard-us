@@ -514,10 +514,10 @@ function limitingMag(alt) {
 }
 sky.limMag = 6.5; sky.day = 0;
 // the naked-eye planets as bright points (position and magnitude from solar.js: tested against Meeus; colours and sizes are display choices)
-const PLANET_R_KM = { Mercury: 2439.7, Venus: 6051.8, Mars: 3389.5, Jupiter: 71492, Saturn: 60268 }; // IAU 1-bar / equatorial radii
-const PLANET_TINT = { Mercury: [0.95, 0.9, 0.85], Venus: [1, 0.97, 0.88], Mars: [1, 0.6, 0.45], Jupiter: [1, 0.94, 0.84], Saturn: [1, 0.9, 0.68] };
+const PLANET_R_KM = { Mercury: 2439.7, Venus: 6051.8, Mars: 3389.5, Jupiter: 71492, Saturn: 60268, Uranus: 25559, Neptune: 24764 }; // IAU 1-bar / equatorial radii
+const PLANET_TINT = { Mercury: [0.95, 0.9, 0.85], Venus: [1, 0.97, 0.88], Mars: [1, 0.6, 0.45], Jupiter: [1, 0.94, 0.84], Saturn: [1, 0.9, 0.68], Uranus: [0.7, 0.9, 0.95], Neptune: [0.6, 0.7, 1] };
 sky.planets = (() => {
-  const g = new THREE.BufferGeometry(), n = 5;
+  const g = new THREE.BufferGeometry(), n = 7;
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(n), 1)); g.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uPx: starTiles.shared.uPx },
     vertexShader: 'attribute float aSize; attribute vec3 aCol; uniform float uPx; varying vec3 vC; void main(){ vC = aCol; gl_PointSize = aSize * uPx; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -529,6 +529,9 @@ sky.planets = (() => {
 let lastPlanetFov = 0;
 function planetSizes() {
   const d = sky.planets.data; if (!d) return; lastPlanetFov = sky.cam.fov;
+  // visible: above the horizon and brighter than the faintest star drawn in this view (Uranus, 5.7, is a naked-eye limit; Neptune, 7.8, needs the telescope)
+  const lim = Math.min(magLimitForFov(sky.cam.fov), sky.limMag + 0.5); sky.planets.shown = [];
+  d.forEach((q) => { q.vis = q.up && q.mag < lim; if (q.vis) sky.planets.shown.push({ name: q.name, v: q.v }); });
   const f = innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2), a = sky.planets.pts.geometry.attributes.aSize;
   d.forEach((q, i) => a.setX(i, q.vis ? Math.min(120, Math.max(3, Math.min(13, 3.2 + 2.0 * (2.0 - q.mag)), 2 * q.rad * f)) : 0)); a.needsUpdate = true;
 }
@@ -538,14 +541,12 @@ function updatePlanets(jd, sp, cp, sL, cL) {
     const e = applyMat(P, unitVec(pl.ra, pl.dec)), hx = cL * e[0] + sL * e[1], up0 = sp * e[2] + cp * hx, north = cp * e[2] - sp * hx, east = -sL * e[0] + cL * e[1];
     const alt = Math.asin(Math.max(-1, Math.min(1, up0))), altR = alt + refractionDeg(alt / DEG) * DEG, horiz = Math.hypot(east, north) || 1, k = Math.cos(altR) / horiz;
     const x = east * k * BODY_R * 0.985, y = Math.sin(altR) * BODY_R * 0.985, z = -north * k * BODY_R * 0.985;
-    const vis = altR > 0 && pl.mag < sky.limMag + 0.5;
-    g.position.setXYZ(i, x, y, z); g.aSize.setX(i, vis ? Math.max(3, Math.min(13, 3.2 + 2.0 * (2.0 - pl.mag))) : 0);
+    g.position.setXYZ(i, x, y, z);
     const t = PLANET_TINT[pl.name]; g.aCol.setXYZ(i, t[0], t[1], t[2]);
-    data.push({ name: pl.name, mag: pl.mag, distAU: pl.distAU, rad: PLANET_R_KM[pl.name] / (pl.distAU * 149597870.7), vis, alt: altR });
-    if (vis) shown.push({ name: pl.name, v: new THREE.Vector3(x, y, z) });
+    data.push({ name: pl.name, mag: pl.mag, distAU: pl.distAU, rad: PLANET_R_KM[pl.name] / (pl.distAU * 149597870.7), vis: false, up: altR > 0, alt: altR, v: new THREE.Vector3(x, y, z) });
   });
   sky.planets.data = data; planetSizes();
-  g.position.needsUpdate = g.aCol.needsUpdate = true; sky.planets.shown = shown;
+  g.position.needsUpdate = g.aCol.needsUpdate = true;
 }
 function updateAtmosphere() {
   const alt = showDaylight ? bodies.sun.alt / DEG : -30;
