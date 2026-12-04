@@ -3,8 +3,9 @@
 const KEY = 'heard-us-intro-seen';
 const STEPS = [
   { t: 'Who has heard us?', b: 'Since the 1930s Earth has been leaking radio and TV into space. It travels at the speed of light, so by now it has swept past thousands of stars. This map shows which ones.', n: '“Reached” means the signal has arrived there, not that anyone heard it.', hl: null },
-  { t: 'Pick a moment', b: 'The signal’s reach grows every year. Tap one of the moments at the bottom, such as the 1969 Moon landing, and the stars it has reached light up blue.', n: 'Or choose “Your date”, say your birthday, and see how far your year has travelled.', hl: '#events' },
-  { t: 'Tap a star', b: 'Tap any star to see how far away it is, whether the signal has got there yet, and whether it has planets that could even watch Earth cross the Sun.', n: 'Distances come from the Gaia space telescope and come with an uncertainty.', hl: null },
+  { t: 'Pick a moment', b: 'The signal’s reach grows every year. Tap one of the moments at the bottom, such as the 1969 Moon landing, and the stars it has reached light up blue.', n: 'Choose “Your date” and enter your birthday: you get a card about your day, with the Moon, your stars and how many stars a signal sent that day has passed, that you can share as a picture.', hl: '#events' },
+  { t: 'Tap a star', b: 'Tap any star to see how far away it is, whether the signal has got there yet, how faint our TV would be there, and whether it has planets that could even watch Earth cross the Sun. You can also send it a message card.', n: 'Distances come from the Gaia space telescope and come with an uncertainty.', hl: null },
+  { t: 'Things to try', b: '<b>Transit hunt</b>: find the 32 naked-eye stars from which Earth can be seen crossing the Sun. <b>Star of the day</b>: one star a day, the same for everyone. <b>Watch the signal spread</b>: the whole story from 1936 to today in thirteen seconds.', n: 'The first two are in the box at the top left; the third is a small button at the bottom.', hl: '#huntBtn, #dailyBtn, #raceBtn' },
   { t: 'Look around', b: 'Drag to turn the sky and scroll or pinch to zoom, all the way in to planets and the Moon. The three buttons at the top switch between your own sky, a view from above, and our solar system.', n: 'You can open this guide again with the ? button.', hl: '.views' },
 ];
 let i = 0, root = null;
