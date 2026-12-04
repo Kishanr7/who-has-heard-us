@@ -131,7 +131,7 @@ export function planetsInSky(jd) {
 // Orientation of a planet: IAU/WGCCRE 2009 pole and prime meridian, the values in NAIF's pck00008 (Mercury's small periodic libration terms, under 0.01 degree, are left out; pole RA and Dec in degrees at J2000 with their rates per Julian
 // century T; prime meridian W = W0 + Wd d with d in days from J2000; Jupiter's is System III). Returns the body-fixed x (prime meridian at W = 0), y and z (north pole)
 // axes as unit vectors in J2000 equatorial coordinates: R = Rz(RA + 90) Rx(90 - Dec) Rz(W).
-const POLES = { Venus: [272.76, 0, 67.16, 0, 160.20, -1.4813688], Mercury: [281.01, -0.033, 61.45, -0.005, 329.548, 6.1385025], Mars: [317.68143, -0.1061, 52.88650, -0.0609, 176.630, 350.89198226], Jupiter: [268.056595, -0.006499, 64.495303, 0.002413, 284.95, 870.5360000], Saturn: [40.589, -0.036, 83.537, -0.004, 38.90, 810.7939024] };
+const POLES = { Uranus: [257.311, 0, -15.175, 0, 203.81, -501.1600928], Neptune: [299.36, 0, 43.46, 0, 249.978, 541.1397757], Venus: [272.76, 0, 67.16, 0, 160.20, -1.4813688], Mercury: [281.01, -0.033, 61.45, -0.005, 329.548, 6.1385025], Mars: [317.68143, -0.1061, 52.88650, -0.0609, 176.630, 350.89198226], Jupiter: [268.056595, -0.006499, 64.495303, 0.002413, 284.95, 870.5360000], Saturn: [40.589, -0.036, 83.537, -0.004, 38.90, 810.7939024] };
 export function bodyAxes(name, jd) {
   const k = POLES[name], d = jd - 2451545.0, T = d / 36525, a = (k[0] + k[1] * T + 90) * DEG, b = (90 - (k[2] + k[3] * T)) * DEG, w = (k[4] + k[5] * d) * DEG;
   const Rz = (t) => [[Math.cos(t), -Math.sin(t), 0], [Math.sin(t), Math.cos(t), 0], [0, 0, 1]], Rx = (t) => [[1, 0, 0], [0, Math.cos(t), -Math.sin(t)], [0, Math.sin(t), Math.cos(t)]];

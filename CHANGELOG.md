@@ -4,6 +4,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+- Uranus and Neptune as plain coloured globes (pale cyan, deep blue) once zoomed in enough, oriented by the IAU poles (Neptune's small periodic pole terms left out); they have no visible markings here. Zooming in now also lets fainter planets and comets show (up to about three magnitudes below the naked-eye limit at the closest zoom), which is what makes Neptune (magnitude 7.9) appear at all.
+
 ### Changed
 - The Telescope tick box, magnification list and eyepiece circle are gone: scrolling or pinching in "Your sky" now zooms all the way from the wide view down to about a minute of arc (the old limit was 1.5 degrees without the telescope), and the planet globes, comet dots and faint stars follow the zoom as before. A small readout at the top shows the field of view while zoomed in. One scroll notch now changes the field by about 17% (was 10%) so the full range takes about fifty notches.
 - Saturn's globe has faint cloud bands (a paler equatorial zone, darker belts, softer poles). These are a schematic by latitude, not a measured map.
