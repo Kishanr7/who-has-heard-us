@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.25.1] - 2026-12-05
+
+### Changed
+- The credits now say the exoplanet list is a snapshot from early December 2026 (the file date of the download was 2 December 2026) and that later discoveries are missing.
+
 ## [0.25.0] - 2026-12-05
 
 ### Fixed
