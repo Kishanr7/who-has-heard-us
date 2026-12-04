@@ -513,6 +513,7 @@ function limitingMag(alt) {
 }
 sky.limMag = 6.5; sky.day = 0;
 // the naked-eye planets as bright points (position and magnitude from solar.js: tested against Meeus; colours and sizes are display choices)
+const PLANET_R_KM = { Mercury: 2439.7, Venus: 6051.8, Mars: 3389.5, Jupiter: 71492, Saturn: 60268 }; // IAU 1-bar / equatorial radii
 const PLANET_TINT = { Mercury: [0.95, 0.9, 0.85], Venus: [1, 0.97, 0.88], Mars: [1, 0.6, 0.45], Jupiter: [1, 0.94, 0.84], Saturn: [1, 0.9, 0.68] };
 sky.planets = (() => {
   const g = new THREE.BufferGeometry(), n = 5;
@@ -523,8 +524,15 @@ sky.planets = (() => {
   const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 2; sky.scene.add(pts);
   return { pts, shown: [] };
 })();
+// point size: the brightness-based dot, or the planet's true angular diameter when the view is zoomed enough that it is larger (telescope)
+let lastPlanetFov = 0;
+function planetSizes() {
+  const d = sky.planets.data; if (!d) return; lastPlanetFov = sky.cam.fov;
+  const f = innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2), a = sky.planets.pts.geometry.attributes.aSize;
+  d.forEach((q, i) => a.setX(i, q.vis ? Math.min(120, Math.max(3, Math.min(13, 3.2 + 2.0 * (2.0 - q.mag)), 2 * q.rad * f)) : 0)); a.needsUpdate = true;
+}
 function updatePlanets(jd, sp, cp, sL, cL) {
-  const P = precessionMatrix(jd), g = sky.planets.pts.geometry.attributes, shown = [];
+  const P = precessionMatrix(jd), g = sky.planets.pts.geometry.attributes, shown = [], data = [];
   planetsInSky(jd).forEach((pl, i) => {
     const e = applyMat(P, unitVec(pl.ra, pl.dec)), hx = cL * e[0] + sL * e[1], up0 = sp * e[2] + cp * hx, north = cp * e[2] - sp * hx, east = -sL * e[0] + cL * e[1];
     const alt = Math.asin(Math.max(-1, Math.min(1, up0))), altR = alt + refractionDeg(alt / DEG) * DEG, horiz = Math.hypot(east, north) || 1, k = Math.cos(altR) / horiz;
@@ -532,9 +540,11 @@ function updatePlanets(jd, sp, cp, sL, cL) {
     const vis = altR > 0 && pl.mag < sky.limMag + 0.5;
     g.position.setXYZ(i, x, y, z); g.aSize.setX(i, vis ? Math.max(3, Math.min(13, 3.2 + 2.0 * (2.0 - pl.mag))) : 0);
     const t = PLANET_TINT[pl.name]; g.aCol.setXYZ(i, t[0], t[1], t[2]);
+    data.push({ name: pl.name, mag: pl.mag, distAU: pl.distAU, rad: PLANET_R_KM[pl.name] / (pl.distAU * 149597870.7), vis, alt: altR });
     if (vis) shown.push({ name: pl.name, v: new THREE.Vector3(x, y, z) });
   });
-  g.position.needsUpdate = g.aSize.needsUpdate = g.aCol.needsUpdate = true; sky.planets.shown = shown;
+  sky.planets.data = data; planetSizes();
+  g.position.needsUpdate = g.aCol.needsUpdate = true; sky.planets.shown = shown;
 }
 function updateAtmosphere() {
   const alt = showDaylight ? bodies.sun.alt / DEG : -30;
@@ -1225,7 +1235,25 @@ function showBody(k) {
   $('info').classList.add('on');
   $('info').querySelector('.close').onclick = () => $('info').classList.remove('on');
 }
+function pickPlanet(x, y) {
+  if (view !== 'sky' || !sky.planets.data) return null;
+  let best = null, bestD = 1e9;
+  const f = innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2);
+  sky.planets.shown.forEach((pl) => { v3.copy(pl.v).project(sky.cam); if (v3.z > 1) return; const dd = Math.hypot((v3.x + 1) / 2 * innerWidth - x, (1 - v3.y) / 2 * innerHeight - y), q = sky.planets.data.find((r) => r.name === pl.name); if (dd < Math.max(q.rad * f, 18) && dd < bestD) { bestD = dd; best = q; } });
+  return best;
+}
+function showPlanet(q) {
+  selected = null; placeMarker();
+  const ARCSEC = 180 / Math.PI * 3600, mins = q.distAU * LIGHT_AU_MIN, when = skyDate ? 'that night' : 'right now';
+  $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>${q.name}</h3>
+    <p class="where">${(q.alt / DEG).toFixed(0)}° above your horizon ${when}</p>
+    <p class="explain">A planet of our own solar system, about ${q.distAU.toFixed(2)} AU away ${when}. Light, and any radio broadcast, takes about ${mins < 90 ? mins.toFixed(0) + ' minutes' : (mins / 60).toFixed(1) + ' hours'} to reach it, so every broadcast Earth has ever sent has long since passed it (reached, not necessarily heard). About ${(2 * q.rad * ARCSEC).toFixed(0)} arcseconds across, magnitude about ${q.mag.toFixed(1)}.</p>
+    <p class="muted fine">Position from JPL's approximate elements (checked against Meeus's worked example to about 0.05°); magnitude from the Astronomical Almanac formulas, ignoring Saturn's rings. Drawn as a flat dot or disc, without phase or surface detail.</p>`;
+  $('info').classList.add('on');
+  $('info').querySelector('.close').onclick = () => $('info').classList.remove('on');
+}
 function pick(x, y) {
+  const pk = pickPlanet(x, y); if (pk) return showPlanet(pk);
   const bk = pickBody(x, y);
   if (bk) return showBody(bk);
   const i = nearestStar(x, y, 18);
@@ -1535,7 +1563,7 @@ function frame() {
   fitToWindow();
   const dt = clock.getDelta(), t = clock.elapsedTime;
   for (const m of [sky.stars.material, space.stars.material]) m.uniforms.uTime.value = t;
-  sky.light.time.value = t; stepWalk(dt, shiftDown); gyroStep(dt);
+  sky.light.time.value = t; stepWalk(dt, shiftDown); gyroStep(dt); if (sky.cam.fov !== lastPlanetFov) planetSizes();
   if (!dragging && view === 'sky' && (coast.vy || coast.vp)) {
     const dd = Math.min(dt, 0.05); yaw += coast.vy * dd; pitch += coast.vp * dd; applySkyCam(); if (selected != null) placeMarker();
     const f = Math.exp(-dd / 0.4); coast.vy *= f; coast.vp *= f; if (Math.hypot(coast.vy, coast.vp) < 0.004) coast.vy = coast.vp = 0;

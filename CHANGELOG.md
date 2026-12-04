@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Planets can be tapped: the panel gives the altitude, the distance in AU, the light and radio travel time (so every broadcast Earth has ever sent has long since passed the planets: reached, not necessarily heard), the angular size and approximate magnitude.
+- Planets grow into true-size discs when you zoom in (telescope): the dot is drawn at the planet's real angular diameter once that is larger than the dot (radii: IAU nominal equatorial/1-bar values; Jupiter came out 40 arcseconds across for December 2026). Still flat: no phase, bands, rings or moons, so Saturn has no rings and Venus is never a crescent.
+
 ## [0.33.0] - 2026-12-05
 
 ### Added
