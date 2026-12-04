@@ -1227,6 +1227,13 @@ function showNoDistance(i) {
   $('info').classList.add('on');
   $('info').querySelector('.close').onclick = () => { $('info').classList.remove('on'); selected = null; placeMarker(); };
 }
+// How faint the signal is: one strong TV transmitter (1 megawatt, radiating equally in all directions, about 100 MHz), received by a 100 m dish, spread by the inverse-square law.
+// Photons per second = P x dish area / (4 pi d^2 x h x frequency). A real tower beams toward the horizon and the Earth's total leakage is many transmitters not in step, so this is an illustration, not a detection forecast.
+function hearHtml(dLy) {
+  const d = dLy * KM_PER_LY * 1000, area = Math.PI * 50 * 50, hv = 6.62607015e-34 * 1e8, perSec = 1e6 * area / (4 * Math.PI * d * d * hv);
+  const t = perSec >= 10 ? `about <b>${fmtNum(Math.round(perSec))} radio photons every second</b>` : perSec >= 1 ? `about <b>${perSec.toFixed(1)} radio photons a second</b>` : perSec >= 1 / 60 ? `about <b>one radio photon every ${Math.round(1 / perSec)} seconds</b>` : perSec >= 1 / 86400 ? `about <b>one radio photon every ${(1 / perSec / 60).toFixed(0)} minutes</b>` : `about <b>one radio photon every ${fmtBig(1 / perSec / 86400)} days</b>`;
+  return `<p class="explain">Picture one strong TV transmitter (a megawatt, sending equally in every direction). Seen from here with a 100-metre dish, its signal would deliver ${t}, from one tower. A real listener would have to tell that from the sky's own radio hiss, which is far louder. Reached, not necessarily heard.</p><p class="explain muted fine">Inverse-square law with a 100 MHz photon (6.6 x 10<sup>-26</sup> joules); real towers beam toward the horizon and many towers are not in step, so this is an illustration.</p>`;
+}
 function showInfo(i) {
   selected = i;
   placeMarker();
@@ -1269,6 +1276,8 @@ function showInfo(i) {
     <h3>When our signals get there</h3>
     ${timelineSvg(i)}
     ${evHtml}
+    <h3>Could they hear us?</h3>
+    ${hearHtml(d)}
     ${S.planets[i].length ? `<h3>Known planets</h3><p class="explain">${S.planets[i].slice(0, 8).join(', ')}${S.planets[i].length > 8 ? '…' : ''}</p>` : ''}
     ${S.etz[i] ? `<p class="explain muted">This star sits in Earth's transit zone: from there, Earth passes in front of the Sun once a year, so astronomers there could spot our planet the way we spot theirs.</p>` : ''}`;
   $('info').classList.add('on');
@@ -1391,7 +1400,7 @@ function pick(x, y) {
   const bk = pickBody(x, y);
   if (bk) return showBody(bk);
   const i = nearestStar(x, y, 18);
-  if (i >= 0) return showInfo(i);
+  if (i >= 0) { showInfo(i); return huntCheck(i); }
   if (view !== 'sky') return;
   const hit = starTiles.pick(x, y, sky.cam, 14); // one of the streamed Gaia stars
   if (hit) showGaiaStar(hit);
@@ -1628,6 +1637,35 @@ document.addEventListener('click', (e) => {
   else if (id === 'bdWiki') { const ev = events.find((x) => x.id === 'birthday'); e.target.textContent = 'Asking Wikipedia…'; loadWiki(ev).then(() => showYourDay(ev)).catch(() => { e.target.textContent = 'Could not reach Wikipedia; try again later'; }); }
   else if (id === 'bdOpen') { const ev = events.find((x) => x.id === 'birthday'); if (ev && ev.exact) showYourDay(ev); }
 });
+
+// ---------- the transit hunt: find the naked-eye stars from which Earth can be seen crossing the Sun (found stars are remembered on this device) ----------
+const HUNT_KEY = 'heard-us-hunt';
+const huntTargets = []; for (let i = 0; i < N; i++) if (S.etz[i] && S.vis[i] && !isNaN(S.d50[i]) && !/^(HIP|Gaia|Gl |GJ)/.test(S.name[i])) huntTargets.push(i);
+const huntFound = new Set(); try { for (const nme of JSON.parse(localStorage.getItem(HUNT_KEY) || '[]')) huntFound.add(nme); } catch (e) {}
+const huntSave = () => { try { localStorage.setItem(HUNT_KEY, JSON.stringify([...huntFound])); } catch (e) {} };
+const huntLeft = () => huntTargets.filter((i) => !huntFound.has(S.name[i]));
+function huntUpdateBtn() { const b = $('huntBtn'); if (b) b.textContent = `Transit hunt ${huntTargets.filter((i) => huntFound.has(S.name[i])).length}/${huntTargets.length}`; }
+function toast(msg) { let t = $('toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'glass'; document.body.appendChild(t); } t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 4200); }
+function huntCheck(i) { // called when a star is tapped
+  if (!huntTargets.includes(i) || huntFound.has(S.name[i])) return;
+  huntFound.add(S.name[i]); huntSave(); huntUpdateBtn();
+  const left = huntLeft().length; toast(left ? `Found ${S.name[i]}: Earth crosses the Sun as seen from there. ${left} to go.` : `You found them all: every one of these ${huntTargets.length} stars could watch Earth cross the Sun.`);
+}
+function azAlt(i) { const p = sky.stars.geometry.attributes.position.array, x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], az = (Math.atan2(x, -z) / DEG + 360) % 360, alt = sky.alt[i] / DEG; return { az, alt }; }
+const COMPASS8 = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+function showHunt() {
+  const left = huntLeft(), total = huntTargets.length, done = total - left.length;
+  const up = left.filter((i) => sky.alt[i] > 5 * DEG).sort((a, b) => S.mag[a] - S.mag[b]);
+  const hint = left.length === 0 ? '' : up.length ? (() => { const i = up[0], a = azAlt(i); return `<p class="explain">Hint: one you have not found is about <b>${Math.round(a.alt)}°</b> above the <b>${COMPASS8[Math.round(a.az / 45) % 8]}</b> horizon in the sky you are looking at now.</p>`; })() : '<p class="explain">None of the stars you still need are above the horizon in this sky. Try another time of night, or another date.</p>';
+  selected = null; placeMarker();
+  $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>Transit hunt</h3><p class="where">${done} of ${total} found</p>
+    <p class="explain">From a few stars, Earth passes in front of the Sun once a year, which is how we find planets around other stars. <b>Find the ${total} you can see with the naked eye</b> in "Your sky": tap a star, and if Earth can be seen crossing the Sun from there, it is added here.</p>
+    ${hint}${done ? `<h3>Found</h3><p class="explain">${huntTargets.filter((i) => huntFound.has(S.name[i])).map((i) => `${S.name[i]} (${S.d50[i].toFixed(0)} ly)`).join(' · ')}</p>` : ''}
+    <p class="muted fine">The list is the naked-eye stars in this page's catalogue that sit in Earth's transit zone (Kaltenegger and Faherty 2021). Your progress is stored only on this device.${done ? ' <button class="linkbtn" id="huntReset">Start again</button>' : ''}</p>`;
+  $('info').classList.add('on'); $('info').querySelector('.close').onclick = () => $('info').classList.remove('on');
+}
+huntUpdateBtn();
+document.addEventListener('click', (e) => { const id = e.target && e.target.id; if (id === 'huntBtn') showHunt(); else if (id === 'huntReset') { huntFound.clear(); huntSave(); huntUpdateBtn(); showHunt(); } });
 
 // ---------- the race: the signal spreading from the first TV broadcast to today ----------
 const RACE_YEARS_PER_S = 7;
