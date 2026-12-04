@@ -6,16 +6,16 @@
   "brightness": "mu = 26 - byte0/25 (G mag/arcsec^2)",
   "colour": "bp_rp = byte1/60 - 0.5; 255 = none"
  },
- "source": "Gaia DR3 (ESA/Gaia/DPAC) via GAVO TAP: stars with G >= 14 whose random_index is below 8540000, summed per 0.25 degree cell, scaled by 212.1 to the whole catalogue, smoothed (Gaussian, sigma 1 to 3 degrees)",
- "sampleStars": 8434877,
- "sampleFractionOfGaia": 0.00471,
- "scale": 212.14,
+ "source": "Gaia DR3 (ESA/Gaia/DPAC) via GAVO TAP: stars with G >= 14 whose random_index is below 36000000, summed per 0.25 degree cell, scaled by 50.3 to the whole catalogue, smoothed (Gaussian, sigma 0.35/0.7/2.0 degrees)",
+ "sampleStars": 35557276,
+ "sampleFractionOfGaia": 0.01987,
+ "scale": 50.33,
  "cellsWithLight": 1036800,
  "mu_percentiles": {
-  "1": 21.91,
-  "10": 23.29,
-  "50": 25.12,
-  "90": 26.42,
-  "99": 26.73
+  "1": 21.87,
+  "10": 23.3,
+  "50": 25.13,
+  "90": 26.4,
+  "99": 26.71
  }
 }

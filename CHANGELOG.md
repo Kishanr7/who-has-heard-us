@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.16.3] - 2026-12-04
+
+### Changed
+- The Milky Way is rebuilt from the complete Gaia download: 1,800 of 1,800 chunks, a random sample of 1.99% of Gaia DR3 (35.6 million stars fainter than G = 14, scale 50.3), four times the sample of v0.15.x. With less noise the smoothing could be finer (Gaussian sigma 0.35 degrees in the dense band, 0.7 or 2 degrees where the sample is thinner, so features of about a degree and larger), and dust lanes and star clouds are crisper. Brightness percentiles are almost unchanged from the 0.47% build, so the display settings stay. Still a computed brightness map, not a photograph, and the display brightness is not calibrated.
+- `pipeline/build_glow.py` defaults updated; the credits box states the new sample size.
+
 ## [0.16.2] - 2026-12-04
 
 ### Changed
