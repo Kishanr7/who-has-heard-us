@@ -4,6 +4,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+- A sharper Moon: the surface picture is now built from the USGS/NASA Clementine 750 nm global albedo mosaic (118 m per pixel, listed as public domain by USGS), reprojected to a 2048 px disc (the old one was 1024 px). It sits exactly on the LOLA relief map (the old picture was a little tilted against it), so terminator shading lines up better. Limits, stated: it is grayscale (the faint colour of the old picture is gone, replaced by a light warm tint), it has visible seams (a few vertical bands where the mosaic was filled from other wavelengths) and uneven brightness toward the south, the polar edges are filled from the nearest valid data, and the brightness was adjusted by eye. Only the near-side half was read (about 2 GB streamed, nothing stored).
+
 ### Added
 - Uranus and Neptune as plain coloured globes (pale cyan, deep blue) once zoomed in enough, oriented by the IAU poles (Neptune's small periodic pole terms left out); they have no visible markings here. Zooming in now also lets fainter planets and comets show (up to about three magnitudes below the naked-eye limit at the closest zoom), which is what makes Neptune (magnitude 7.9) appear at all.
 
