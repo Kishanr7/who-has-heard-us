@@ -212,11 +212,45 @@
     .stat:not(.open) { overflow: hidden; text-align: left; max-height: calc(3 * 1.35em + 14px); -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }    .stat:not(.open) .caveat { display: none; }
     .events { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; padding: 3px; gap: 4px; width: 100%; }
     .events .chip { padding: 5px 9px; font-size: 11.5px; flex: none; }
-    .credits { bottom: 8px; left: 8px; font-size: 11px; } .credits summary { font-size: 11.5px; }
+    .credits { top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); left: 8px; right: auto; font-size: 11px; max-height: 70dvh; max-height: 70vh; max-height: 70dvh; overflow: auto; } .credits summary { font-size: 11.5px; padding: 4px 0; }
+    .hdr-right #helpBtn { width: 38px; height: 38px; align-self: center; }
+    .events .chip { padding: 8px 12px; }
+    #raceBtn { padding: 8px 14px; }
+    header { top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); }
+    footer { bottom: calc(50px + env(safe-area-inset-bottom)); }
+    .settings, #legend, #solarPanel { top: calc(100px + env(safe-area-inset-top)); }
+    .settings select, .settings input[type=number], .chip select, .chip input { font-size: 16px; } /* 16px stops iOS zooming into the field */
+    .settings > #where { padding: 5px 0; }
+    #info { top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); max-height: min(62dvh, calc(100dvh - 215px)); }
+    body:has(#info.on) footer { visibility: hidden; } /* the details sheet takes the bottom of the screen; the figures return when it closes */
+    body:has(#info.on) .credits { visibility: hidden; }
+    #info .close { width: 40px; height: 40px; top: 4px; right: 4px; font-size: 22px; }
+    .settings.open label, .settings.open summary, .settings.open .linkbtn { min-height: 36px; }
+    .settings.open .linkbtn { padding: 0 10px; }
+    .settings.open select, .settings.open input[type=number] { min-height: 34px; padding: 4px 6px; }
+    .settings.open input[type=checkbox] { width: 20px; height: 20px; }
+    .settings.open .dtrow, .settings.open .optgrid { gap: 4px 14px; }
+    .settings.open { flex-direction: column; align-items: flex-start; gap: 2px; }
+    .settings.open > .dtpick, .settings.open > .opts { width: 100%; }
     #info { left: 8px; right: 8px; bottom: 52px; max-height: 52vh; padding: 12px 14px; }
     #info h2 { font-size: 18px; } #info .dist .big { font-size: 28px; }
     #raceHud { top: 100px; padding: 8px 14px; } #raceY { font-size: 32px; }
     #toast { top: 60px; font-size: 12.5px; }
+  }
+  /* short screens (phones on their side): drop the extras, keep the sky */
+  @media (max-height: 520px) and (max-width: 950px) {
+    .brand, #raceBtn, .stat .caveat { display: none; }
+    header { flex-direction: row; } .hdr-right { width: auto; margin-left: auto; }
+    .settings, #legend, #solarPanel { top: 56px; }
+    footer { bottom: 8px; left: 128px; right: 56px; } .stat { max-height: 40px; overflow: hidden; } .credits { top: auto; bottom: 8px; left: 8px; right: auto; max-height: 80dvh; overflow: auto; }
+    body:has(#info.on) footer, body:has(#solarPanel.on) footer, body:has(#info.on) .credits { visibility: hidden; }
+    #solarPanel { max-height: calc(100dvh - 108px); overflow: auto; }
+    .settings.open label, .settings.open summary, .settings.open .linkbtn { min-height: 34px; }
+    .settings.open select, .settings.open input[type=number] { min-height: 32px; font-size: 16px; }
+    #info .close { width: 40px; height: 40px; top: 4px; right: 4px; font-size: 22px; }
+    .timeline { width: 100%; }
+    #info { top: 56px; bottom: 8px; left: auto; right: 8px; width: min(340px, 50%); max-height: none; }
+    #zoomRead { display: none; }
   }
 </style>
 <script type="importmap">
