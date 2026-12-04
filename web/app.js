@@ -1237,8 +1237,9 @@ function hearHtml(dLy) {
   const t = perSec >= 10 ? `about <b>${fmtNum(Math.round(perSec))} radio photons every second</b>` : perSec >= 1 ? `about <b>${perSec.toFixed(1)} radio photons a second</b>` : perSec >= 1 / 60 ? `about <b>one radio photon every ${Math.round(1 / perSec)} seconds</b>` : perSec >= 1 / 86400 ? `about <b>one radio photon every ${(1 / perSec / 60).toFixed(0)} minutes</b>` : `about <b>one radio photon every ${fmtBig(1 / perSec / 86400)} days</b>`;
   return `<p class="explain">Picture one strong TV transmitter (a megawatt, sending equally in every direction). Seen from here with a 100-metre dish, its signal would deliver ${t}, from one tower. A real listener would have to tell that from the sky's own radio hiss, which is far louder. Reached, not necessarily heard.</p><p class="explain muted fine">Inverse-square law with a 100 MHz photon (6.6 x 10<sup>-26</sup> joules); real towers beam toward the horizon and many towers are not in step, so this is an illustration.</p>`;
 }
+const patch = (k, n) => dispatchEvent(new CustomEvent('heard-patch', { detail: { k, n } }));
 function showInfo(i) {
-  selected = i;
+  selected = i; patch('star');
   placeMarker();
   if (isNaN(S.d50[i])) return showNoDistance(i);
   const d = S.d50[i], err = S.hasErr[i] ? (S.d84[i] - S.d16[i]) / 2 : null;
@@ -1351,7 +1352,7 @@ function moonCycleHTML() {
     <p class="explain muted">The phase cycle${flip ? ' as seen from the southern hemisphere (mirrored)' : ''}; now: ${names[cur].toLowerCase()}. Age: about ${age.toFixed(1)} days since the last new Moon (a full cycle averages 29.5 days). Next first quarter ${when(phaseTime(jd, 90))}; next full Moon ${when(phaseTime(jd, 180))}; next last quarter ${when(phaseTime(jd, 270))}; next new Moon ${when(phaseTime(jd, 0))}. Times are computed (Meeus series), good to about half an hour, checked against USNO times for four phases.</p>`;
 }
 function showBody(k) {
-  selected = null; placeMarker();
+  selected = null; placeMarker(); patch(k);
   const sun = sky.sunData, moon = sky.moonData, RAD = 180 / Math.PI;
   const sunAng = 2 * bodies.sun.rad * RAD, moonAng = 2 * bodies.moon.rad * RAD, earthAng = 2 * moon.earthAngRadius * RAD;
   const when = skyDate ? 'that night' : 'right now';
@@ -1609,6 +1610,7 @@ async function loadWiki(ev) { // opt-in: asks Wikipedia's "on this day" service 
   ev.wiki = (j.events || []).filter((e) => e.text && e.year && cheerful(e.text)).sort((a, b) => Math.abs(a.year - y) - Math.abs(b.year - y)).slice(0, 3).map((e) => ({ year: e.year, text: e.text }));
 }
 function showYourDay(ev) {
+  patch('birthday');
   const f = dayFacts(ev), recent = f.radius < nearestStarLy, sg = (x) => `${SIGN_GLYPH[x.k]} ${x.name}${x.edge ? ` (right on the border with ${x.edge})` : ''}`;
   const sd = f.star ? `${S.name[f.star.i]} (${S.d50[f.star.i].toFixed(S.d50[f.star.i] < 100 ? 1 : 0)} light-years)` : null;
   const wiki = ev.wiki ? `<h3>On this date in history</h3>${ev.wiki.length ? '' : '<p class="explain muted">Nothing cheerful turned up for this date.</p>'}${ev.wiki.map((e) => `<p class="explain"><b>${e.year}</b> ${escHtml(e.text)}</p>`).join('')}<p class="muted fine">From Wikipedia (CC BY-SA 4.0), shown for the same month and day in the nearest years to yours. Only cheerful or curious events are kept: anything about killing, war or disaster is filtered out (an automatic filter, so a few odd ones may slip through or good ones be missed).</p>` : '<p><button class="linkbtn" id="bdWiki">Add what happened on this date (asks Wikipedia)</button></p>';
@@ -1666,7 +1668,7 @@ function huntUpdateBtn() { const b = $('huntBtn'); if (b) b.textContent = `Trans
 function toast(msg) { let t = $('toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'glass'; document.body.appendChild(t); } t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 4200); }
 function huntCheck(i) { // called when a star is tapped
   if (!huntTargets.includes(i) || huntFound.has(S.name[i])) return;
-  huntFound.add(S.name[i]); huntSave(); huntUpdateBtn();
+  huntFound.add(S.name[i]); huntSave(); huntUpdateBtn(); patch('hunt', huntFound.size); if (!huntLeft().length) patch('huntAll');
   const left = huntLeft().length; toast(left ? `Found ${S.name[i]}: Earth crosses the Sun as seen from there. ${left} to go.` : `You found them all: every one of these ${huntTargets.length} stars could watch Earth cross the Sun.`);
 }
 function azAlt(i) { const p = sky.stars.geometry.attributes.position.array, x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], az = (Math.atan2(x, -z) / DEG + 360) % 360, alt = sky.alt[i] / DEG; return { az, alt }; }
@@ -1752,7 +1754,7 @@ function raceHud() {
   $('raceS').innerHTML = `<b>${r.radius.toFixed(0)}</b> light-years out · <b>${fmtNum(r.st.all)}</b> stars passed · <b>${fmtNum(r.st.planetSys)}</b> with planets`;
 }
 function raceStop() { document.body.classList.remove('racing'); if (!race.on) return; race.on = false; race.hudUntil = performance.now() + 2500; $('raceBtn').textContent = '↻ Watch it spread again'; }
-function raceDone() { document.body.classList.remove('racing'); race.on = false; race.hudUntil = performance.now() + 9000; $('raceC').textContent = `That is how far the signal has got. Everything inside it has been passed, not necessarily heard.`; $('raceBtn').textContent = '↻ Watch it spread again'; }
+function raceDone() { patch('race'); document.body.classList.remove('racing'); race.on = false; race.hudUntil = performance.now() + 9000; $('raceC').textContent = `That is how far the signal has got. Everything inside it has been passed, not necessarily heard.`; $('raceBtn').textContent = '↻ Watch it spread again'; }
 function startRace() {
   if (race.on) { raceStop(); playing = false; $('play').textContent = 'Play'; return; }
   const ev = events.find((e) => e.id === 'olympics1936'); if (!ev) return;
