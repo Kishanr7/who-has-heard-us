@@ -420,8 +420,8 @@ const bodies = {
     mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uShine: { value: 0 }, uMap: { value: moonTex }, uDay: sky.moonDay = { value: 0 }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uToObs: { value: new THREE.Vector3(0, 0, 1) } },
-      vertexShader: 'varying vec3 vN; void main(){ vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform vec3 uSun; uniform vec3 uTint; uniform float uShine; uniform sampler2D uMap; uniform float uDay; uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uToObs; varying vec3 vN; void main(){ vec3 n = normalize(vN); float l = max(dot(n, uSun), 0.0); vec2 uv = 0.5 + 0.5 * vec2(dot(n, uRight), dot(n, uUp)); vec3 alb = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb * 1.1; vec3 c = alb * uTint * (0.02 + 0.98 * l); c += vec3(0.50, 0.62, 0.95) * 0.025 * uShine * (1.0 - smoothstep(0.0, 0.25, l)); c *= 1.0 + 2.6 * uDay * smoothstep(0.0, 0.3, l); float lum = dot(c, vec3(0.3, 0.5, 0.2)); float alpha = mix(1.0, smoothstep(0.02, 0.22, lum), uDay); gl_FragColor = vec4(c, alpha); }   // by day the unlit part is simply the sky',
+      vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec3 vV; uniform vec3 uSun; uniform vec3 uTint; uniform float uShine; uniform sampler2D uMap; uniform float uDay; uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uToObs; varying vec3 vN; void main(){ vec3 n = normalize(vN); float l = max(dot(n, uSun), 0.0); vec2 uv = 0.5 + 0.5 * vec2(dot(n, uRight), dot(n, uUp)); vec3 alb = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb * 1.1; vec3 c = alb * uTint * (0.02 + 0.98 * l); c += vec3(0.50, 0.62, 0.95) * 0.025 * uShine * (1.0 - smoothstep(0.0, 0.25, l)); c *= 1.0 + 2.6 * uDay * smoothstep(0.0, 0.3, l); float lum = dot(c, vec3(0.3, 0.5, 0.2)); float alpha = mix(1.0, smoothstep(0.02, 0.22, lum), uDay); float rim = dot(n, normalize(vV)); alpha *= smoothstep(0.0, max(fwidth(rim) * 1.5, 1e-4), rim); gl_FragColor = vec4(c, alpha); }   // by day the unlit part is simply the sky',
     })), dir: new THREE.Vector3(0, -1, 0), alt: -1,
   },
 };
@@ -797,9 +797,12 @@ function drawGlobe(ms, jd) {
 }
 // ---------- glow (bloom) per scene ----------
 const NO_BLOOM = new URLSearchParams(location.search).has('nobloom'); // debug switch
+// Multisampled buffers keep the skyline clean on desktops. Phones (coarse pointer) showed 25-31 fps with it (2x) against 68-70 fps without, so they get none and
+// rely on their high pixel density plus the Moon's own soft limb; `?msaa=0|2|4` overrides, for comparing on a device.
+const MSAA_Q = parseInt(new URLSearchParams(location.search).get('msaa'));
+const MSAA = [0, 2, 4, 8].includes(MSAA_Q) ? MSAA_Q : (matchMedia('(pointer: coarse)').matches || innerWidth < 720 ? 0 : 4);
 function makeComposer(scene, cam, strength) {
-  // multisampled so edges (the Moon's limb, the skyline) are clean; the plain canvas antialiasing does not reach the post-processing buffers
-  const c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: innerWidth < 720 ? 2 : 4 }));
+  const c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: MSAA }));
   c.addPass(new RenderPass(scene, cam));
   // threshold keeps the dark sky dark; only star cores bloom
   const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), strength, 0.5, 0.28);
