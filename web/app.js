@@ -419,9 +419,9 @@ const bodies = {
   moon: {
     mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uShine: { value: 0 }, uMap: { value: moonTex }, uDay: sky.moonDay = { value: 0 }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uToObs: { value: new THREE.Vector3(0, 0, 1) } },
+      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uShine: { value: 0 }, uMap: { value: moonTex }, uDay: sky.moonDay = { value: 0 }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uLib: { value: new THREE.Vector3(0, 0, 1) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uToObs: { value: new THREE.Vector3(0, 0, 1) } },
       vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec3 vV; uniform vec3 uSun; uniform vec3 uTint; uniform float uShine; uniform sampler2D uMap; uniform float uDay; uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uToObs; varying vec3 vN; void main(){ vec3 n = normalize(vN); float l = max(dot(n, uSun), 0.0); vec2 uv = 0.5 + 0.5 * vec2(dot(n, uRight), dot(n, uUp)); vec3 alb = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb * 1.1; vec3 c = alb * uTint * (0.02 + 0.98 * l); c += vec3(0.50, 0.62, 0.95) * 0.025 * uShine * (1.0 - smoothstep(0.0, 0.25, l)); c *= 1.0 + 2.6 * uDay * smoothstep(0.0, 0.3, l); float lum = dot(c, vec3(0.3, 0.5, 0.2)); float alpha = mix(1.0, smoothstep(0.02, 0.22, lum), uDay); float rim = dot(n, normalize(vV)); alpha *= smoothstep(0.0, max(fwidth(rim) * 1.5, 1e-4), rim); gl_FragColor = vec4(c, alpha); }   // by day the unlit part is simply the sky',
+      fragmentShader: 'varying vec3 vV; uniform vec3 uSun; uniform vec3 uTint; uniform float uShine; uniform sampler2D uMap; uniform float uDay; uniform vec3 uRight; uniform vec3 uLib; uniform vec3 uUp; uniform vec3 uToObs; varying vec3 vN; void main(){ vec3 n = normalize(vN); float l = max(dot(n, uSun), 0.0); vec2 pv = vec2(dot(n, uRight), dot(n, uUp)); vec3 zc = normalize(uLib); vec3 xc = normalize(cross(vec3(0.0, 1.0, 0.0), zc)); vec3 yc = cross(zc, xc); vec3 q = pv.x * xc + pv.y * yc + sqrt(max(0.0, 1.0 - dot(pv, pv))) * zc; vec2 uv = 0.5 + 0.5 * q.xy; vec3 alb = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb * 1.1; vec3 c = alb * uTint * (0.02 + 0.98 * l); c += vec3(0.50, 0.62, 0.95) * 0.025 * uShine * (1.0 - smoothstep(0.0, 0.25, l)); c *= 1.0 + 2.6 * uDay * smoothstep(0.0, 0.3, l); float lum = dot(c, vec3(0.3, 0.5, 0.2)); float alpha = mix(1.0, smoothstep(0.02, 0.22, lum), uDay); float rim = dot(n, normalize(vV)); alpha *= smoothstep(0.0, max(fwidth(rim) * 1.5, 1e-4), rim); gl_FragColor = vec4(c, alpha); }   // by day the unlit part is simply the sky',
     })), dir: new THREE.Vector3(0, -1, 0), alt: -1,
   },
 };
@@ -569,10 +569,11 @@ function updateBodies(now, lst, phi) {
   sky.light.moonDir.value.copy(bodies.moon.dir); sky.light.moonCol.value.set(0.78, 0.86, 1.0).multiplyScalar(0.05 * mu);
   updateAtmosphere();
   bodies.moon.mesh.material.uniforms.uSun.value.copy(bodies.sun.dir); // Sun's direction lights the Moon's phase
-  { // near-side orientation: north up on the sky, image right = sky west; the face that looks at us is the one drawn (libration ignored)
+  { // near-side orientation: north up on the sky, image right = sky west; the face that looks at us is the one drawn (shifted by the optical libration below)
     const u = bodies.moon.mesh.material.uniforms, r = bodies.moon.dir, P = new THREE.Vector3(0, Math.sin(phi), -Math.cos(phi));
     const right = new THREE.Vector3().crossVectors(r, P).normalize(), up = new THREE.Vector3().crossVectors(right, r).normalize();
     u.uRight.value.copy(right); u.uUp.value.copy(up);
+    const lL = moon.libL * DEG, lB = moon.libB * DEG; u.uLib.value.set(Math.cos(lB) * Math.sin(lL), Math.sin(lB), Math.cos(lB) * Math.cos(lL)); // libration: which point of the surface faces us
   }
   bodies.moon.mesh.material.uniforms.uShine.value = Math.pow(1 - moon.illum, 1.5);   // earthshine: the Earth seen from the Moon is nearly full when the Moon is new
 }

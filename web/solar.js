@@ -39,13 +39,17 @@ export function moonPosition(jd) {
     + 48.888 * cosD(M) - 3.149 * cosD(2 * F) + 246.158 * cosD(2 * D - 2 * Mp) - 204.586 * cosD(2 * D - M)
     - 170.733 * cosD(2 * D + Mp) - 152.138 * cosD(2 * D - M - Mp);
   const eq = toEquatorial(lon, lat, obliquity(T));
+  // optical libration (Meeus ch. 53, geocentric): selenographic longitude and latitude of the point facing Earth; physical libration (under 0.04 deg) and nutation ignored
+  const Om = 125.0445479 - 1934.1362891 * T, Iinc = 1.54242, W = lon - Om;
+  const A = Math.atan2(sinD(W) * cosD(lat) * cosD(Iinc) - sinD(lat) * sinD(Iinc), cosD(W) * cosD(lat)) / DEG;
+  const libL = ((A - F + 540) % 360 + 360) % 360 - 180, libB = Math.asin(-sinD(W) * cosD(lat) * sinD(Iinc) - sinD(lat) * cosD(Iinc)) / DEG;
   // phase: elongation from the Sun, then phase angle i (Meeus ch. 48)
   const sun = sunPosition(jd), sLon = sun.lon;
   const cosPsi = cosD(lat) * cosD(lon - sLon), psi = Math.acos(Math.max(-1, Math.min(1, cosPsi)));
   const inc = Math.atan2(sun.distKm * Math.sin(psi), distKm - sun.distKm * Math.cos(psi));
   const illum = (1 + Math.cos(inc)) / 2;
   const waxing = norm(lon - sLon) < 180;
-  return { ...eq, lon: norm(lon), lat, distKm, angRadius: Math.asin(R_MOON_KM / distKm), illum, waxing, elongationDeg: psi / DEG, earthAngRadius: Math.asin(R_EARTH_KM / distKm) };
+  return { ...eq, libL, libB, lon: norm(lon), lat, distKm, angRadius: Math.asin(R_MOON_KM / distKm), illum, waxing, elongationDeg: psi / DEG, earthAngRadius: Math.asin(R_EARTH_KM / distKm) };
 }
 export const MOON_PARALLAX_KM = R_EARTH_KM;
 export function phaseName(illum, waxing) {

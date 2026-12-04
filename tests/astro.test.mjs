@@ -29,6 +29,9 @@ check('Moon lat 47.a (deg)', m.lat, -3.229126, 0.1);
 check('Moon dist 47.a (km)', m.distKm, 368409.7, 1200);
 check('Moon RA 47.a (deg)', m.ra / DEG, 134.688470, 0.25);
 check('Moon Dec 47.a (deg)', m.dec / DEG, 13.768368, 0.15);
+// Libration: Meeus Example 53.a (same instant) gives optical l' = -1.206, b' = +4.194 deg; our truncated Moon series is good to about 0.1 deg in longitude.
+check("Moon libration l' 53.a (deg)", m.libL, -1.206, 0.15);
+check("Moon libration b' 53.a (deg)", m.libB, 4.194, 0.05);
 // Phase: Meeus Example 48.a gives illuminated fraction k = 0.6786 for 1992 Apr 12 0h TD.
 check('Moon illuminated fraction 48.a', m.illum, 0.6786, 0.01);
 // Real new/full moons (USNO): full moon 2024-01-25 17:54 UT, new moon 2024-01-11 11:57 UT.
