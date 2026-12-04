@@ -4,6 +4,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+- Uranus and Neptune in your sky, with the planet dots: shown only when brighter than the faintest star drawn at the current zoom (Uranus, about magnitude 5.6 in December 2026, is at the naked-eye limit under a dark sky; Neptune, about 7.9, needs the telescope and enough magnification). Magnitudes use the Astronomical Almanac V0 values with no phase term (good to a few tenths). The Planets (from above) view already showed all eight planets.
+
 ### Changed
 - Cheaper terrain shadows on slow devices: the shadow ray march takes 40 steps normally; if frames stay slow for three seconds even at the lowest pixel ratio, it drops to 14 steps (coarser, less accurate shadow edges on far ridges) and stays there for the session. `?shadowsteps=N` forces a count for comparison. Not measured on a slow device: the saving is expected (about a third of the texture reads) but the real frame-time gain is unknown.
 
