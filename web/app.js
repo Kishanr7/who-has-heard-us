@@ -207,7 +207,8 @@ sky.alt = new Float32Array(N + 1);
         float tex = mix(0.55, 1.0, blades) * mix(0.7, 1.1, broad);
         vec3 grass = mix(vec3(0.40,0.60,0.26), vec3(0.58,0.62,0.32), broad) * tex;
         vec3 lit = uAmb + uMoonCol * max(uMoonDir.y, 0.0) * 1.6;
-        vec3 col = grass * lit * 3.0;
+        float metres = length(vP.xz) / max(d, 0.003) * 1.6;   // distance from you on the ground
+        vec3 col = grass * lit * 3.0 * mix(0.5, 1.0, smoothstep(8.0, 70.0, metres)); // near the feet the soil between blades is in shade, so the 3D blades stand out
         float fade = smoothstep(0.0, 0.018, d);          // far ground melts into the haze
         vec3 haze = uHz * 0.52 + uMoonCol*0.2;
         col = mix(haze, col, fade);
@@ -300,8 +301,8 @@ sky.alt = new Float32Array(N + 1);
   {
     const COUNT = innerWidth < 720 ? 16000 : 36000;
     const base = new THREE.InstancedBufferGeometry();
-    base.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0, 1, 0], 3));
-    base.setIndex([0, 1, 2]);
+    base.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, -0.34, 0.5, 0, 0.34, 0.5, 0, 0, 1, 0], 3)); // a blade in two segments, narrowing to a tip
+    base.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]);
     const off = new Float32Array(COUNT * 3), prm = new Float32Array(COUNT * 4);
     for (let i = 0; i < COUNT; i++) {
       const r = 0.7 + 30 * Math.pow(Math.random(), 1.7), a = Math.random() * Math.PI * 2; // denser near the feet
@@ -312,7 +313,7 @@ sky.alt = new Float32Array(N + 1);
     base.setAttribute('aPrm', new THREE.InstancedBufferAttribute(prm, 4));
     const gm = new THREE.ShaderMaterial({
       side: THREE.DoubleSide, uniforms: { ...lightUniforms(), uTime: sky.light.time, uWalk: walk.u },
-      vertexShader: `attribute vec3 aOff; attribute vec4 aPrm; uniform float uTime; uniform vec2 uWalk; varying float vH; varying float vSeed; varying float vDist;
+      vertexShader: `attribute vec3 aOff; attribute vec4 aPrm; uniform float uTime; uniform vec2 uWalk; varying float vH; varying float vSeed; varying float vDist; varying vec3 vN;
         void main(){
           float h = aPrm.x, ang = aPrm.y, w = aPrm.w;
           float up = position.y;
@@ -321,14 +322,22 @@ sky.alt = new Float32Array(N + 1);
           vec2 rel = mod(aOff.xz - uWalk + 32.0, 64.0) - 32.0;   // the meadow wraps around you as you walk
           vec3 p = vec3(rel.x, aOff.y, rel.y) + vec3(dir.y * position.x * w, up * h, -dir.x * position.x * w);
           p.xz += dir * (up * up * h * (0.35 + aPrm.z * 0.5) + sway * h);  // blades lean over
-          vH = up; vSeed = aPrm.z; vDist = length(rel);
+          vH = up; vSeed = aPrm.z; vDist = length(rel); vN = normalize(vec3(dir.x, 0.45 - 0.5 * up, dir.y)); // faces sideways, curling over toward the tip
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }`,
-      fragmentShader: `varying float vH; varying float vSeed; varying float vDist; ${LIGHT_U}
+      fragmentShader: `varying float vH; varying float vSeed; varying float vDist; varying vec3 vN; ${LIGHT_U}
         void main(){
-          vec3 root = vec3(0.10, 0.17, 0.07), tip = mix(vec3(0.40, 0.60, 0.24), vec3(0.58, 0.60, 0.30), vSeed);
-          vec3 albedo = mix(root, tip, vH);
-          vec3 lit = uAmb + uMoonCol * (0.35 + 0.65 * max(uMoonDir.y, 0.0)) * 1.6;
+          // colour: dark root, saturated middle, paler tip; most blades fresh green, some yellow-dry, a few reddish seed heads
+          float dry = smoothstep(0.78, 0.96, vSeed), seedy = smoothstep(0.97, 1.0, vSeed);
+          vec3 root = vec3(0.07, 0.13, 0.05), mid = mix(vec3(0.20, 0.45, 0.12), vec3(0.34, 0.48, 0.16), vSeed), tip = mix(vec3(0.46, 0.64, 0.26), vec3(0.66, 0.62, 0.30), vSeed);
+          vec3 albedo = mix(mix(root, mid, smoothstep(0.0, 0.45, vH)), tip, smoothstep(0.45, 1.0, vH));
+          albedo = mix(albedo, vec3(0.62, 0.55, 0.26) * (0.5 + 0.5 * vH), dry * 0.75);
+          albedo = mix(albedo, vec3(0.55, 0.30, 0.18), seedy * smoothstep(0.7, 1.0, vH));
+          vec3 N = normalize(vN); if (!gl_FrontFacing) N = vec3(-N.x, N.y, -N.z);
+          vec3 L = normalize(uMoonDir); float lum = max(L.y, 0.0);
+          float diff = max(dot(N, L), 0.0), back = max(dot(-N, L), 0.0) * 0.5; // sunlight shows through the thin blade from behind
+          float ao = mix(0.35, 1.0, smoothstep(0.0, 0.6, vH)); // the base sits in shadow
+          vec3 lit = uAmb * ao + uMoonCol * lum * (0.25 + 0.9 * diff + 0.8 * back) * 1.6 * ao;
           vec3 col = albedo * lit * 3.0;
           col = mix(col, uHz * 0.9 + uMoonCol*0.25, smoothstep(18.0, 34.0, vDist) * 0.3);
           gl_FragColor = vec4(col, 1.0);
