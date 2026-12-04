@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.25.0] - 2026-12-05
+
+### Fixed
+- Alpha Centauri (Rigil Kentaurus, A+B) is now at 4.365 +- 0.004 light-years instead of 4.321 (Hipparcos reduction, about 1% short). The new value is the orbit-fitted parallax of the pair, 747.17 +- 0.61 mas (Kervella et al. 2016, A&A 594, A107, arXiv:1610.06079). A separate orbital fit (Pourbaix and Boffin 2016, 743 +- 1.3 mas, 4.389 ly) differs by about 0.5%, so the true uncertainty is larger than the quoted 0.004; the entry in `pipeline/curated_distances.json` says so. Only this one star's row changed (checked by diffing the rebuilt file against the old one).
+- Not changed: Aldebaran is 66.6 ly here (Hipparcos new reduction) against 65.3 in the older reference list used by the validation script; the newer reduction was kept.
+
 ## [0.24.1] - 2026-12-05
 
 ### Fixed
