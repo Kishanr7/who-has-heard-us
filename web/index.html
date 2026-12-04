@@ -39,6 +39,7 @@
   .chip[aria-pressed="true"] { border-color: var(--accent); background: rgba(127,214,255,.12); color: var(--accent); }
   .linkbtn { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; padding: 0 0 0 6px; cursor: pointer; text-decoration: underline; }
   #skyNote { font-size: 10.5px; color: var(--muted); margin: 0; flex-basis: 100%; line-height: 1.3; }
+  .dtpick { margin: 4px 0; } .dtpick summary { cursor: pointer; } .dtrow { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 6px; } .dtrow label { display: flex; align-items: center; gap: 4px; } .dtrow input[type=number] { width: 5.5em; } #dtMsg.bad { color: #e0795f; }
   .chip .dpick { margin-left: 6px; } .chip .dpick.bad select { outline: 1px solid #e0795f; }
   .chip select { font: inherit; font-size: 0.92em; color: var(--ink); background: #0c1222; border: 1px solid #2a3558; border-radius: 6px; padding: 2px 2px; margin-right: 3px; color-scheme: dark; }
   .chip input { font: inherit; color: var(--ink); background: transparent; border: 0; color-scheme: dark; width: 128px; margin-left: 6px; }
@@ -207,6 +208,14 @@
 </div>
 <div class="settings glass" id="settings">
   <span id="where"></span> <button id="tonight" class="linkbtn" hidden>Back to tonight</button>
+  <details id="dtPick" class="dtpick"><summary>Pick a date and time</summary>
+    <div class="dtrow">
+      <label>Day <select id="dtD"></select></label> <label>Month <select id="dtM"></select></label> <label>Year <input type="number" id="dtY" min="1900" max="2100" step="1" inputmode="numeric"></label>
+      <label>Hour <select id="dtH"></select></label> <label>Minute <select id="dtMin"></select></label>
+      <label>Clock <select id="dtZ"><option value="device">Your device's time zone</option><option value="utc">UTC</option><option value="solar">Sun time at the place (no time zones)</option></select></label>
+      <button id="dtGo" class="linkbtn">Show this sky</button> <span id="dtMsg" class="muted" role="status"></span>
+    </div>
+  </details>
   <div id="skyNote" class="note" hidden>Catalogue positions turned by Earth's axis wobble; stars' own motion ignored (well under a degree per century).</div>
   <label>Lat <input type="number" id="lat" step="0.1" min="-90" max="90"></label>
   <label>Lon <input type="number" id="lon" step="0.1" min="-180" max="180"></label>

@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.28.0] - 2026-12-05
+
+### Changed
+- New "Pick a date and time" box in the Your-sky settings: day, month, year (type it, 1900 to 2100), hour and minute, plus which clock you mean: your device's time zone (default), UTC, or sun time at the place (no time zones). The sky shows that exact moment and the heading says it, e.g. "The sky on 6 Aug 1995, 21:30 (UTC)". For a date up to now the signal timeline counts from that moment; for a future date you get the sky only. Impossible dates (31 February) are refused with a message.
+- Replaces the three drop-downs that sat inside the "Your birthday" button (a select nested in a button misbehaves on some browsers, which is the scrolling problem you reported). The chip is now called "Your date" and opens the new box.
+- Notes: the device time zone uses the rules your browser knows for that date, which assumes you are at the place; for another place use UTC or sun time. Planet positions are checked only for 1900 to 2050 (about 0.2 degrees), so dates beyond 2050 are less accurate for planets. The 10 pm default for the event chips is unchanged and now says "10 pm local sun time" in the heading.
+- Checked in the browser pane: valid date, impossible date, future date and the heading text. Not checked on a real phone.
+
 ## [0.27.0] - 2026-12-05
 
 ### Changed
