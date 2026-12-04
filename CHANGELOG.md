@@ -2,10 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.18.2] - 2026-12-04
+
+### Fixed
+- CHANGELOG for 0.18.1 said the horizon Sun is squashed to about 80%; the code's own refraction gives about 86% (94% at 2.4 degrees). Text corrected; no code change.
+
 ## [0.18.1] - 2026-12-04
 
 ### Changed
-- The Sun and Moon redden near the horizon and are squashed vertically. Colour: the same air-mass extinction as the stars (B 0.33, V 0.20, R 0.12 mag per air mass, Kasten and Young air mass), but softened for display (the colour ratios are raised to the power 0.4, because applied in full they would turn the horizon Sun deep red); so the tint is approximate, not a measured sunset colour. Shape: refraction lifts the lower edge more than the upper, so the disc's apparent height is its true height minus the difference of the Saemundsson refraction at the two limbs: about 94% at 2 degrees altitude, about 80% at the horizon. A full sunset or moonrise sits behind the generated hills for most bearings, so you may see only the glow.
+- The Sun and Moon redden near the horizon and are squashed vertically. Colour: the same air-mass extinction as the stars (B 0.33, V 0.20, R 0.12 mag per air mass, Kasten and Young air mass), but softened for display (the colour ratios are raised to the power 0.4, because applied in full they would turn the horizon Sun deep red); so the tint is approximate, not a measured sunset colour. Shape: refraction lifts the lower edge more than the upper, so the disc's apparent height is its true height minus the difference of the Saemundsson refraction at the two limbs: about 94% at 2.4 degrees altitude and about 86% at the horizon (computed with the code's own refraction function). A full sunset or moonrise sits behind the generated hills for most bearings, so you may see only the glow.
 - Not changed: brightness of the Sun and Moon (they are drawn saturated); no sky-brightness model.
 - Debug handle `bodies` added to the `?drive` handles for checks.
 
