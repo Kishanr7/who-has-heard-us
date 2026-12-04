@@ -5,6 +5,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Changed
+- The "on this date" facts from Wikipedia are now filtered to cheerful or curious events: anything mentioning killing, war, attacks, disasters, crime and the like is dropped, and an event must also mention something positive (a launch, discovery, opening, record, premiere and so on). In a check over six dates, 63 of 321 events were kept and none of the kept ones matched a list of grim words. It is an automatic filter, so a good event can be missed or an odd one slip through; when nothing passes the panel says so.
+- The first-visit introduction now has five cards and covers the birthday card, the Transit hunt, Star of the day and the race.
+
+### Changed
 - Picking today, or any date less than about 4 years back, no longer opens a "Your day" card that says you are 0 days old and that the signal has passed 0 stars. The panel only opens by itself when the signal has gone past the nearest star (Proxima Centauri, 4.2 light-years); for recent dates the bottom box says how far a signal sent then has got (in light-hours, light-days or light-years) and when it reaches Proxima, and the panel, if opened, is titled "This day" without the share button.
 
 ## [0.39.0] - 2026-12-04
