@@ -5,6 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Changed
+- Sunrise and sunset light on the land: the Sun's light on the landscape now takes the same air-mass reddening as the Sun's disc (extinction per air mass, softened for display; blue floored at 0.2 so shadows stay plausible), instead of a fixed orange ramp. Direct light on the ground is still dim at a very low Sun (a display choice), so the effect is subtle; brightness and colour are not measured against real photographs.
 - Credits: README and the site's Data & credits now also name Natural Earth, the ESO star images, the NASA Moon image, three.js, Meeus and the JPL planet elements.
 - `?fps` box shows the graphics renderer name (a software renderer such as "Microsoft Basic Render Driver" explains very low fps).
 
