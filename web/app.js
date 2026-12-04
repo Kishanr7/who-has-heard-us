@@ -9,6 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg, airmass, EXT_B, EXT_V, EXT_R } from './astro.js';
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
+import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
 import { buildTerrain, terrainChunks, heightGrid, GRID, UNIT_M, EYE_M } from './terrain.js';
 import { msRadius } from './radius.js';
 import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, orbitalSpeedKmS, gmstDeg, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
@@ -339,16 +340,17 @@ sky.alt = new Float32Array(N + 1);
     mist.position.y = SKY_R * 0.0042; sky.scene.add(mist);
   }
   // the sky itself: a gradient dome whose colours follow the Sun's height (night, astronomical/nautical/civil twilight, day), with a glow on the Sun's side
-  sky.atm = { uZen: { value: new THREE.Vector3() }, uHor: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uGlow: { value: new THREE.Vector3() } };
+  sky.atm = { uZen: { value: new THREE.Vector3() }, uHor: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uGlow: { value: new THREE.Vector3() }, uSunAlt: { value: -30 }, uPhys: { value: 0 } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(SKY_R * 1.02, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthTest: false, depthWrite: false, uniforms: sky.atm,
     vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-    fragmentShader: `varying vec3 vP; uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSunDir; uniform vec3 uGlow;
+    fragmentShader: `varying vec3 vP; uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSunDir; uniform vec3 uGlow; uniform float uSunAlt; uniform float uPhys; ${SKY_GLSL}
       void main(){
         float y = clamp(vP.y, 0.0, 1.0);
         vec3 col = mix(uZen, uHor, pow(1.0 - y, 3.2));
-        float c = max(dot(normalize(vP), normalize(uSunDir)), 0.0);
-        col += uGlow * (pow(c, 6.0) * 0.7 + pow(c, 40.0) * 0.5) * (0.35 + 0.65 * pow(1.0 - y, 1.5)); // glow around the Sun, strongest low down
+        float cs = dot(normalize(vP), normalize(uSunDir)), c = max(cs, 0.0);
+        col += uGlow * (pow(c, 6.0) * 0.7 + pow(c, 40.0) * 0.5) * (0.35 + 0.65 * pow(1.0 - y, 1.5)); // twilight glow around the Sun, strongest low down
+        if (uPhys > 0.0) col = mix(col, skyPhys(uSunAlt, degrees(asin(y)), cs), uPhys);   // by day: single-scattering Rayleigh and haze (skymodel.js)
         gl_FragColor = vec4(col, 1.0);
       }`,
   }));
@@ -496,9 +498,12 @@ function updateAtmosphere() {
   const [zen, hor] = skyColours(alt);
   sky.atm.uZen.value.set(...zen); sky.atm.uHor.value.set(...hor);
   sky.atm.uSunDir.value.copy(bodies.sun.dir);
+  const wp = Math.max(0, Math.min(1, (alt + 5) / 6)); const wph = wp * wp * (3 - 2 * wp);   // the physical model takes over from -5 to +1 degrees
+  sky.atm.uSunAlt.value = alt; sky.atm.uPhys.value = wph;
   const tw = Math.max(0, Math.min(1, (alt + 14) / 12)) * (1 - Math.max(0, Math.min(1, alt / 14)));   // twilight glow peaks around the Sun's setting
   sky.atm.uGlow.value.set(1.0, 0.45, 0.18).multiplyScalar(tw * 0.55);
-  sky.light.hz.value.set(hor[0] * 0.9, hor[1] * 0.9, hor[2] * 0.9);
+  const ph = wph > 0 ? skyRadiance(alt, 2, 90) : hor;      // haze on the land matches the sky at the horizon, side-on to the Sun
+  sky.light.hz.value.set(...hor.map((x, i) => (x + (ph[i] - x) * wph) * 0.9));
   sky.limMag = limitingMag(alt);
   if (glowMesh) glowMesh.material.uniforms.uGain.value = 0.55 * Math.max(0, Math.min(1, (sky.limMag - 2) / 4.5)); // the Milky Way fades with the star limit as the sky brightens
   if (sky.composer) sky.composer.passes[1].strength = 0.55 * Math.max(0, Math.min(1, 1 - (alt + 8) / 10)); // no star glow against a bright sky
