@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.31.2] - 2026-12-05
+
+### Fixed
+- Still slow after 0.31.1 on a Windows desktop browser (Edge): 12 fps, worst frame 160 ms, 59 draw calls, 0.83 M triangles, pixel ratio already at its 0.88 floor, with 4x multisampling. Multisampling is now off everywhere by default; `?msaa=2` or `?msaa=4` turns it back on for comparison.
+- Phone check of 0.31.1, one phone, one scene each (not a general result): 64 fps at pixel ratio 2.00 without multisampling (worst frame 50 ms); 34 to 36 fps at ratio 1.40 with it on (worst frames 59 to 235 ms). The earlier look (no multisampling) is therefore the better trade here.
+- Limit, stated: the mountain skyline can show slight stair-steps; the Moon's limb stays smooth (soft edge from 0.31.1). Why that Windows machine is slow beyond multisampling (integrated graphics, software rendering, or other work per frame) is not yet known; please send its `?fps` again after this release.
+
 ## [0.31.1] - 2026-12-05
 
 ### Fixed
