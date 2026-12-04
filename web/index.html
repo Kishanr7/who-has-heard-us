@@ -24,7 +24,7 @@
   #scene { position: fixed; inset: 0; }
   canvas { display: block; touch-action: none; }
   .glass { background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 16px; }
-  header { position: fixed; top: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; }
+  header { z-index: 9; position: fixed; top: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; }
   header > * { pointer-events: auto; }
   .brand { padding: 10px 14px; max-width: 330px; }
   .brand h1 { font-family: Fraunces, serif; font-weight: 600; font-size: 19px; margin: 0 0 2px; letter-spacing: .2px; }
@@ -173,13 +173,18 @@
     .chip input { width: 112px; }
   }
   /* every screen: the place bar is one line that opens on tap or click; smaller type throughout */
-  .settings { width: auto; max-width: min(460px, calc(100% - 32px)); top: 84px; padding: 6px 12px; font-size: 11.5px; }
+  .settings { width: 272px; max-width: calc(100% - 32px); top: 84px; padding: 6px 12px; font-size: 11.5px; }
   .settings > #where { cursor: pointer; flex-basis: 100%; font-size: 11.5px; }
   .settings:not(.open) > :is(.dtpick, #skyNote, .opts) { display: none; }
   .settings.open { width: 340px; }
   #legend, #solarPanel { top: 84px; font-size: 11.5px; }
   #solarPanel .rates button { font-size: 11px; }
-  .brand { padding: 8px 14px; } .brand h1 { font-size: 17px; }
+  .brand { padding: 8px 14px; position: relative; z-index: 9; } .brand h1 { font-size: 17px; }
+  /* hiding the controls: the ? slides over to sit beside the eye button, and slides back with the controls */
+  .hdr-right #helpBtn { transition: transform .5s cubic-bezier(.65,0,.25,1); will-change: transform; }
+  body.ui-hidden .hdr-right #helpBtn { transform: translateX(var(--slide, 0px)); }
+  @media (prefers-reduced-motion: reduce) { .hdr-right #helpBtn { transition: none; } }
+  .brand:hover p { position: absolute; left: 0; top: 100%; width: 300px; margin-top: 6px; padding: 8px 12px; background: #0a0f1d; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
   .views button { font-size: 12.5px; padding: 7px 11px; }
   .stat { font-size: 11.5px; padding: 5px 12px; max-width: 560px; } .stat .caveat { font-size: 11px; margin-top: 2px; }
   .stat { cursor: pointer; } .stat:not(.open) .caveat { display: none; }
@@ -243,6 +248,7 @@
   /* short screens (phones on their side): drop the extras, keep the sky */
   @media (max-height: 520px) and (max-width: 950px) {
     .stat .caveat { display: none; }
+    .settings.open { width: min(600px, 62%); }
     header { flex-direction: row; } .hdr-right { width: auto; margin-left: auto; }
     .settings, #legend, #solarPanel { top: 56px; }
     footer { bottom: 8px; left: 128px; right: 56px; } .stat { max-height: 40px; overflow: hidden; } .credits { top: auto; bottom: 8px; left: 8px; right: auto; max-height: 80dvh; overflow: auto; }

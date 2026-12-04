@@ -44,7 +44,7 @@ for (const t of TARGETS) {
   page.on('requestfailed', (r) => failed.push(r.url().slice(0, 100)));
   const ok = (n) => res.pass.push(n), bad = (n, d) => res.fail.push(n + (d ? ': ' + d : ''));
   const step = async (n, fn) => { try { const r = await fn(); if (r === false) bad(n); else ok(n); } catch (e) { bad(n, e.message.split('\n')[0].slice(0, 140)); } };
-  const overlapCheck = async (n) => { const r = await page.evaluate(audit); const issues = [...r.overlaps, ...r.offscreen.map((x) => 'OFF ' + x), ...r.small.map((x) => 'SMALL ' + x)]; if (issues.length) bad('layout ' + n, issues.slice(0, 4).join('; ') + ' | ' + r.size + ' ' + r.boxes.filter((b) => /settings|info/.test(b)).join(' ; ')); else ok('layout ' + n); };
+  const overlapCheck = async (n) => { const r = await page.evaluate(audit); const issues = [...r.overlaps, ...r.covered.map((x) => 'COVERED ' + x), ...r.offscreen.map((x) => 'OFF ' + x), ...r.small.map((x) => 'SMALL ' + x)]; if (issues.length) bad('layout ' + n, issues.slice(0, 4).join('; ') + ' | ' + r.size + ' ' + r.boxes.filter((b) => /settings|info/.test(b)).join(' ; ')); else ok('layout ' + n); };
   const shot = (n) => page.screenshot({ path: path.join(OUT, `${t.name}-${n}.png`) }).catch(() => {});
 
   await step('loads', async () => { await page.goto(BASE + '/?drive', { waitUntil: 'load' }); await page.waitForFunction(() => window.__heard && window.__heard.S, null, { timeout: 45000 }); await page.waitForTimeout(1500); });
@@ -52,6 +52,11 @@ for (const t of TARGETS) {
   await shot('sky');
   await overlapCheck('sky');
 
+  if (!t.dev.hasTouch) await step('brand hover text is readable and on top', async () => {
+    await page.hover('.brand'); await page.waitForTimeout(400);
+    const r = await page.evaluate(() => { const p = document.querySelector('.brand p'); const b = p.getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { shown: getComputedStyle(p).display !== 'none' && b.height > 10, top: !!e && !!e.closest('.brand') }; });
+    await shot('brand-hover'); await page.mouse.move(700, 450); return r.shown && r.top;
+  });
   await step('views switch', async () => {
     for (const [id, on] of [['vSpace', 'From above'], ['vSolar', 'Planets'], ['vSky', 'Your sky']]) { await page.click('#' + id); await page.waitForTimeout(700); if (id === 'vSpace') { await shot('space'); await overlapCheck('space'); } if (id === 'vSolar') { await shot('planets'); await overlapCheck('planets'); } if ((await page.getAttribute('#' + id, 'aria-pressed')) !== 'true') return false; }
   });
@@ -88,7 +93,14 @@ for (const t of TARGETS) {
   });
   await step('credits open', async () => { await page.click('#credits summary'); await page.waitForTimeout(250); const h = await page.evaluate(() => Math.round(document.getElementById('credits').getBoundingClientRect().height)); await shot('credits'); await page.click('#credits summary'); return h > 60 && h < page.viewportSize().height; });
   await step('help opens intro', async () => { await page.click('#helpBtn'); await page.waitForTimeout(400); const vis = await page.evaluate(() => !!document.querySelector('[role=dialog]')); await shot('intro'); await page.keyboard.press('Escape'); return vis; });
-  await step('hide controls (eye)', async () => { await page.click('#eye'); await page.waitForTimeout(500); const hidden = await page.evaluate(() => document.body.classList.contains('ui-hidden')); await page.click('#eye'); return hidden; });
+  await step('hide controls (eye): ? slides next to it and back', async () => {
+    const pos = () => page.evaluate(() => { const h = document.getElementById('helpBtn').getBoundingClientRect(), e = document.getElementById('eye').getBoundingClientRect(); return { hx: h.left, ex: e.left, gap: Math.round(e.left - h.right) }; });
+    const before = await pos(); await page.click('#eye'); await page.waitForTimeout(900);
+    const hidden = await page.evaluate(() => document.body.classList.contains('ui-hidden')), mid = await pos();
+    await page.click('#eye'); await page.waitForTimeout(900); const after = await pos();
+    res.notes.push(`? slide ${Math.round(before.hx)}->${Math.round(mid.hx)}->${Math.round(after.hx)} (gap ${mid.gap}px)`);
+    return hidden && mid.gap >= 0 && mid.gap <= 16 && Math.abs(after.hx - before.hx) < 2 && mid.hx > before.hx + 30;
+  });
   await step('device location used', async () => { const p = new URL(BASE + '/'); const pg = await ctx.newPage(); await pg.goto(p.href, { waitUntil: 'load' }); await pg.waitForFunction(() => /48\.9|48\.86/.test(document.getElementById('where').textContent), null, { timeout: 20000 }); await pg.close(); });
   if (errors.length) bad('console errors', [...new Set(errors)].slice(0, 3).join(' | ')); else ok('no console errors');
   if (failed.length) res.notes.push('failed requests: ' + [...new Set(failed)].slice(0, 3).join(', '));
