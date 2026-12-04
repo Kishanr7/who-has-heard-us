@@ -5,6 +5,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Birthday card: after you pick "Your date" (a birthday, say), a "Share it as a picture" link makes a 1080 x 1350 image: "A signal sent from Earth on 14 March 1998 has passed 238 stars so far", with the light-years it has travelled and the stars with known planets, ending with "Passed, not necessarily heard." and the site address. On phones that support it the share sheet opens; elsewhere the picture downloads. It is drawn on the device; nothing is uploaded and the date is only in the picture you choose to share. The numbers are the same ones the page shows (the date's time of day is not used in the picture).
+
+### Added
 - "Watch the signal spread": one button (and the last card of the new introduction) plays the signal's growth from the first TV broadcast of the Berlin Olympics in August 1936 to today in about thirteen seconds, in the From-above view. A large readout shows the year, how many light-years out the signal is, how many stars it has passed and how many of those have known planets, with captions as it passes bright named stars and as later broadcasts (such as the Moon landing) go out. Dragging the year slider or pressing Stop ends it. The counts are the same ones the page always shows (reached = the signal's front has passed the star's measured distance; distances carry their uncertainty), only animated; it ends on "Today" with a reminder that passed is not the same as heard.
 
 ### Added

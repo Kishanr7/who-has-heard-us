@@ -1102,7 +1102,7 @@ function refresh() {
   } else {
     const L = st.latest >= 0 ? ` Most recently: <b>${S.name[st.latest]}</b> (${fmtWhen(st.latestT, (S.d84[st.latest] - S.d16[st.latest]) || null)}).` : '';
     const edge = radius >= NEAR_LY - 0.05 ? ' <span class="caveat">Our star census is complete only out to 130 light-years, so we stop counting there.</span>' : '';
-    $('stat').innerHTML = `${when}, the ${ev.id === 'birthday' ? 'signals from your birthday are' : 'signal is'} <b>${radius.toFixed(1)} light-years</b> from Earth. It has passed <b>${fmtNum(st.all)} stars</b>, <b>${fmtNum(st.planetSys)} planetary systems</b> (${fmtNum(st.planets)} known planets) and <b>${st.naked} of the ${fmtNum(nakedTotal)} stars</b> you can see with the naked eye. <b>${st.etz}</b> of them could see Earth cross the Sun.${L}<span class="caveat">${ev.caveat}</span>${edge}`;
+    $('stat').innerHTML = `${when}, the ${ev.id === 'birthday' ? 'signals from your birthday are' : 'signal is'} <b>${radius.toFixed(1)} light-years</b> from Earth. It has passed <b>${fmtNum(st.all)} stars</b>, <b>${fmtNum(st.planetSys)} planetary systems</b> (${fmtNum(st.planets)} known planets) and <b>${st.naked} of the ${fmtNum(nakedTotal)} stars</b> you can see with the naked eye. <b>${st.etz}</b> of them could see Earth cross the Sun.${L}<span class="caveat">${ev.caveat}</span>${edge}${ev.id === 'birthday' && ev.exact ? ' <button class="linkbtn" id="bdShare">Share it as a picture</button>' : ''}`;
   }
   if (view === 'sky') updateSkyStyle(); else if (view === 'space') updateSpace();
   $('yearLbl').textContent = Math.floor(spaceYear);
@@ -1552,6 +1552,32 @@ $('play').addEventListener('click', () => {
   raceStop(); playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play';
   if (playing && (spaceYear >= +$('year').max - 0.5 || Math.abs(spaceYear - nowYear()) < 0.5)) spaceYear = active.t;
 });
+
+// ---------- birthday card: a picture to share ("a signal sent the day I was born has passed N stars"); made on this device, nothing is uploaded ----------
+async function birthdayCard() {
+  const ev = events.find((e) => e.id === 'birthday'); if (!ev || !ev.exact) return;
+  const st = computeStats(ev, nowYear()), radius = nowYear() - ev.t, W = 1080, Hh = 1350;
+  const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d');
+  g.fillStyle = '#03050b'; g.fillRect(0, 0, W, Hh);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 420; k++) { const x = rnd() * W, y = rnd() * Hh, r = rnd() * 1.6 + 0.3; g.fillStyle = `rgba(232,236,247,${0.25 + rnd() * 0.6})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  const cx = W / 2, cy = 560, R = 330, gr = g.createRadialGradient(cx, cy, 20, cx, cy, R); gr.addColorStop(0, 'rgba(127,214,255,.05)'); gr.addColorStop(0.85, 'rgba(127,214,255,.22)'); gr.addColorStop(1, 'rgba(127,214,255,.55)');
+  g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
+  seed = 99; for (let k = 0; k < 140; k++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * R * 0.95; g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, rnd() * 2.2 + 0.8, 0, 7); g.fill(); }
+  g.fillStyle = '#ffc978'; g.beginPath(); g.arc(cx, cy, 7, 0, 7); g.fill();
+  g.textAlign = 'center'; const serif = 'Fraunces, Georgia, serif', sans = 'Inter, system-ui, sans-serif';
+  g.fillStyle = '#8d97b5'; g.font = `500 30px ${sans}`; g.fillText('A SIGNAL SENT FROM EARTH ON', cx, 130);
+  g.fillStyle = '#e8ecf7'; g.font = `600 64px ${serif}`; g.fillText(ev.exact.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), cx, 210);
+  g.fillStyle = '#7fd6ff'; g.font = `600 150px ${serif}`; g.fillText(fmtNum(st.all), cx, 1010);
+  g.fillStyle = '#e8ecf7'; g.font = `500 44px ${sans}`; g.fillText('stars passed so far', cx, 1070);
+  g.fillStyle = '#8d97b5'; g.font = `400 34px ${sans}`; g.fillText(`${radius.toFixed(0)} light-years out · ${fmtNum(st.planetSys)} stars with known planets`, cx, 1135);
+  g.font = `400 28px ${sans}`; g.fillText('Passed, not necessarily heard.', cx, 1200);
+  g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + location.host, cx, 1285);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png')), file = new File([blob], 'my-birthday-signal.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Who has heard us?', text: `A signal sent the day I was born has passed ${fmtNum(st.all)} stars.` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$('stat').addEventListener('click', (e) => { if (e.target && e.target.id === 'bdShare') birthdayCard(); });
 
 // ---------- the race: the signal spreading from the first TV broadcast to today ----------
 const RACE_YEARS_PER_S = 7;
