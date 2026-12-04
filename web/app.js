@@ -585,6 +585,7 @@ function updateGlobes() { // axes and Sun direction are J2000 equatorial; celest
     if (g.ring) { g.ring.visible = true; g.ring.position.copy(g.mesh.position); g.ring.scale.copy(g.mesh.scale); g.ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), u.uZ.value); const ru = g.ring.material.uniforms; ru.uSun.value.copy(u.uSun.value); ru.uN.value.copy(u.uZ.value); }
   }
 }
+{ const nm = $('names'); if (nm) { const set = () => document.body.classList.toggle('names-off', !nm.checked); nm.addEventListener('change', set); set(); } }
 let lastPlanetFov = 0;
 function planetSizes() {
   const d = sky.planets.data; if (!d) return; lastPlanetFov = sky.cam.fov;
