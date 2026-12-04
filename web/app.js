@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg, airmass, EXT_B, EXT_V, EXT_R } from './astro.js';
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
-import { buildTerrain, terrainChunks, UNIT_M, EYE_M } from './terrain.js';
+import { buildTerrain, terrainChunks, heightGrid, GRID, UNIT_M, EYE_M } from './terrain.js';
 import { msRadius } from './radius.js';
 import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, orbitalSpeedKmS, gmstDeg, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
 
@@ -218,10 +218,27 @@ sky.alt = new Float32Array(N + 1);
     const gg = new THREE.BufferGeometry();
     gg.setAttribute('position', new THREE.BufferAttribute(T.pos, 3)); gg.setAttribute('normal', new THREE.BufferAttribute(T.nor, 3));
     (sky.ridges ??= []).push(T.tops);
+    // heights on the mesh grid as a texture, so the shader can march a ray toward the light and find where mountains shade the ground
+    const hTex = new THREE.DataTexture(heightGrid(T), GRID.segs + 1, GRID.rings + 1, THREE.RedFormat, THREE.FloatType);
+    hTex.minFilter = hTex.magFilter = THREE.NearestFilter; hTex.wrapS = THREE.RepeatWrapping; hTex.wrapT = THREE.ClampToEdgeWrapping; hTex.needsUpdate = true;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { ...lightUniforms(), uWalk: walk.u },
+      uniforms: { ...lightUniforms(), uWalk: walk.u, uHeights: { value: hTex }, uShadowOn: (sky.light.shadowOn = { value: 1 }) },
       vertexShader: `varying vec3 vW; varying vec3 vN; void main(){ vW = position; vN = normal; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-      fragmentShader: `varying vec3 vW; varying vec3 vN; uniform vec2 uWalk; ${LIGHT_U} ${NOISE}
+      fragmentShader: `varying vec3 vW; varying vec3 vN; uniform vec2 uWalk; uniform sampler2D uHeights; uniform float uShadowOn; ${LIGHT_U} ${NOISE}
+        // soft shadow: march toward the light over the heightfield (polar grid: log-spaced rings, evenly spaced bearings); 1 = open, 0 = shaded
+        float shadowTo(vec3 p0, vec3 L){
+          float horiz = length(L.xz); if (L.y > 0.8 || horiz < 1e-3) return 1.0;
+          float tmax = min(30000.0, 2100.0 * horiz / max(L.y, 0.02)), t = max(12.0, length(p0.xz) * 0.0015), g = pow(tmax / t, 1.0 / 40.0), res = 1.0;
+          for (int i = 0; i < 40; i++) {
+            vec3 p = p0 + L * t; float r = length(p.xz); if (r > ${GRID.rMax.toFixed(1)}) break;
+            float rg = clamp(log(max(r, ${GRID.rMin.toFixed(1)}) / ${GRID.rMin.toFixed(1)}) / ${Math.log(GRID.rMax / GRID.rMin).toFixed(5)}, 0.0, 1.0);
+            float az = atan(p.x, -p.z) / 6.2831853; az = fract(az);
+            float h = texture2D(uHeights, vec2((az * ${GRID.segs.toFixed(1)} + 0.5) / ${(GRID.segs + 1).toFixed(1)}, (rg * ${GRID.rings.toFixed(1)} + 0.5) / ${(GRID.rings + 1).toFixed(1)})).r;
+            res = min(res, clamp(24.0 * (p.y - h - 2.0 - 0.004 * t) / t, 0.0, 1.0));
+            if (res <= 0.0) break; t *= g;
+          }
+          return res;
+        }
         float fb(vec2 p){ return vn(p)*0.5 + vn(p*2.1+7.3)*0.3 + vn(p*4.3+3.1)*0.2; }
         void main(){
           vec3 wm = vW * ${UNIT_M.toFixed(1)}; wm.y += ${EYE_M.toFixed(1)};          // metres, east / up from the meadow / south
@@ -252,6 +269,7 @@ sky.alt = new Float32Array(N + 1);
           // light: main light (Sun or Moon) with a soft terminator, plus sky light from above and a bounce from below
           float ndl = dot(N, uMoonDir);
           float lit = smoothstep(-0.05, 0.35, ndl) * max(ndl, 0.0);
+          if (uShadowOn > 0.5 && lit > 0.002 && dot(uMoonCol, vec3(1.0)) > 0.002) lit *= shadowTo(wm, uMoonDir);   // mountains shade each other when the light is low
           vec3 sky_ = uAmb * (0.45 + 0.75 * N.y) * 1.1 + uHz * 0.06 * (1.0 - N.y);
           vec3 lum = vec3(dot(alb, vec3(0.3, 0.5, 0.2)));
           alb = mix(lum, alb, clamp((dot(uAmb, vec3(10.0)) - 0.7) * 1.2, 0.3, 1.0));      // moonlight and starlight wash colour out

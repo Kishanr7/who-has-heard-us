@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.19.0] - 2026-12-05
+
+### Added
+- Mountains now shade each other and the plains when the Sun (or Moon) is low: a soft shadow is found per pixel by marching a ray from the ground toward the light over the terrain's own height grid (40 steps, up to 2.1 km above the ground, so shadows are about 2.1 km divided by the tangent of the light's height long, at most 30 km). Penumbra width is a fixed display value (about 1/24 of the distance), not the Sun's true 0.53 degree size. At a Sun height of 3.6 degrees the valleys show long cast-shadow bands; in a pixel comparison of the same views, shadows changed 0.5 to 1.1% of the screen (the generated hills are low and hazy by design, so the effect is subtle). The meadow, grass blades and clouds are not shadowed yet.
+- Not measured: frame cost on phones or integrated GPUs (40 texture reads per terrain pixel while a light is above the horizon). Please send `?fps` numbers from a phone at sunset.
+
 ## [0.18.2] - 2026-12-04
 
 ### Fixed

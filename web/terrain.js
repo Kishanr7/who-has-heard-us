@@ -72,6 +72,12 @@ export function buildTerrain({ rings, segs, rMin, rMax } = GRID) {
   }
   return { pos, nor, idx, tops };
 }
+// Heights in metres above the meadow on the mesh's own (ring, bearing) grid, for the shadow ray march in the shader (one texel per vertex).
+export function heightGrid(T) {
+  const n = T.pos.length / 3, h = new Float32Array(n);
+  for (let i = 0; i < n; i++) h[i] = Math.max(0, T.pos[i * 3 + 1] * UNIT_M + EYE_M);
+  return h;
+}
 // Splits the mesh into chunks (azimuth wedges x distance bands) with tight bounding spheres, so the renderer can skip the wedges that
 // are behind you or out of view. A single sphere around the whole mesh could never be culled: the observer is inside it.
 export function terrainChunks(T, { rings, segs, rMin, rMax } = GRID, nAz = 16, breaks = [2000, 12000]) {
