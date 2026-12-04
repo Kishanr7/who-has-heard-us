@@ -51,4 +51,8 @@ python -I pipeline/validate_distances.py sources/catalogues
 - Hipparcos new reduction (van Leeuwen 2007), ESA.
 - HYG Database v4.1 (astronexus): CC BY-SA 4.0. Every value taken or derived from HYG lives in its own file, `web/data/stars-hyg.json` (same licence), row for row with `stars.json`; the browser merges them. This keeps ShareAlike data apart from Gaia's NonCommercial data.
 - NASA Exoplanet Archive; d3-celestial constellation data (Olaf Frohn, BSD-3-Clause); Earth transit zone after Kaltenegger & Faherty 2021, Nature 594, 505.
+- Natural Earth 110m coastlines (public domain, naturalearthdata.com), rounded to 0.1 degree, for the Earth globe.
+- Star images: ESO/M. Montargès et al. (eso2003a, Betelgeuse), ESO/K. Ohnaka (eso1726a, Antares), ALMA (ESO/NAOJ/NRAO)/W. Vlemmings et al. (eso2412b, R Doradus), all CC BY 4.0, cropped and reduced (`web/assets/star_*.jpg`).
+- Moon surface: NASA Goddard Space Flight Center Scientific Visualization Studio, from Lunar Reconnaissance Orbiter data ("Full Moon", NASA Image and Video Library id GSFC_20171208_Archive_e000868), cropped and reduced (`web/assets/moon.jpg`).
+- Libraries: three.js (MIT). Moon and Sun positions use the Meeus series; planets use JPL's approximate Keplerian elements (E. M. Standish).
 - This work is based in part on services provided by the GAVO data center (dc.g-vo.org).

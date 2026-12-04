@@ -1440,11 +1440,12 @@ const clock = new THREE.Clock();
 let lastSkyUpdate = performance.now();
 // debug: ?fps shows frames per second, the slowest recent frame, and what was drawn (for checking real devices)
 const FPS = new URLSearchParams(location.search).has('fps'), fpsBox = FPS ? Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;left:8px;bottom:8px;z-index:20;font:11px monospace;color:#9fe;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:6px;pointer-events:none' }) : null;
+const GPU = (() => { try { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return String(e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)).slice(0, 60); } catch { return 'gpu ?'; } })(); // a software renderer here explains very low fps
 const fpsAcc = { n: 0, t0: performance.now(), last: performance.now(), worst: 0 };
 if (FPS) renderer.info.autoReset = false; // count every pass of a frame, not just the last
 function fpsTick() {
   const now = performance.now(); fpsAcc.calls = renderer.info.render.calls; fpsAcc.tris = renderer.info.render.triangles; renderer.info.reset(); fpsAcc.worst = Math.max(fpsAcc.worst, now - fpsAcc.last); fpsAcc.last = now; fpsAcc.n++;
-  if (now - fpsAcc.t0 > 1000) { fpsBox.textContent = `${Math.round(fpsAcc.n * 1000 / (now - fpsAcc.t0))} fps, worst ${Math.round(fpsAcc.worst)} ms, ${fpsAcc.calls} calls, ${(fpsAcc.tris / 1e6).toFixed(2)} M tris (one frame), ratio ${renderer.getPixelRatio().toFixed(2)}`; fpsAcc.n = 0; fpsAcc.t0 = now; fpsAcc.worst = 0; }
+  if (now - fpsAcc.t0 > 1000) { fpsBox.textContent = `${Math.round(fpsAcc.n * 1000 / (now - fpsAcc.t0))} fps, worst ${Math.round(fpsAcc.worst)} ms, ${fpsAcc.calls} calls, ${(fpsAcc.tris / 1e6).toFixed(2)} M tris (one frame), ratio ${renderer.getPixelRatio().toFixed(2)}, ${GPU}`; fpsAcc.n = 0; fpsAcc.t0 = now; fpsAcc.worst = 0; }
 }
 // adaptive pixel ratio: if frames run slow, draw fewer pixels (down to 0.7 of the screen's ratio, never below 0.75 device pixels per CSS pixel),
 // then creep back up after a long calm spell. A 60 Hz screen caps the frame rate, so a fast frame says little: raises wait 12 s, and wait
