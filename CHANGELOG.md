@@ -4,6 +4,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-04
+
 ### Added
 - Star of the day: one named naked-eye star within 200 light-years, the same for everyone on a given UTC day. It opens the star's panel with a short story (which broadcasts on a short list of famous ones have passed it and when, which arrive later, planets, transit zone), and turns the sky toward it when it is above your horizon. The broadcast list is short and hand-picked (Berlin Olympics 1936 to the 2010 World Cup final).
 - A message to a star: a button in every star's panel. You write up to 140 characters and get a card (picture) saying when a real message sent today would arrive there. Nothing is sent or stored anywhere; the card says so.
