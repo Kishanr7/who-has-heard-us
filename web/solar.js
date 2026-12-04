@@ -140,3 +140,34 @@ export function bodyAxes(name, jd) {
   return { x: [R[0][0], R[1][0], R[2][0]], y: [R[0][1], R[1][1], R[2][1]], z: [R[0][2], R[1][2], R[2][2]] };
 }
 export const marsAxes = (jd) => bodyAxes('Mars', jd);
+
+// ---- Comets: two-body (Kepler) motion from JPL Small-Body Database elements (ecliptic J2000; q, e, i, node, argument of perihelion, perihelion time tp).
+// Planetary perturbations and non-gravitational forces are ignored, so positions are good to a fraction of a degree within a year or so of the element epoch and drift beyond that.
+// Magnitude: the standard total-magnitude law m = M1 + 5 log10(delta) + K1 log10(r) (JPL's M1, K1). Comets brighten and fade unpredictably, so this is a rough guide, often off by a magnitude or more.
+const GAUSS_K = 0.01720209895; // Gaussian gravitational constant, AU^1.5 / day
+export function cometHelio(c, jd) { // heliocentric ecliptic J2000 position, AU
+  const { e, q } = c, dt = jd - c.tp; let nu, r;
+  if (Math.abs(e - 1) < 1e-6) { // parabola: Barker's equation
+    const W = 1.5 * GAUSS_K * dt / Math.sqrt(2 * q ** 3), Y = Math.cbrt(W + Math.sqrt(W * W + 1)), s = Y - 1 / Y; nu = 2 * Math.atan(s); r = q * (1 + s * s);
+  } else if (e < 1) {
+    const a = q / (1 - e), M = ((GAUSS_K * dt / a ** 1.5) % (2 * Math.PI)), Mn = M > Math.PI ? M - 2 * Math.PI : M < -Math.PI ? M + 2 * Math.PI : M;
+    let E = Math.abs(Mn) > 1 ? Math.sign(Mn) * Math.PI * 0.9 : Mn + e * Math.sin(Mn); // Newton's method on E - e sin E = M
+    for (let k = 0; k < 60; k++) { const d = (E - e * Math.sin(E) - Mn) / (1 - e * Math.cos(E)); E -= d; if (Math.abs(d) < 1e-13) break; }
+    nu = 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2)); r = a * (1 - e * Math.cos(E));
+  } else { // hyperbola
+    const a = q / (e - 1), M = GAUSS_K * dt / a ** 1.5; let H = Math.asinh(M / e);
+    for (let k = 0; k < 80; k++) { const d = (e * Math.sinh(H) - H - M) / (e * Math.cosh(H) - 1); H -= d; if (Math.abs(d) < 1e-13) break; }
+    nu = 2 * Math.atan2(Math.sqrt(e + 1) * Math.sinh(H / 2), Math.sqrt(e - 1) * Math.cosh(H / 2)); r = a * (e * Math.cosh(H) - 1);
+  }
+  const w = c.w * DEG, om = c.om * DEG, inc = c.i * DEG, u = w + nu, cu = Math.cos(u), su = Math.sin(u);
+  return { r, xyz: [r * (Math.cos(om) * cu - Math.sin(om) * su * Math.cos(inc)), r * (Math.sin(om) * cu + Math.cos(om) * su * Math.cos(inc)), r * su * Math.sin(inc)] };
+}
+export function cometsInSky(list, jd) {
+  const E = planetPositions(jd).Earth.xyz, eps = 23.4392911 * DEG, out = [];
+  for (const c of list) {
+    const h = cometHelio(c, jd), p = h.xyz, g = [p[0] - E[0], p[1] - E[1], p[2] - E[2]], delta = Math.hypot(...g);
+    const x = g[0], y = g[1] * Math.cos(eps) - g[2] * Math.sin(eps), z = g[1] * Math.sin(eps) + g[2] * Math.cos(eps);
+    out.push({ name: c.name, ra: ((Math.atan2(y, x) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI), dec: Math.asin(z / delta), mag: c.M1 + 5 * Math.log10(delta) + c.K1 * Math.log10(h.r), distAU: delta, rAU: h.r, dtPerihelion: jd - c.tp });
+  }
+  return out;
+}
