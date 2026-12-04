@@ -382,9 +382,9 @@ const bodies = {
   sun: { mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.75, 1.35) })), dir: new THREE.Vector3(0, -1, 0), alt: -1 },
   moon: {
     mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
-      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) } },
+      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
       vertexShader: 'varying vec3 vN; void main(){ vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform vec3 uSun; varying vec3 vN; void main(){ float l = max(dot(normalize(vN), uSun), 0.0); gl_FragColor = vec4(vec3(0.86, 0.84, 0.78) * (0.02 + 0.98 * l), 1.0); }',
+      fragmentShader: 'uniform vec3 uSun; uniform vec3 uTint; varying vec3 vN; void main(){ float l = max(dot(normalize(vN), uSun), 0.0); gl_FragColor = vec4(vec3(0.86, 0.84, 0.78) * uTint * (0.02 + 0.98 * l), 1.0); }',
     })), dir: new THREE.Vector3(0, -1, 0), alt: -1,
   },
 };
@@ -508,6 +508,13 @@ function updateBodies(now, lst, phi) {
     body.mesh.position.copy(body.dir).multiplyScalar(BODY_R);
     body.mesh.scale.setScalar(BODY_R * Math.tan(body.rad));
     body.mesh.visible = altR > -body.rad;
+    // near the horizon: the air reddens the light (colour ratios from the extinction per air mass, softened for display) and refraction lifts
+    // the lower limb more than the upper, so the disc is squashed vertically (apparent height = 2 r - (R(alt - r) - R(alt + r)))
+    const X = airmass(altR / DEG), fr = Math.pow(10, -0.4 * (EXT_R - EXT_V) * X), fb = Math.pow(10, -0.4 * (EXT_B - EXT_V) * X), fm = Math.max(fr, 1, fb);
+    const tint = [fr / fm, 1 / fm, fb / fm].map((x) => Math.max(0.12, Math.pow(x, 0.4)));
+    if (key === 'sun') body.mesh.material.color.setRGB(1.9 * tint[0], 1.75 * tint[1], 1.35 * tint[2]); else body.mesh.material.uniforms.uTint.value.set(tint[0], tint[1], tint[2]);
+    const a = alt / DEG, r = body.rad / DEG, sq = 1 - (refractionDeg(a - r) - refractionDeg(a + r)) / (2 * r);
+    body.mesh.scale.y = body.mesh.scale.x * Math.max(0.6, Math.min(1, sq));
   };
   place(sun, 'sun', sun.distKm, false);
   place(moon, 'moon', moon.distKm, true);
@@ -1353,5 +1360,5 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();
