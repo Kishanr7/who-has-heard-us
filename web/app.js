@@ -530,7 +530,7 @@ sky.planets = (() => {
 // point size: the brightness-based dot, or the planet's true angular diameter when the view is zoomed enough that it is larger (telescope)
 // Planets as textured, lit globes once they are big enough on screen (telescope). Mars: USGS/NASA Viking colorized mosaic; Jupiter: Cassini cylindrical map (a snapshot from
 // December 2000). Both are oriented with the IAU pole and prime meridian and lit from the Sun's true direction as seen from the planet, so the phase is right.
-const GLOBE_MAPS = { Mercury: 'assets/mercury.jpg', Mars: 'assets/mars.jpg', Jupiter: 'assets/jupiter.jpg', Saturn: null }, GLOBE_GAIN = { Mercury: 1.1, Mars: 1.3, Jupiter: 0.5, Saturn: 0.32 }; // display brightness (Jupiter's pale clouds would otherwise blow out in the glow pass)
+const GLOBE_MAPS = { Mercury: 'assets/mercury.jpg', Mars: 'assets/mars.jpg', Jupiter: 'assets/jupiter.jpg', Saturn: null, Venus: null }, GLOBE_GAIN = { Mercury: 1.1, Mars: 1.3, Jupiter: 0.5, Saturn: 0.32, Venus: 0.75 }; // display brightness (Jupiter's pale clouds would otherwise blow out in the glow pass)
 const globeVS = 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const globeFS = 'varying vec3 vN; varying vec3 vV; uniform sampler2D uMap; uniform vec3 uX; uniform vec3 uY; uniform vec3 uZ; uniform vec3 uSun; uniform float uGain; void main(){ vec3 n = normalize(vN); float lon = atan(dot(n, uY), dot(n, uX)), lat = asin(clamp(dot(n, uZ), -1.0, 1.0)); vec3 alb = texture2D(uMap, vec2(lon / 6.2831853 + 0.5, lat / 3.14159265 + 0.5)).rgb; float lit = smoothstep(-0.02, 0.18, dot(n, uSun)); float rim = dot(n, normalize(vV)); gl_FragColor = vec4(alb * (0.012 + uGain * lit), smoothstep(0.0, max(fwidth(rim) * 1.5, 1e-4), rim)); }';
 
@@ -561,8 +561,8 @@ function updateComets(jd, sp, cp, sL, cL) {
 }
 sky.globes = {};
 for (const [name, url] of Object.entries(GLOBE_MAPS)) {
-  // Saturn has no map here: a plain pale-gold sphere (bands not drawn), with its rings below
-  const tex = url ? new THREE.TextureLoader().load(url) : new THREE.DataTexture(new Uint8Array([214, 196, 150, 255]), 1, 1, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
+  // Saturn has no map here: a plain pale-gold sphere (bands not drawn), with its rings below; Venus is a plain pale-cream sphere (its cloud tops show almost no markings in visible light)
+  const tex = url ? new THREE.TextureLoader().load(url) : new THREE.DataTexture(new Uint8Array(name === 'Venus' ? [236, 226, 190, 255] : [214, 196, 150, 255]), 1, 1, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: globeVS, fragmentShader: globeFS,
     uniforms: { uMap: { value: tex }, uX: { value: new THREE.Vector3(1, 0, 0) }, uY: { value: new THREE.Vector3(0, 1, 0) }, uZ: { value: new THREE.Vector3(0, 0, 1) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uGain: { value: GLOBE_GAIN[name] } } }));
   mesh.visible = false; mesh.renderOrder = 2; if (name === 'Saturn') mesh.material.depthWrite = true; sky.scene.add(mesh); sky.globes[name] = { mesh, eq: null, sunEq: null };
