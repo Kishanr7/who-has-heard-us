@@ -521,10 +521,10 @@ const PLANET_R_KM = { Mercury: 2439.7, Venus: 6051.8, Mars: 3389.5, Jupiter: 714
 const PLANET_TINT = { Mercury: [0.95, 0.9, 0.85], Venus: [1, 0.97, 0.88], Mars: [1, 0.6, 0.45], Jupiter: [1, 0.94, 0.84], Saturn: [1, 0.9, 0.68], Uranus: [0.7, 0.9, 0.95], Neptune: [0.6, 0.7, 1] };
 sky.planets = (() => {
   const g = new THREE.BufferGeometry(), n = 7;
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(n), 1)); g.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(n), 1)); g.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aFade', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uPx: starTiles.shared.uPx },
-    vertexShader: 'attribute float aSize; attribute vec3 aCol; uniform float uPx; varying vec3 vC; void main(){ vC = aCol; gl_PointSize = aSize * uPx; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = 1.0 - smoothstep(0.35, 1.0, d); gl_FragColor = vec4(vC * (1.0 + 1.5 * (1.0 - smoothstep(0.0, 0.5, d))), a); }' });
+    vertexShader: 'attribute float aSize; attribute float aFade; attribute vec3 aCol; uniform float uPx; varying vec3 vC; varying float vF; void main(){ vC = aCol; vF = aFade; gl_PointSize = aSize * uPx; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec3 vC; varying float vF; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = 1.0 - smoothstep(0.35, 1.0, d); gl_FragColor = vec4(vC * (1.0 + 1.5 * (1.0 - smoothstep(0.0, 0.5, d))), a * vF); }' });
   const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 2; sky.scene.add(pts);
   return { pts, shown: [] };
 })();
@@ -533,7 +533,7 @@ sky.planets = (() => {
 // December 2000). Both are oriented with the IAU pole and prime meridian and lit from the Sun's true direction as seen from the planet, so the phase is right.
 const GLOBE_MAPS = { Mercury: 'assets/mercury.jpg', Mars: 'assets/mars.jpg', Jupiter: 'assets/jupiter.jpg', Saturn: null, Venus: null, Uranus: null, Neptune: null }, GLOBE_GAIN = { Mercury: 1.1, Mars: 1.3, Jupiter: 0.5, Saturn: 0.32, Venus: 0.75, Uranus: 0.55, Neptune: 0.5 }; // display brightness (Jupiter's pale clouds would otherwise blow out in the glow pass)
 const globeVS = 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-const globeFS = 'varying vec3 vN; varying vec3 vV; uniform sampler2D uMap; uniform vec3 uX; uniform vec3 uY; uniform vec3 uZ; uniform vec3 uSun; uniform float uGain; void main(){ vec3 n = normalize(vN); float lon = atan(dot(n, uY), dot(n, uX)), lat = asin(clamp(dot(n, uZ), -1.0, 1.0)); vec3 alb = texture2D(uMap, vec2(lon / 6.2831853 + 0.5, lat / 3.14159265 + 0.5)).rgb; float lit = smoothstep(-0.02, 0.18, dot(n, uSun)); float rim = dot(n, normalize(vV)); gl_FragColor = vec4(alb * (0.012 + uGain * lit), smoothstep(0.0, max(fwidth(rim) * 1.5, 1e-4), rim)); }';
+const globeFS = 'varying vec3 vN; varying vec3 vV; uniform sampler2D uMap; uniform vec3 uX; uniform vec3 uY; uniform vec3 uZ; uniform vec3 uSun; uniform float uGain; uniform float uAlpha; void main(){ vec3 n = normalize(vN); float lon = atan(dot(n, uY), dot(n, uX)), lat = asin(clamp(dot(n, uZ), -1.0, 1.0)); vec3 alb = texture2D(uMap, vec2(lon / 6.2831853 + 0.5, lat / 3.14159265 + 0.5)).rgb; float lit = smoothstep(-0.02, 0.18, dot(n, uSun)); float rim = dot(n, normalize(vV)); gl_FragColor = vec4(alb * (0.012 + uGain * lit), smoothstep(0.0, max(fwidth(rim) * 1.5, 1e-4), rim) * uAlpha); }';
 
 // comets: JPL Small-Body Database elements (a dated snapshot, web/data/comets.json), two-body motion from solar.js; drawn as soft dots with a faint tail pointing away from the Sun
 const COMET_N = 160; sky.comets = { list: [], data: [], shown: [], pts: null };
@@ -605,16 +605,16 @@ for (const [name, url] of Object.entries(GLOBE_MAPS)) {
   // Saturn has no map here: a plain pale-gold sphere (bands not drawn), with its rings below; Venus is a plain pale-cream sphere (its cloud tops show almost no markings in visible light)
   const tex = url ? new THREE.TextureLoader().load(url) : (name === 'Saturn' ? saturnBands() : new THREE.DataTexture(new Uint8Array(name === 'Venus' ? [236, 226, 190, 255] : name === 'Uranus' ? [160, 215, 222, 255] : name === 'Neptune' ? [70, 110, 220, 255] : [214, 196, 150, 255]), 1, 1, THREE.RGBAFormat)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: globeVS, fragmentShader: globeFS,
-    uniforms: { uMap: { value: tex }, uX: { value: new THREE.Vector3(1, 0, 0) }, uY: { value: new THREE.Vector3(0, 1, 0) }, uZ: { value: new THREE.Vector3(0, 0, 1) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uGain: { value: GLOBE_GAIN[name] } } }));
+    uniforms: { uMap: { value: tex }, uX: { value: new THREE.Vector3(1, 0, 0) }, uY: { value: new THREE.Vector3(0, 1, 0) }, uZ: { value: new THREE.Vector3(0, 0, 1) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uGain: { value: GLOBE_GAIN[name] }, uAlpha: { value: 1 } } }));
   mesh.visible = false; mesh.renderOrder = 2; if (name === 'Saturn') mesh.material.depthWrite = true; sky.scene.add(mesh); sky.globes[name] = { mesh, eq: null, sunEq: null };
 }
 // Saturn's rings in the planet's equatorial plane. Radii in Saturn radii (60,268 km): C ring from 74,658 km, B ring 91,975 to 117,507 km, Cassini division to 122,340 km,
 // A ring to 136,775 km (Cassini-era values as commonly tabulated; brightness steps are a schematic, not a measured profile). Lit by the Sun; Saturn's shadow on the rings is not drawn.
 {
   const ring = new THREE.Mesh(new THREE.RingGeometry(74658 / 60268, 136775 / 60268, 160, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uSun: { value: new THREE.Vector3(0, 1, 0) }, uN: { value: new THREE.Vector3(0, 0, 1) } },
+    uniforms: { uSun: { value: new THREE.Vector3(0, 1, 0) }, uN: { value: new THREE.Vector3(0, 0, 1) }, uAlpha: { value: 1 } },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying vec3 vP; uniform vec3 uSun; uniform vec3 uN; void main(){ float r = length(vP.xy) * 60268.0; float a = r < 91975.0 ? 0.25 : r < 117507.0 ? 0.9 : r < 122340.0 ? 0.04 : 0.6; float lit = abs(dot(uN, uSun)); gl_FragColor = vec4(vec3(0.84, 0.76, 0.60) * (0.02 + 0.6 * lit), a); }' }));
+    fragmentShader: 'varying vec3 vP; uniform vec3 uSun; uniform vec3 uN; uniform float uAlpha; void main(){ float r = length(vP.xy) * 60268.0; float a = r < 91975.0 ? 0.25 : r < 117507.0 ? 0.9 : r < 122340.0 ? 0.04 : 0.6; float lit = abs(dot(uN, uSun)); gl_FragColor = vec4(vec3(0.84, 0.76, 0.60) * (0.02 + 0.6 * lit), a * uAlpha); }' }));
   ring.visible = false; ring.renderOrder = 3; ring.matrixAutoUpdate = true; sky.scene.add(ring); sky.globes.Saturn.ring = ring;
 }
 
@@ -638,12 +638,14 @@ function planetSizes() {
   // visible: above the horizon and brighter than the faintest star drawn in this view (Uranus, 5.7, is a naked-eye limit; Neptune, 7.8, needs the telescope)
   const lim = bodyLimMag(); sky.planets.shown = [];
   d.forEach((q) => { q.vis = q.up && q.mag < lim; if (q.vis) sky.planets.shown.push({ name: q.name, v: q.v }); });
-  const f = innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2), a = sky.planets.pts.geometry.attributes.aSize;
+  const f = innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2), a = sky.planets.pts.geometry.attributes.aSize, fd = sky.planets.pts.geometry.attributes.aFade;
   d.forEach((q, i) => {
-    const gl = sky.globes[q.name]; q.sphere = !!gl && q.vis && 2 * q.rad * f >= 24;       // big enough to show the surface
-    a.setX(i, q.vis && !q.sphere ? Math.min(120, Math.max(3, Math.min(13, 3.2 + 2.0 * (2.0 - q.mag)), 2 * q.rad * f)) : 0);
-    if (gl) { gl.mesh.visible = q.sphere; if (q.sphere) { gl.mesh.position.copy(q.v); gl.mesh.scale.setScalar(q.v.length() * Math.tan(q.rad)); } }
-  }); a.needsUpdate = true;
+    // the glowing dot hands over to the lit globe gradually between 14 and 34 pixels across, so nothing pops
+    const gl = sky.globes[q.name], px = 2 * q.rad * f, k = Math.min(1, Math.max(0, (px - 14) / 20)), t = k * k * (3 - 2 * k);
+    q.sphere = !!gl && q.vis && t > 0;
+    a.setX(i, q.vis && !(q.sphere && t >= 1) ? Math.min(120, Math.max(3, Math.min(13, 3.2 + 2.0 * (2.0 - q.mag)), px)) : 0); fd.setX(i, q.sphere ? 1 - t : 1);
+    if (gl) { gl.mesh.visible = q.sphere; if (q.sphere) { gl.mesh.material.uniforms.uAlpha.value = t; if (gl.ring) gl.ring.material.uniforms.uAlpha.value = t; gl.mesh.position.copy(q.v); gl.mesh.scale.setScalar(q.v.length() * Math.tan(q.rad)); } }
+  }); a.needsUpdate = true; fd.needsUpdate = true;
 }
 function updatePlanets(jd, sp, cp, sL, cL) {
   const P = precessionMatrix(jd), g = sky.planets.pts.geometry.attributes, shown = [], data = [];

@@ -9,6 +9,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - docs/GAME-PLAN.md: the plan for a daily game and a shareable postcard.
 
 ### Changed
+- Planets: the glowing dot now hands over to the lit globe gradually as you zoom (14 to 34 pixels across), instead of popping at 24; Saturn's rings fade in with it.
 - Responsive on every screen size: checked at 26 sizes from 280 px wide phones to 2560 px monitors, portrait and landscape, in Chromium and WebKit (tests/e2e-sizes.mjs). Fixed tiny phones (view tabs collapsing, details sheet wider than the screen), the credits sheet covering other panels, the planets panel over the figures card on short phones, and the landscape layout wrongly applying to small portrait phones.
 - Hiding the controls now slides the ? button next to the eye button, and it slides back when the controls return.
 - Desktop: the place bar is a small fixed box (it no longer stretches), and the text shown when you hover the title now sits on top of it instead of being covered. The browser test now hovers the title and checks that no control or text is covered by something else.
