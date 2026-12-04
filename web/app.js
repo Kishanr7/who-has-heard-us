@@ -411,13 +411,15 @@ let showLines = true, showMW = true;
 // Sun and Moon at their real angular size (about 0.5 deg across: far smaller than most drawings suggest), phase and position
 // from solar.js (Meeus low precision, see CHANGELOG for stated accuracy). Placed just beyond the hills so the horizon hides them.
 const BODY_R = SKY_R * 0.99;
+// the Moon's near side: NASA Goddard / LRO full-Moon image (credits), north up as seen from the northern hemisphere
+const moonTex = new THREE.TextureLoader().load('assets/moon.jpg'); moonTex.colorSpace = THREE.SRGBColorSpace; moonTex.anisotropy = 4;
 const bodies = {
   sun: { mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.75, 1.35) })), dir: new THREE.Vector3(0, -1, 0), alt: -1 },
   moon: {
     mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
-      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uShine: { value: 0 } },
+      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uShine: { value: 0 }, uMap: { value: moonTex }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uToObs: { value: new THREE.Vector3(0, 0, 1) } },
       vertexShader: 'varying vec3 vN; void main(){ vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform vec3 uSun; uniform vec3 uTint; uniform float uShine; varying vec3 vN; void main(){ float l = max(dot(normalize(vN), uSun), 0.0); vec3 c = vec3(0.86, 0.84, 0.78) * uTint * (0.02 + 0.98 * l); c += vec3(0.50, 0.62, 0.95) * 0.025 * uShine * (1.0 - smoothstep(0.0, 0.25, l)); gl_FragColor = vec4(c, 1.0); }',
+      fragmentShader: 'uniform vec3 uSun; uniform vec3 uTint; uniform float uShine; uniform sampler2D uMap; uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uToObs; varying vec3 vN; void main(){ vec3 n = normalize(vN); float l = max(dot(n, uSun), 0.0); vec2 uv = 0.5 + 0.5 * vec2(dot(n, uRight), dot(n, uUp)); vec3 alb = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb * 1.1; vec3 c = alb * uTint * (0.02 + 0.98 * l); c += vec3(0.50, 0.62, 0.95) * 0.025 * uShine * (1.0 - smoothstep(0.0, 0.25, l)); gl_FragColor = vec4(c, 1.0); }',
     })), dir: new THREE.Vector3(0, -1, 0), alt: -1,
   },
 };
@@ -565,6 +567,11 @@ function updateBodies(now, lst, phi) {
   sky.light.moonDir.value.copy(bodies.moon.dir); sky.light.moonCol.value.set(0.78, 0.86, 1.0).multiplyScalar(0.05 * mu);
   updateAtmosphere();
   bodies.moon.mesh.material.uniforms.uSun.value.copy(bodies.sun.dir); // Sun's direction lights the Moon's phase
+  { // near-side orientation: north up on the sky, image right = sky west; the face that looks at us is the one drawn (libration ignored)
+    const u = bodies.moon.mesh.material.uniforms, r = bodies.moon.dir, P = new THREE.Vector3(0, Math.sin(phi), -Math.cos(phi));
+    const right = new THREE.Vector3().crossVectors(r, P).normalize(), up = new THREE.Vector3().crossVectors(right, r).normalize();
+    u.uRight.value.copy(right); u.uUp.value.copy(up);
+  }
   bodies.moon.mesh.material.uniforms.uShine.value = Math.pow(1 - moon.illum, 1.5);   // earthshine: the Earth seen from the Moon is nearly full when the Moon is new
 }
 function updateSkyStyle() {
@@ -1405,7 +1412,7 @@ const fpsAcc = { n: 0, t0: performance.now(), last: performance.now(), worst: 0 
 if (FPS) renderer.info.autoReset = false; // count every pass of a frame, not just the last
 function fpsTick() {
   const now = performance.now(); fpsAcc.calls = renderer.info.render.calls; fpsAcc.tris = renderer.info.render.triangles; renderer.info.reset(); fpsAcc.worst = Math.max(fpsAcc.worst, now - fpsAcc.last); fpsAcc.last = now; fpsAcc.n++;
-  if (now - fpsAcc.t0 > 1000) { fpsBox.textContent = `${Math.round(fpsAcc.n * 1000 / (now - fpsAcc.t0))} fps, worst ${Math.round(fpsAcc.worst)} ms, ${fpsAcc.calls} calls, ${(fpsAcc.tris / 1e6).toFixed(2)} M tris (one frame), ratio ${renderer.getPixelRatio()}`; fpsAcc.n = 0; fpsAcc.t0 = now; fpsAcc.worst = 0; }
+  if (now - fpsAcc.t0 > 1000) { fpsBox.textContent = `${Math.round(fpsAcc.n * 1000 / (now - fpsAcc.t0))} fps, worst ${Math.round(fpsAcc.worst)} ms, ${fpsAcc.calls} calls, ${(fpsAcc.tris / 1e6).toFixed(2)} M tris (one frame), ratio ${renderer.getPixelRatio().toFixed(2)}`; fpsAcc.n = 0; fpsAcc.t0 = now; fpsAcc.worst = 0; }
 }
 // adaptive pixel ratio: if frames run slow, draw fewer pixels (down to 0.7 of the screen's ratio, never below 0.75 device pixels per CSS pixel),
 // then creep back up after a long calm spell. A 60 Hz screen caps the frame rate, so a fast frame says little: raises wait 12 s, and wait

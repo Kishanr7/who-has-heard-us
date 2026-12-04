@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.29.0] - 2026-12-05
+
+### Added
+- The Moon now has its real surface: the maria, craters and rays of the near side, from NASA Goddard's LRO-based "Full Moon" visualization (NASA Image and Video Library, GSFC_20171208_Archive_e000868, a 3240 px original, cropped to the disc and reduced to 1024 px, 215 KB), credited under Data and credits. The picture is turned the way the real Moon is turned on your sky: north up, and the tilt follows the Moon's position, so a high Moon in the south looks tilted as it really does. The phase shading, earthshine and horizon reddening from earlier releases are applied on top.
+- Limits, stated: a rendering made for the full Moon (it carries a little baked-in shading and no true shadows at the terminator), so crater relief at the terminator is not real; only the near side exists; libration (the Moon's nodding, up to about 7 degrees) is ignored, so features near the limb do not creep in and out; brightness is a display value.
+- Also: the `?fps` box now rounds the pixel ratio to two decimals. Thanks for the phone screenshots: about 68 to 70 fps at pixel ratios 1.87 and 1.59 in daylight, one slow frame of 48 ms in the first (a single phone, one scene; not a general result).
+
 ## [0.28.0] - 2026-12-05
 
 ### Changed
