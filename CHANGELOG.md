@@ -4,6 +4,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+- Phones: a much less crowded screen. One-line header, a one-line place bar that opens on tap (date picker, Star of the day, Transit hunt, options), a three-line figures card that fades out and opens on tap, one scrolling row of moments, and smaller panels, so the sky stays visible.
+
 ## [0.40.0] - 2026-12-04
 
 ### Changed
