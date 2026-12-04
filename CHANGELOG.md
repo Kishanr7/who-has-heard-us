@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.31.0] - 2026-12-05
+
+### Added
+- The Moon's panel now shows the whole phase cycle: eight pictures (new, waxing crescent, first quarter, waxing gibbous, full, waning gibbous, last quarter, waning crescent) with the current one ringed, the Moon's age since the last new Moon, and the times of the next first quarter, full Moon, last quarter and new Moon (UTC). From the southern hemisphere the pictures are mirrored, as the real Moon appears there. It follows the date you pick, so you can step through the cycle with the date and time picker.
+- Accuracy: phase is the Moon-minus-Sun ecliptic longitude (0 new, 90 first quarter, 180 full, 270 last quarter), from the same Meeus series as the sky. Tested against USNO times for four phases of January 2024: the computed times fall within 6 minutes (last quarter +2 min, new +1 min, first quarter -5 min, full +6 min), so "good to about half an hour" is a safe statement for other dates, not a measured bound. Not modelled: libration, and the small difference between geocentric and your own view for timing.
+- The Moon in the sky itself was already drawn from the real geometry: its position (with parallax for your place) and the Sun's, with the lit side facing the Sun, so quarter Moons show a straight terminator and crescents curve toward the Sun; positions and illuminated fraction are tested against Meeus's worked example and USNO new and full Moons.
+
 ## [0.30.0] - 2026-12-05
 
 ### Added

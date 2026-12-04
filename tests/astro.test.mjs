@@ -81,4 +81,13 @@ for (const [h, x, tol] of [[0, 38.0, 0.2], [10, 5.60, 0.05], [30, 2.00, 0.01], [
   ck('sky model: brighter toward the Sun than away from it', skyRadiance(30, 20, 10)[1] > skyRadiance(30, 20, 150)[1]);
   ck('sky model: all values in 0..1', [z, a, b].flat().every((x) => x >= 0 && x <= 1));
 }
+// Moon phase times, USNO 2024 January: last quarter 4th 03:30 UT, new 11th 11:57, first quarter 18th 03:53, full 25th 17:54
+{
+  const { phaseTime } = await import('../web/moonphase.js');
+  const jd0 = 2460310.5; // 2024-01-01 0h UT
+  for (const [n, deg, day] of [['last quarter', 270, 4 + 3.5 / 24], ['new', 0, 11 + 11.95 / 24], ['first quarter', 90, 18 + 3.883 / 24], ['full', 180, 25 + 17.9 / 24]]) {
+    const t = phaseTime(jd0, deg, 1) - jd0 + 1, dev = (t - day) * 24;
+    console.log((Math.abs(dev) < 0.7 ? 'PASS ' : 'FAIL ') + `moon phase time ${n}: ${dev.toFixed(2)} h from USNO`); if (Math.abs(dev) >= 0.7) fail++;
+  }
+}
 process.exit(fail ? 1 : 0);
