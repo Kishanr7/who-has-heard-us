@@ -4,6 +4,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+- Cheaper terrain shadows on slow devices: the shadow ray march takes 40 steps normally; if frames stay slow for three seconds even at the lowest pixel ratio, it drops to 14 steps (coarser, less accurate shadow edges on far ridges) and stays there for the session. `?shadowsteps=N` forces a count for comparison. Not measured on a slow device: the saving is expected (about a third of the texture reads) but the real frame-time gain is unknown.
+
 ### Added
 - Planets can be tapped: the panel gives the altitude, the distance in AU, the light and radio travel time (so every broadcast Earth has ever sent has long since passed the planets: reached, not necessarily heard), the angular size and approximate magnitude.
 - Planets grow into true-size discs when you zoom in (telescope): the dot is drawn at the planet's real angular diameter once that is larger than the dot (radii: IAU nominal equatorial/1-bar values; Jupiter came out 40 arcseconds across for December 2026). Still flat: no phase, bands, rings or moons, so Saturn has no rings and Venus is never a crescent.

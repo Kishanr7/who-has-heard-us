@@ -227,14 +227,15 @@ sky.alt = new Float32Array(N + 1);
     const hTex = new THREE.DataTexture(heightGrid(T), GRID.segs + 1, GRID.rings + 1, THREE.RedFormat, THREE.FloatType);
     hTex.minFilter = hTex.magFilter = THREE.NearestFilter; hTex.wrapS = THREE.RepeatWrapping; hTex.wrapT = THREE.ClampToEdgeWrapping; hTex.needsUpdate = true;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { ...lightUniforms(), uWalk: walk.u, uHeights: { value: hTex }, uShadowOn: (sky.light.shadowOn = { value: 1 }) },
+      uniforms: { ...lightUniforms(), uWalk: walk.u, uHeights: { value: hTex }, uShadowOn: (sky.light.shadowOn = { value: 1 }), uSteps: (sky.light.shadowSteps = { value: 40 }) },
       vertexShader: `varying vec3 vW; varying vec3 vN; void main(){ vW = position; vN = normal; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-      fragmentShader: `varying vec3 vW; varying vec3 vN; uniform vec2 uWalk; uniform sampler2D uHeights; uniform float uShadowOn; ${LIGHT_U} ${NOISE}
+      fragmentShader: `varying vec3 vW; varying vec3 vN; uniform vec2 uWalk; uniform sampler2D uHeights; uniform float uShadowOn; uniform float uSteps; ${LIGHT_U} ${NOISE}
         // soft shadow: march toward the light over the heightfield (polar grid: log-spaced rings, evenly spaced bearings); 1 = open, 0 = shaded
         float shadowTo(vec3 p0, vec3 L){
           float horiz = length(L.xz); if (L.y > 0.8 || horiz < 1e-3) return 1.0;
-          float tmax = min(30000.0, 2100.0 * horiz / max(L.y, 0.02)), t = max(12.0, length(p0.xz) * 0.0015), g = pow(tmax / t, 1.0 / 40.0), res = 1.0;
+          float tmax = min(30000.0, 2100.0 * horiz / max(L.y, 0.02)), t = max(12.0, length(p0.xz) * 0.0015), g = pow(tmax / t, 1.0 / uSteps), res = 1.0;
           for (int i = 0; i < 40; i++) {
+            if (float(i) >= uSteps) break;
             vec3 p = p0 + L * t; float r = length(p.xz); if (r > ${GRID.rMax.toFixed(1)}) break;
             float rg = clamp(log(max(r, ${GRID.rMin.toFixed(1)}) / ${GRID.rMin.toFixed(1)}) / ${Math.log(GRID.rMax / GRID.rMin).toFixed(5)}, 0.0, 1.0);
             float az = atan(p.x, -p.z) / 6.2831853; az = fract(az);
@@ -1536,8 +1537,9 @@ function fpsTick() {
 // adaptive pixel ratio: if frames run slow, draw fewer pixels (down to 0.7 of the screen's ratio, never below 0.75 device pixels per CSS pixel),
 // then creep back up after a long calm spell. A 60 Hz screen caps the frame rate, so a fast frame says little: raises wait 12 s, and wait
 // twice as long again after each raise that had to be undone. `?pr=1.5` fixes the ratio; ?drive (scripted checks) and hidden tabs never adapt.
+const SHADOW_STEPS = parseInt(new URLSearchParams(location.search).get('shadowsteps')); if (SHADOW_STEPS > 0) sky.light.shadowSteps.value = Math.min(40, SHADOW_STEPS); // debug: compare costs
 const PR_FIXED = parseFloat(new URLSearchParams(location.search).get('pr'));
-const adapt = { pr: DPR, min: Math.max(0.75, DPR * 0.7), acc: 0, n: 0, last: performance.now(), calmSince: performance.now(), wait: 12000, raisedAt: 0 };
+const adapt = { pr: DPR, min: Math.max(0.75, DPR * 0.7), acc: 0, n: 0, last: performance.now(), calmSince: performance.now(), slow: 0, wait: 12000, raisedAt: 0 };
 function setPR(pr) {
   adapt.pr = Math.max(0.5, Math.min(DPR, pr)); renderer.setPixelRatio(adapt.pr); renderer.setSize(innerWidth, innerHeight);
   sky.composer?.setPixelRatio(adapt.pr); space.composer?.setPixelRatio(adapt.pr);
@@ -1553,6 +1555,8 @@ function adaptTick() {
   if (avg > 22 && adapt.pr > adapt.min + 0.01) {                          // under about 45 fps: lower by 15%
     if (now - adapt.raisedAt < 4000) adapt.wait = Math.min(adapt.wait * 2, 192000);
     setPR(Math.max(adapt.min, adapt.pr * 0.85)); adapt.calmSince = now;
+  } else if (avg > 22) {                                                  // already at the lowest pixel ratio and still slow: take the cheaper shadow march
+    if (++adapt.slow >= 3 && sky.light.shadowSteps.value > 14) sky.light.shadowSteps.value = 14;
   } else if (avg < 19 && adapt.pr < DPR - 0.01 && now - adapt.calmSince > adapt.wait) {
     setPR(Math.min(DPR, adapt.pr * 1.1)); adapt.calmSince = now; adapt.raisedAt = now;
   }
