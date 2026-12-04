@@ -4,6 +4,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+- Comet tails: comets brighter than about magnitude 9.5 and within 3 AU of the Sun get a faint tail pointing straight away from the Sun (true direction, from the comet's position and the Sun's). The length is a display rule (longer for brighter comets and nearer the Sun, at most 0.6 AU), not a measured tail, and there is no separate curved dust tail; most comets in the list are fainter than the cutoff, so few show one.
+
 ## [0.37.0] - 2026-12-04
 
 ### Changed
