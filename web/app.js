@@ -10,6 +10,7 @@ import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg, airmass
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
 import { renderBall } from './starball.js';
+import { phaseTime, phaseDisc, elongation } from './moonphase.js';
 import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
 import { buildTerrain, terrainChunks, heightGrid, GRID, UNIT_M, EYE_M } from './terrain.js';
 import { msRadius } from './radius.js';
@@ -1157,6 +1158,23 @@ function bodyFigure(sunAng, moonAng, earthAng) {
   return `<div class="bodyfig">${c(sunAng, '#ffe9b0')}${c(moonAng, '#d9d5c8')}${c(earthAng, '#5b8fd6')}</div>
     <div class="figcap">Sun, Moon, and Earth as seen from the Moon, at their true relative sizes (60 px per degree).</div>`;
 }
+// the Moon's cycle: eight phase pictures with the current one marked, its age, and the next quarters (times in UTC, good to about half an hour)
+const discCache = new Map();
+function discURL(D, flip) {
+  const key = D + (flip ? 'f' : ''); if (discCache.has(key)) return discCache.get(key);
+  const N = 64, cv = document.createElement('canvas'); cv.width = cv.height = N; const ctx = cv.getContext('2d');
+  const im = ctx.createImageData(N, N); im.data.set(phaseDisc(N, D, flip)); ctx.putImageData(im, 0, 0);
+  const u = cv.toDataURL(); discCache.set(key, u); return u;
+}
+function moonCycleHTML() {
+  const jd = julianDate(skyAt()), D = elongation(jd), flip = lat < 0, cur = Math.round(D / 45) % 8;
+  const names = ['New', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+  const when = (t) => { const d = new Date((t - 2440587.5) * 86400000); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`; };
+  const discs = names.map((n, k) => `<img src="${discURL(k * 45, flip)}" alt="${n}" title="${n}" class="${k === cur ? 'cur' : ''}">`).join('');
+  const age = jd - phaseTime(jd, 0, -1);
+  return `<div class="mcycle" role="img" aria-label="Moon phase cycle, now ${names[cur].toLowerCase()}">${discs}</div>
+    <p class="explain muted">The phase cycle${flip ? ' as seen from the southern hemisphere (mirrored)' : ''}; now: ${names[cur].toLowerCase()}. Age: about ${age.toFixed(1)} days since the last new Moon (a full cycle averages 29.5 days). Next first quarter ${when(phaseTime(jd, 90))}; next full Moon ${when(phaseTime(jd, 180))}; next last quarter ${when(phaseTime(jd, 270))}; next new Moon ${when(phaseTime(jd, 0))}. Times are computed (Meeus series), good to about half an hour, checked against USNO times for four phases.</p>`;
+}
 function showBody(k) {
   selected = null; placeMarker();
   const sun = sky.sunData, moon = sky.moonData, RAD = 180 / Math.PI;
@@ -1169,7 +1187,7 @@ function showBody(k) {
        <p class="explain">About ${sunAng.toFixed(2)}° across, at ${(sun.distKm / 149597870.7).toFixed(3)} AU (${(sun.distKm / 1e6).toFixed(1)} million km). Light from it takes about ${(sun.distKm / 299792.458 / 60).toFixed(1)} minutes to reach you.</p>`
     : `<h3>The Moon</h3><p class="where">${alt(bodies.moon)}</p>
        <p class="explain">${ph[0].toUpperCase() + ph.slice(1)}: about ${(moon.illum * 100).toFixed(0)}% of the face lit${skyDate ? ' that night' : ''}. About ${moonAng.toFixed(2)}° across, ${(Math.round(moon.distKm / 1000) * 1000).toLocaleString('en-US')} km away (it varies between roughly 357,000 and 406,000 km).</p>`;
-  $('info').innerHTML = `<button class="close" aria-label="Close">×</button>${body}${bodyFigure(sunAng, moonAng, earthAng)}
+  $('info').innerHTML = `<button class="close" aria-label="Close">×</button>${body}${k === 'moon' ? moonCycleHTML() : ''}${bodyFigure(sunAng, moonAng, earthAng)}
     <p class="explain">Earth would look about ${earthAng.toFixed(1)}° wide from the Moon, ${(earthAng / moonAng).toFixed(1)} times the Moon's width. Stars within a fraction of a degree of the ecliptic can see Earth cross the Sun; they carry that tag in the star panel.</p>
     <p class="muted fine">Positions and phase are computed from the date (Meeus, <i>Astronomical Algorithms</i>, low-precision series): Sun within about 0.01°, Moon within about 0.2°, lit fraction within about 1 percentage point. Drawn at true angular size, with no surface detail added.</p>`;
   $('info').classList.add('on');
@@ -1485,5 +1503,5 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { coast, setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { showBody, coast, setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();
