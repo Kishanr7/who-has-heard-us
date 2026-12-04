@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.17.1] - 2026-12-04
+
+### Fixed
+- The `?fps` corner box counted only the last render pass of a frame (it showed "1 call, 0.00 M tris"). It now adds up all passes of the previous frame. Note: with `?drive` (the scripted-check mode) the page draws on a 120 ms timer, so its fps is meaningless; use plain `?fps`.
+
 ## [0.17.0] - 2026-12-04
 
 ### Changed
