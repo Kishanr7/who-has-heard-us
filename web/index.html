@@ -103,6 +103,7 @@
   #legend.on { display: flex; }
   #solarPanel { position: fixed; left: 16px; top: 112px; padding: 10px 14px; font-size: 12px; color: var(--text, #dfe6f5); display: none; flex-direction: column; gap: 6px; max-width: 290px; line-height: 1.4; }
   #solarPanel.on { display: flex; }
+  #zoomRead { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); padding: 4px 10px; font-size: 11.5px; color: var(--muted); z-index: 6; pointer-events: none; white-space: nowrap; }
   #eyepiece { position: fixed; inset: 0; pointer-events: none; --d: 600px; background: radial-gradient(circle at 50% 50%, transparent calc(var(--d) / 2 - 1px), rgba(0,0,0,.94) calc(var(--d) / 2 + 1px)); }
   #eyepiece[hidden] { display: none; }
   #eyepiece::after { content: ''; position: absolute; left: 50%; top: 50%; width: var(--d); height: var(--d); transform: translate(-50%, -50%); border-radius: 50%; box-shadow: 0 0 0 2px rgba(127,214,255,.35); }
@@ -164,6 +165,7 @@
 </head>
 <body>
 <div id="scene"></div>
+<div id="zoomRead" class="glass" hidden></div>
 <div id="eyepiece" hidden><div id="eyeCap" class="glass"></div></div>
 <div id="labels"></div>
 <div class="hint" id="hint">Loading 28,000 real stars…</div>
@@ -232,8 +234,6 @@
   <label><input type="checkbox" id="faint"> Faint stars</label>
   <label title="Off: always show the night sky"><input type="checkbox" id="day" checked> Daylight</label>
   <label id="gyroRow" title="Point your phone at the sky and the view follows it (needs a compass and motion sensors)" hidden><input type="checkbox" id="gyro"> Point phone</label>
-  <label><input type="checkbox" id="scope"> Telescope</label>
-  <label id="magRow" hidden>Magnification <select id="mag" aria-label="Telescope magnification"><option value="10">10×</option><option value="30" selected>30×</option><option value="100">100×</option><option value="200">200×</option></select></label>
   </div></details>
 </div>
 
