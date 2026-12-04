@@ -167,7 +167,8 @@ export function cometsInSky(list, jd) {
   for (const c of list) {
     const h = cometHelio(c, jd), p = h.xyz, g = [p[0] - E[0], p[1] - E[1], p[2] - E[2]], delta = Math.hypot(...g);
     const x = g[0], y = g[1] * Math.cos(eps) - g[2] * Math.sin(eps), z = g[1] * Math.sin(eps) + g[2] * Math.cos(eps);
-    out.push({ name: c.name, ra: ((Math.atan2(y, x) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI), dec: Math.asin(z / delta), mag: c.M1 + 5 * Math.log10(delta) + c.K1 * Math.log10(h.r), distAU: delta, rAU: h.r, dtPerihelion: jd - c.tp });
+    const eq = (v) => [v[0], v[1] * Math.cos(eps) - v[2] * Math.sin(eps), v[1] * Math.sin(eps) + v[2] * Math.cos(eps)];
+    out.push({ name: c.name, ra: ((Math.atan2(y, x) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI), dec: Math.asin(z / delta), mag: c.M1 + 5 * Math.log10(delta) + c.K1 * Math.log10(h.r), distAU: delta, rAU: h.r, dtPerihelion: jd - c.tp, g: eq(g), anti: eq(p.map((k) => k / h.r)) });
   }
   return out;
 }

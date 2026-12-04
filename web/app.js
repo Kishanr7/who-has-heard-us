@@ -546,18 +546,46 @@ const COMET_N = 160; sky.comets = { list: [], data: [], shown: [], pts: null };
 }
 // faintest planet or comet drawn: the sky's limit plus a little, and when zoomed in a few magnitudes more (zooming in shows fainter things, as a telescope does; the stars follow magLimitForFov)
 function bodyLimMag() { const f = sky.cam.fov; return Math.min(magLimitForFov(f), sky.limMag + 0.5 + Math.min(3, 1.2 * Math.log10(Math.max(1, 10 / f)))); }
+// tails: a schematic dust/ion tail pointing away from the Sun, for comets bright enough to have one; its length is a display rule (longer when brighter and nearer the Sun), not a measurement
+const TAIL_MAX = 12;
+{
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TAIL_MAX * 9), 3)); g.setAttribute('aU', new THREE.BufferAttribute(new Float32Array(TAIL_MAX * 3), 1)); g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(TAIL_MAX * 3), 1)); g.setAttribute('aV', new THREE.BufferAttribute(new Float32Array(TAIL_MAX * 3), 1));
+  g.setDrawRange(0, 0);
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'attribute float aU; attribute float aA; attribute float aV; varying float vU; varying float vA; varying float vV; void main(){ vU = aU; vA = aA; vV = aV; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying float vU; varying float vA; varying float vV; void main(){ float across = abs(vV) / max(1.0 - vU, 1e-3); float f = pow(1.0 - vU, 2.0) * (1.0 - smoothstep(0.1, 1.0, across)) * 0.5; gl_FragColor = vec4(vec3(0.6, 0.85, 0.9) * f * vA, f * vA); }' });
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1; sky.scene.add(mesh); sky.comets.tails = mesh;
+}
+function cometTails(all, toScene) {
+  const g = sky.comets.tails.geometry, pos = g.attributes.position, au = g.attributes.aU, aa = g.attributes.aA, av = g.attributes.aV; let n = 0;
+  for (const q of all) {
+    if (n >= TAIL_MAX) break; if (!q.vis || q.mag > 9.5 || q.rAU > 3) continue;
+    const L = Math.min(0.6, 0.13 * Math.pow(1.5 / Math.max(q.rAU, 0.3), 1.5) * Math.pow(10, -0.08 * (q.mag - 5)));  // AU
+    const e = [q.g[0] + L * q.anti[0], q.g[1] + L * q.anti[1], q.g[2] + L * q.anti[2]], d = Math.hypot(...e);
+    const tip = toScene(Math.atan2(e[1], e[0]), Math.asin(e[2] / d)); if (!tip) continue;
+    const head = q.v, len = head.distanceTo(tip); if (len < 1e-6) continue;
+    const side = new THREE.Vector3().crossVectors(head, tip.clone().sub(head)).normalize().multiplyScalar(len * 0.05);
+    const vs = [head.clone().add(side), head.clone().sub(side), tip], us = [0, 0, 1], vv = [-1, 1, 0], al = Math.min(1, 0.35 + 0.12 * (9.5 - q.mag));
+    for (let k = 0; k < 3; k++) { pos.setXYZ(n * 3 + k, vs[k].x, vs[k].y, vs[k].z); au.setX(n * 3 + k, us[k]); av.setX(n * 3 + k, vv[k]); aa.setX(n * 3 + k, al); } n++;
+  }
+  g.setDrawRange(0, n * 3); pos.needsUpdate = au.needsUpdate = aa.needsUpdate = av.needsUpdate = true;
+}
 let lastCometJd = null;
 function updateComets(jd, sp, cp, sL, cL) {
   const c = sky.comets; if (!c.list.length || sp === undefined) return;
   const P = precessionMatrix(jd), g = c.pts.geometry.attributes, lim = bodyLimMag(); c.data = []; c.shown = [];
   const all = cometsInSky(c.list, jd).filter((q) => Math.abs(q.dtPerihelion) < 900).sort((a, b) => a.mag - b.mag).slice(0, COMET_N);
-  all.forEach((q, i) => {
-    const e = applyMat(P, unitVec(q.ra, q.dec)), hx = cL * e[0] + sL * e[1], up0 = sp * e[2] + cp * hx, north = cp * e[2] - sp * hx, east = -sL * e[0] + cL * e[1];
+  const toScene = (ra, dec) => {
+    const e = applyMat(P, unitVec(ra, dec)), hx = cL * e[0] + sL * e[1], up0 = sp * e[2] + cp * hx, north = cp * e[2] - sp * hx, east = -sL * e[0] + cL * e[1];
     const alt = Math.asin(Math.max(-1, Math.min(1, up0))), altR = alt + refractionDeg(alt / DEG) * DEG, horiz = Math.hypot(east, north) || 1, k = Math.cos(altR) / horiz;
-    const v = new THREE.Vector3(east * k * BODY_R * 0.985, Math.sin(altR) * BODY_R * 0.985, -north * k * BODY_R * 0.985);
-    q.v = v; q.alt = altR; q.vis = altR > 0 && q.mag < Math.min(lim, 12); g.position.setXYZ(i, v.x, v.y, v.z);
+    const v = new THREE.Vector3(east * k * BODY_R * 0.985, Math.sin(altR) * BODY_R * 0.985, -north * k * BODY_R * 0.985); v.alt = altR; return v;
+  };
+  all.forEach((q, i) => {
+    const v = toScene(q.ra, q.dec);
+    q.v = v; q.alt = v.alt; q.vis = v.alt > 0 && q.mag < Math.min(lim, 12); g.position.setXYZ(i, v.x, v.y, v.z);
     g.aSize.setX(i, q.vis ? Math.max(12, Math.min(48, 12 + 2.5 * (6 - q.mag))) : 0); c.data.push(q); if (q.vis) c.shown.push(q);
   });
+  cometTails(all, toScene);
   for (let i = all.length; i < COMET_N; i++) g.aSize.setX(i, 0);
   g.position.needsUpdate = g.aSize.needsUpdate = true;
 }
@@ -1346,7 +1374,7 @@ function showComet(q) {
   $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>${q.name}</h3>
     <p class="where">${(q.alt / DEG).toFixed(0)}° above your horizon ${when}</p>
     <p class="explain">A comet, about ${q.distAU.toFixed(2)} AU from Earth and ${q.rAU.toFixed(2)} AU from the Sun ${when}. Light, and any radio broadcast, takes about ${mins < 90 ? mins.toFixed(0) + ' minutes' : (mins / 60).toFixed(1) + ' hours'} to get here, so Earth's broadcasts have long since passed it (reached, not necessarily heard). Magnitude about ${q.mag.toFixed(1)}; ${q.dtPerihelion < 0 ? Math.round(-q.dtPerihelion) + ' days before' : Math.round(q.dtPerihelion) + ' days after'} its closest approach to the Sun.</p>
-    <p class="muted fine">Orbit from NASA/JPL's Small-Body Database (snapshot ${sky.comets.snapshot}), moved as a simple two-body orbit; planets' pull and jets are ignored, so the position can be off by a fraction of a degree or more. Comets brighten and fade unpredictably: the magnitude is a rough guide, often a magnitude or more out. Shown as a dot; no tail is drawn.</p>`;
+    <p class="muted fine">Orbit from NASA/JPL's Small-Body Database (snapshot ${sky.comets.snapshot}), moved as a simple two-body orbit; planets' pull and jets are ignored, so the position can be off by a fraction of a degree or more. Comets brighten and fade unpredictably: the magnitude is a rough guide, often a magnitude or more out. Shown as a dot; brighter comets near the Sun get a schematic tail pointing away from the Sun, whose length is a display rule, not a measurement.</p>`;
   $('info').classList.add('on'); $('info').querySelector('.close').onclick = () => $('info').classList.remove('on');
 }
 function pick(x, y) {
