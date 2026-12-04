@@ -279,7 +279,8 @@ sky.alt = new Float32Array(N + 1);
           vec3 col = alb * (sky_ + uMoonCol * lit * 1.9) * 3.0;
           // haze: distance thickens it toward the horizon colour; the valleys hold a little more
           float f = 1.0 - exp(-pow(dist / 52000.0, 1.2));
-          f = clamp(f + 0.05 * exp(-alt / 350.0) * smoothstep(1500.0, 8000.0, dist), 0.0, 0.985);
+          float pool = exp(-alt / 220.0) * (0.45 + 0.55 * fb(wm.xz * 0.00035 + 11.0)) * smoothstep(1200.0, 9000.0, dist);   // mist pools in the low ground, patchy
+          f = clamp(f + 0.30 * pool * (1.0 - f), 0.0, 0.985);
           vec3 haze = uHz * 0.95 + uMoonCol * 0.25;
           col = mix(col, haze, f);
           gl_FragColor = vec4(col, 1.0);
@@ -331,15 +332,6 @@ sky.alt = new Float32Array(N + 1);
         }`,
     });
     const grass = new THREE.Mesh(base, gm); grass.frustumCulled = false; sky.scene.add(grass);
-  }
-  // valley mist: a thin pale band lying between the far and middle ranges
-  {
-    const mist = new THREE.Mesh(new THREE.CylinderGeometry(SKY_R * 0.9855, SKY_R * 0.9855, SKY_R * 0.02, 96, 1, true), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.BackSide,
-      vertexShader: `varying float vY; void main(){ vY = position.y / ${(SKY_R * 0.01).toFixed(2)}; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-      fragmentShader: `varying float vY; void main(){ float a = (1.0 - abs(vY)) * 0.10; gl_FragColor = vec4(0.30,0.38,0.58,a); }`,
-    }));
-    mist.position.y = SKY_R * 0.0042; sky.scene.add(mist);
   }
   // the sky itself: a gradient dome whose colours follow the Sun's height (night, astronomical/nautical/civil twilight, day), with a glow on the Sun's side
   sky.atm = { uZen: { value: new THREE.Vector3() }, uHor: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uGlow: { value: new THREE.Vector3() }, uSunAlt: { value: -30 }, uPhys: { value: 0 } };

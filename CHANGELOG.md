@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.27.0] - 2026-12-05
+
+### Changed
+- Valley mist now follows the ground: it pools in the low land (density falls with height above the meadow, scale 220 m), is patchy (low-frequency noise) and thickens with distance. The old flat pale band that hung at a fixed height at the horizon is removed (it ignored the terrain). The strength is a look-right choice, not a measured fog density; it is the same in every season and hour. The mountains are low by design, so the effect is subtle.
+
 ## [0.26.0] - 2026-12-05
 
 ### Added
