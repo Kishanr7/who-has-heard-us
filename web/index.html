@@ -172,6 +172,25 @@
     .chip { padding: 6px 9px; font-size: 12px; }
     .chip input { width: 112px; }
   }
+  /* every screen: the place bar is one line that opens on tap or click; smaller type throughout */
+  .settings { width: auto; max-width: min(460px, calc(100% - 32px)); top: 84px; padding: 6px 12px; font-size: 11.5px; }
+  .settings > #where { cursor: pointer; flex-basis: auto; font-size: 11.5px; }
+  .settings > #where::after { content: " ▾"; color: var(--accent); }
+  .settings.open > #where::after { content: " ▴"; }
+  .settings:not(.open) > :not(#where):not(#tonight) { display: none; }
+  .settings.open { width: 340px; }
+  #legend, #solarPanel { top: 84px; font-size: 11.5px; }
+  #solarPanel .rates button { font-size: 11px; }
+  .brand { padding: 8px 14px; } .brand h1 { font-size: 17px; }
+  .views button { font-size: 12.5px; padding: 7px 11px; }
+  .stat { font-size: 11.5px; padding: 5px 12px; max-width: 560px; } .stat .caveat { font-size: 11px; margin-top: 2px; }
+  .stat { cursor: pointer; } .stat:not(.open) .caveat { display: none; }
+  .events .chip { padding: 4px 9px; font-size: 11.5px; }
+  #raceBtn { font-size: 11.5px; padding: 4px 11px; }
+  footer { bottom: 22px; gap: 5px; }
+  .credits { top: 66px; font-size: 11px; max-width: 320px; padding: 6px 12px; } .credits summary { font-size: 11.5px; }
+  #info { top: 112px; width: 310px; padding: 14px 16px; } #info h2 { font-size: 18px; } #info .dist .big { font-size: 30px; }
+  #info .row, #info .ev, #info .type, #info .explain { font-size: 12.5px; }
   /* phones: keep the sky visible. One-line header, a one-line place bar that opens on tap, a short stat card, one scrolling row of moments. */
   @media (max-width: 720px) {
     header { top: 8px; left: 8px; right: 8px; gap: 6px; }
