@@ -2,7 +2,7 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.34.0] - 2026-12-05
 
 ### Added
 - Real relief on the Moon: the shading near the terminator now follows the Moon's actual topography. A slope picture was baked from NASA's LRO LOLA global shape map (PDS Geosciences Node, `ldem_16`, 16 pixels per degree; the lowest point in it, -8,982 m at 70.3 S 187.5 E, matches the known deep far-side basin floor, which also confirms the map's orientation) and the Moon's shader tilts its surface by those slopes, so craters, rims and mountains throw light and shade where the Sun grazes. Credited in the README and in Data & credits. The slopes are real; the strength is exaggerated 3 times for display, because the real relief is faint (rms slope about 3 degrees). Limits, stated: resolution is that of a 768 px disc (about 4.5 km per pixel at the centre), so small craters are not resolved; the tilt is computed in the view frame, so near the limb with strong libration the relief can be off by a few degrees; the full-Moon photo already carries some baked-in shading, which is untouched. Adds 554 KB to the page.
