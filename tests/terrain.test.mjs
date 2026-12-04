@@ -15,4 +15,7 @@ import { terrainChunks } from '../web/terrain.js';
 const G = { rings: 60, segs: 360, rMin: 200, rMax: 56000 }, ch = terrainChunks(t, G);
 ok('chunks cover every triangle once', ch.reduce((a, c) => a + c.idx.length, 0) === 60 * 360 * 6, `(${ch.length} chunks)`);
 ok('no chunk sphere contains the observer (so culling can work)', ch.filter((c) => Math.hypot(c.sphere[0], c.sphere[1], c.sphere[2]) > c.sphere[3]).length >= ch.length * 0.9);
+import { heightGrid } from '../web/terrain.js';
+const hg = heightGrid(t); let bad = 0; for (const [i, k] of [[10, 5], [30, 100], [55, 300], [60, 0]]) { const a = (k / 360) * Math.PI * 2, r = 200 * Math.pow(56000 / 200, i / 60); const w = heightAt(Math.sin(a) * r, -Math.cos(a) * r, Math.max(3, Math.min(8, Math.floor(Math.log2(14000 / (3 * r * (Math.pow(56000 / 200, 1 / 60) - 1)))) + 1))); if (Math.abs(hg[i * 361 + k] - w) > 0.05) bad++; }
+ok('height grid (shadow texture) matches heightAt at sample vertices', bad === 0 && hg.length === 61 * 361);
 process.exit(fail ? 1 : 0);
