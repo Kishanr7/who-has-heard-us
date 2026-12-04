@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.23.0] - 2026-12-05
+
+### Changed
+- The star picture in the info panel is now a rendered ball instead of a CSS gradient: edge darkening (a linear law with one typical coefficient, 0.6, for every star; not computed per star), colour from the star's temperature, no surface detail.
+- Altair, Vega and Regulus are drawn with their measured flattening, from the table in van Belle 2012 (A&ARv 20, 51), which lists the original papers. Altair (Monnier et al. 2007): equatorial radius 2.029 +- 0.007, polar 1.634 +- 0.011 solar radii, inclination 57.2 +- 1.9 deg, spin 92% of break-up. Vega (Peterson et al. 2006): 2.873 +- 0.026 and 2.306 +- 0.031, inclination 4.5 +- 0.3 deg, 92%. Regulus (McAlister et al. 2005): 4.16 +- 0.08 and 3.14 +- 0.06, inclination poorly constrained (about edge-on), 97%. The panel shows these measured radii in place of the main-sequence estimate for these three, and no longer says "this illustration draws it round". This also closes the earlier to-do about checking the Altair and Vega flattening numbers (the numbers are now sourced; the earlier line quoted none).
+- Gravity darkening (von Zeipel; poles hotter and brighter, equator dimmer) uses the exponent from the papers' fits: 0.19 for Altair (measured), 0.25 for Vega (fixed by the authors) and Regulus (0.25 +- 0.11). The rotation rate follows from the measured shape with a Roche model (for Altair this reproduces the published 92%). Stated simplifications: the surface is a spheroid (a Roche surface differs by a few percent at this flattening), the brightness law is bolometric rather than one colour band (so pole-to-equator contrast is indicative), and the spin axis is drawn vertical, not in its true sky direction.
+- Tests (`tests/starball.test.mjs`): shape ratio matches the oblateness, pole-on is round, centre brighter than limb, pole brighter than equator.
+- Not done: real interferometric images (Betelgeuse, Antares, R Doradus); a full 3D, rotatable star view; per-star limb darkening (Claret tables).
+
 ## [0.22.0] - 2026-12-05
 
 ### Added
