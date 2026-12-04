@@ -355,6 +355,25 @@ sky.alt = new Float32Array(N + 1);
       }`,
   }));
   dome.renderOrder = -100; dome.frustumCulled = false; sky.scene.add(dome);
+  // sparse clouds (off by default; they hide the stars behind them): a flat layer projected on a dome, drifting slowly, lit by Sun or Moon
+  sky.cloud = { uCol: { value: new THREE.Vector3(0.1, 0.1, 0.1) }, uSunDir: sky.atm.uSunDir };
+  const cloud = sky.cloudMesh = new THREE.Mesh(new THREE.SphereGeometry(SKY_R * 0.99, 48, 24), new THREE.ShaderMaterial({
+    side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: { ...sky.cloud, uTime: sky.light.time, uWalk: walk.u },
+    vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+    fragmentShader: `varying vec3 vP; uniform vec3 uCol; uniform vec3 uSunDir; uniform float uTime; ${NOISE}
+      float fbm(vec2 p){ return vn(p)*0.5 + vn(p*2.03+5.1)*0.25 + vn(p*4.1+1.7)*0.125 + vn(p*8.3+9.2)*0.0625; }
+      void main(){
+        if (vP.y < 0.0) discard;
+        vec2 q = vP.xz / (vP.y + 0.18) * 1.3 + vec2(uTime * 0.004, uTime * 0.0015);   // a layer a few km up, drifting slowly
+        float d = fbm(q);
+        float a = smoothstep(0.56, 0.74, d) * smoothstep(0.0, 0.14, vP.y);               // sparse cover (the fraction is not measured)
+        float shade = mix(1.0, 0.55, smoothstep(0.56, 0.9, d));                         // thick parts are darker underneath
+        float s = max(dot(normalize(vP), normalize(uSunDir)), 0.0);
+        vec3 col = uCol * shade * (1.0 + 1.2 * pow(s, 12.0));                            // brighter edges toward the light
+        gl_FragColor = vec4(col, a * 0.92);
+      }`,
+  }));
+  cloud.renderOrder = 5; cloud.frustumCulled = false; cloud.visible = false; sky.scene.add(cloud);
 }
 // compass labels
 const compass = [['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([t, az]) => ({ t, v: new THREE.Vector3(Math.sin(az * DEG) * SKY_R, 0, -Math.cos(az * DEG) * SKY_R) }));
@@ -500,6 +519,11 @@ function updateAtmosphere() {
   sky.atm.uSunDir.value.copy(bodies.sun.dir);
   const wp = Math.max(0, Math.min(1, (alt + 5) / 6)); const wph = wp * wp * (3 - 2 * wp);   // the physical model takes over from -5 to +1 degrees
   sky.atm.uSunAlt.value = alt; sky.atm.uPhys.value = wph;
+  { // cloud colour: sunlit white by day, warm and dim at sunset, faint grey in moonlight (display values, not photometric)
+    const sa = bodies.sun.alt / DEG, sf = Math.max(0, Math.min(1, (sa + 4) / 12)), warm = Math.max(0, Math.min(1, 1 - sa / 14));
+    const mf = Math.max(0, bodies.moon.dir.y) * (sky.moonData ? sky.moonData.illum : 0.5) * 0.09, base = 0.015;
+    sky.cloud.uCol.value.set(base + 0.85 * sf * (1 - 0.1 * warm) + mf * 0.8, base + 0.85 * sf * (1 - 0.35 * warm) + mf * 0.86, base + 0.88 * sf * (1 - 0.6 * warm) + mf);
+  }
   const tw = Math.max(0, Math.min(1, (alt + 14) / 12)) * (1 - Math.max(0, Math.min(1, alt / 14)));   // twilight glow peaks around the Sun's setting
   sky.atm.uGlow.value.set(1.0, 0.45, 0.18).multiplyScalar(tw * 0.55);
   const ph = wph > 0 ? skyRadiance(alt, 2, 90) : hor;      // haze on the land matches the sky at the horizon, side-on to the Sun
@@ -1201,6 +1225,7 @@ $('day').addEventListener('change', () => { showDaylight = $('day').checked; upd
 $('faint').addEventListener('change', () => { showFaint = $('faint').checked; updateSkyStyle(); });
 $('lines').addEventListener('change', () => { showLines = $('lines').checked; sky.conLines.visible = showLines; });
 if (!manifest.glow) $('mw').closest('label').style.display = 'none'; // no glow map in this build: hide its toggle
+$('clouds').addEventListener('change', () => { sky.cloudMesh.visible = $('clouds').checked; });
 $('mw').addEventListener('change', () => { showMW = $('mw').checked; if (glowMesh) glowMesh.visible = showMW; });
 function updateWhere() {
   const place = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
