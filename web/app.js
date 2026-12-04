@@ -12,6 +12,7 @@ import { makeGlow } from './glow.js';
 import { renderBall } from './starball.js';
 import { phaseTime, phaseDisc, elongation } from './moonphase.js';
 import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
+import { lookFromOrientation } from './orient.js';
 import { buildTerrain, terrainChunks, heightGrid, GRID, UNIT_M, EYE_M } from './terrain.js';
 import { msRadius } from './radius.js';
 import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, orbitalSpeedKmS, gmstDeg, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
@@ -1294,6 +1295,28 @@ $('geo').addEventListener('click', () => navigator.geolocation?.getCurrentPositi
   $('lat').value = lat; $('lon').value = lon; updateSkyPositions(); updateWhere();
 }));
 $('day').addEventListener('change', () => { showDaylight = $('day').checked; updateSkyPositions(); updateWhere(); });
+// ---------- point your phone at the sky (device orientation) ----------
+// Android Chrome gives an absolute `deviceorientationabsolute` (alpha from north); iOS Safari needs a permission tap and gives webkitCompassHeading
+// (compass heading of the phone's top edge), from which alpha = 360 - heading. Portrait only; the view is smoothed so sensor jitter does not shake it.
+const gyro = { on: false, yaw: null, pitch: 0 };
+function onOrient(e) {
+  if (!gyro.on || e.beta == null || e.gamma == null) return;
+  let alpha = e.alpha;
+  if (e.webkitCompassHeading != null) alpha = 360 - e.webkitCompassHeading;
+  if (alpha == null) return;
+  const v = lookFromOrientation(alpha, e.beta, e.gamma);
+  if (gyro.yaw == null) { gyro.yaw = v.yawDeg; gyro.pitch = v.pitchDeg; }
+  else { let dy = v.yawDeg - gyro.yaw; dy = ((dy + 540) % 360) - 180; gyro.yaw = (gyro.yaw + dy * 0.25 + 360) % 360; gyro.pitch += (v.pitchDeg - gyro.pitch) * 0.25; }
+  yaw = gyro.yaw * DEG; pitch = gyro.pitch * DEG; coast.vy = coast.vp = 0; applySkyCam(); if (selected != null) placeMarker();
+}
+if (matchMedia('(pointer: coarse)').matches && 'DeviceOrientationEvent' in window) $('gyroRow').hidden = false;
+$('gyro').addEventListener('change', async () => {
+  gyro.on = $('gyro').checked; gyro.yaw = null;
+  if (!gyro.on) return;
+  try { if (typeof DeviceOrientationEvent.requestPermission === 'function' && (await DeviceOrientationEvent.requestPermission()) !== 'granted') throw 0; } catch { gyro.on = $('gyro').checked = false; }
+});
+addEventListener('deviceorientationabsolute', onOrient);
+addEventListener('deviceorientation', (e) => { if (e.webkitCompassHeading != null || !('ondeviceorientationabsolute' in window)) onOrient(e); });
 $('faint').addEventListener('change', () => { showFaint = $('faint').checked; updateSkyStyle(); });
 $('lines').addEventListener('change', () => { showLines = $('lines').checked; sky.conLines.visible = showLines; });
 if (!manifest.glow) $('mw').closest('label').style.display = 'none'; // no glow map in this build: hide its toggle

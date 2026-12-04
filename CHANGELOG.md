@@ -4,6 +4,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+- Point your phone at the sky: on touch devices the settings panel has a "Point phone" checkbox; the view then follows the phone's compass and tilt (the sensor angles are turned into a viewing direction in `web/orient.js`, unit-tested for north, west, flat and zenith poses). Android Chrome uses the absolute orientation sensor; iOS asks for motion permission and uses the compass heading. Limits, stated: NOT yet tried on a real phone (only the maths is tested, and the page loads without errors); portrait only; phone compasses are often off by 5 to 20 degrees until calibrated (wave the phone in a figure of eight), so stars may not sit exactly where the real ones are; the view is smoothed, so it lags slightly.
+
 ### Changed
 - Sunrise and sunset light on the land: the Sun's light on the landscape now takes the same air-mass reddening as the Sun's disc (extinction per air mass, softened for display; blue floored at 0.2 so shadows stay plausible), instead of a fixed orange ramp. Direct light on the ground is still dim at a very low Sun (a display choice), so the effect is subtle; brightness and colour are not measured against real photographs.
 - Credits: README and the site's Data & credits now also name Natural Earth, the ESO star images, the NASA Moon image, three.js, Meeus and the JPL planet elements.
