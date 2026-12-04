@@ -2,7 +2,7 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.33.0] - 2026-12-05
 
 ### Added
 - Planets in your sky: Mercury, Venus, Mars, Jupiter and Saturn now appear as labelled bright points when they are above the horizon and brighter than the faintest star you could see at that time of day (so Venus and Jupiter can show in daylight). Positions come from the same JPL/Standish elements as the Planets view, tested against Meeus's worked example (Venus on 1992 Dec 20: 0.002 degree in RA and 0.0003 degree in Dec from the book's value, which includes aberration and nutation that we omit, so expect up to about 0.05 degree in general). Brightness uses the Astronomical Almanac magnitude formulas as given by Meeus (Venus came out -4.2, matching the roughly -4.2 expected). Limits, stated: Saturn's rings are ignored (its true brightness can differ by about a magnitude); Uranus and Neptune are not drawn; sizes and tints are display choices; planets cannot yet be tapped, only labelled; and they do not appear in the telescope as discs.
