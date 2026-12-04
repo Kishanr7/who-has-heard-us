@@ -5,7 +5,7 @@ Input: glow_rNNNN.csv from fetch_gaia_sync.py: per 0.25 x 0.25 deg RA/Dec cell, 
 (random_index 0 to 8.12 million), which is a random sample of 8.12M / 1,811,709,771 = 0.45% of Gaia DR3, NOT the 2% the fetch script aimed for.
 Each cell is scaled up by 1,811,709,771 / (rows actually fetched in the chunk range), so the summed light estimates the whole catalogue's.
 That sample is noisy cell by cell (a single G=14 star becomes 223 stars of light), so the map is smoothed with a Gaussian on the sphere
-(sigma 1 degree, widened to 3 degrees where the sample is thin); the map therefore resolves features of roughly 2 degrees and larger.
+(sigma 0.35 degree in the dense band, 0.7 or 2 degrees where the sample is thinner); the map therefore resolves features of roughly 1 degree and larger.
 Output: web/data/glow.bin, 1440 x 720 cells (RA 0..360 left to right, Dec -90..+90 bottom to top), 2 bytes each:
   byte 0: surface brightness, mu = G mag per square arcsecond, encoded as round((26 - mu) * 25), clamped 0..255
           (0 = 26 mag/arcsec^2 or fainter; 255 = 15.8)
@@ -57,9 +57,9 @@ def gauss(img, sigma_deg):
 # per-cell surface brightness (linear, flux per square arcsecond) of the scaled-up sample
 area = (0.25 * 3600) ** 2 * cosd[:, None]
 chans = [x * SAMPLE / area for x in (flux, fbp, frp)]
-SIG = [float(x) for x in os.environ.get("GLOW_SIGMAS", "0.5,1,3").split(",")]   # fine, medium, coarse smoothing (degrees)
+SIG = [float(x) for x in os.environ.get("GLOW_SIGMAS", "0.35,0.7,2").split(",")]   # fine, medium, coarse smoothing (degrees)
 nk = [gauss(cnt, sg) * (2 * math.pi * (sg / 0.25) ** 2) for sg in SIG[:2]]       # sample stars inside about one kernel
-wf = np.clip(nk[0] / float(os.environ.get("GLOW_NFINE", "10000")), 0, 1)           # enough stars for the fine kernel?
+wf = np.clip(nk[0] / float(os.environ.get("GLOW_NFINE", "4000")), 0, 1)           # enough stars for the fine kernel?
 wm = np.clip(nk[1] / 1500.0, 0, 1)                                                  # else medium, else coarse
 sm = [wf * gauss(c, SIG[0]) + (1 - wf) * (wm * gauss(c, SIG[1]) + (1 - wm) * gauss(c, SIG[2])) for c in chans]
 B, Bbp, Brp = sm
@@ -74,7 +74,7 @@ open(os.path.join(OUT, "glow.bin"), "wb").write(out.tobytes())
 m = np.sort(mu[good])
 pct = {str(p): round(float(m[int(len(m) * p / 100)]), 2) for p in (1, 10, 50, 90, 99)}
 meta = {"width": W, "height": H, "cellDeg": 0.25, "encoding": {"brightness": "mu = 26 - byte0/25 (G mag/arcsec^2)", "colour": "bp_rp = byte1/60 - 0.5; 255 = none"},
-        "source": "Gaia DR3 (ESA/Gaia/DPAC) via GAVO TAP: stars with G >= 14 whose random_index is below %d, summed per 0.25 degree cell, scaled by %.1f to the whole catalogue, smoothed (Gaussian, sigma 1 to 3 degrees)" % (len(chunks) * CHUNK, SAMPLE),
+        "source": "Gaia DR3 (ESA/Gaia/DPAC) via GAVO TAP: stars with G >= 14 whose random_index is below %d, summed per 0.25 degree cell, scaled by %.1f to the whole catalogue, smoothed (Gaussian, sigma %s degrees)" % (len(chunks) * CHUNK, SAMPLE, "/".join(str(x) for x in SIG)),
         "sampleStars": int(cnt.sum()), "sampleFractionOfGaia": round(len(chunks) * CHUNK / GAIA_SOURCES, 5), "scale": round(SAMPLE, 2),
         "cellsWithLight": int(good.sum()), "mu_percentiles": pct}
 json.dump(meta, open(os.path.join(OUT, "glow.json"), "w"), indent=1)
