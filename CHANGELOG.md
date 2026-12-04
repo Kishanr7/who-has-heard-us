@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.18.0] - 2026-12-04
+
+### Changed
+- Stars near the horizon now dim and redden the way they do through a real atmosphere. The old rule (a simple fade within 8 degrees) is replaced by the air mass along the line of sight (Kasten and Young 1989: 1 at the zenith, about 38 at the horizon, tested against their table to 1%) times an extinction of 0.20 magnitudes per air mass in V, with 0.33 in blue and 0.12 in red (typical clear-sky textbook values; real sites range from about 0.15 to 0.3, so this is a stated assumption, not your local sky). A star at 10 degrees loses about 1.1 magnitudes; at the horizon about 7.6, so only the brightest survive, and their colour shifts toward orange. Sirius or Canopus low in the sky stay visible, faint stars vanish before the mountains do.
+- Not done: the Sun and Moon are not reddened near the horizon yet, and the sky's own brightness (airglow, light pollution) is not modelled.
+
 ## [0.17.1] - 2026-12-04
 
 ### Fixed

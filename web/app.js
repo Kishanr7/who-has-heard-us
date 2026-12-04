@@ -6,7 +6,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg } from './astro.js';
+import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg, airmass, EXT_B, EXT_V, EXT_R } from './astro.js';
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
 import { buildTerrain, terrainChunks, UNIT_M, EYE_M } from './terrain.js';
@@ -524,15 +524,16 @@ function updateSkyStyle() {
     const m = S.mag[i];
     const visible = S.vis[i] || showFaint;
     const above = sky.alt[i] > -0.5 * DEG;
-    // atmospheric extinction: fade within ~8 degrees of the horizon
-    const ext = Math.min(1, Math.max(0, (sky.alt[i] / DEG + 0.5) / 8));
-    let size = Math.max(2.6, 20 * Math.pow(10, -0.12 * (m + 1.5)));
-    let alpha = Math.min(1, Math.max(0.35, 0.45 + (6.5 - m) / 6)) * (0.25 + 0.75 * ext);
+    // atmospheric extinction: air mass (Kasten & Young) times 0.20 mag per air mass dims the star, and the bluer light is dimmed more (B 0.33, R 0.12)
+    const X = airmass(sky.alt[i] / DEG), mEff = m + EXT_V * X;
+    let size = Math.max(2.6, 20 * Math.pow(10, -0.12 * (mEff + 1.5)));
+    let alpha = Math.min(1, Math.max(0.35, 0.45 + (6.5 - mEff) / 6));
     if (!S.vis[i]) { size = 2.2; alpha = 0.35; }
-    alpha *= Math.max(0, Math.min(1, (sky.limMag - m) / 1.2 + 0.15)); // daylight drowns the fainter stars first
+    alpha *= Math.max(0, Math.min(1, (sky.limMag - mEff) / 1.2 + 0.15)); // daylight and the air drown the fainter stars first
     if (!visible || !above || alpha < 0.01) { size = 0; alpha = 0; }
     g.size.array[i] = size * DPR; g.alpha.array[i] = alpha;
-    g.color.array.set(S.rgb.subarray(i * 3, i * 3 + 3), i * 3);
+    const fr = Math.pow(10, -0.4 * (EXT_R - EXT_V) * X), fb = Math.pow(10, -0.4 * (EXT_B - EXT_V) * X), fm = Math.max(fr, 1, fb); // colour shift relative to V
+    g.color.array[i * 3] = Math.min(1, S.rgb[i * 3] * fr / fm * (fm > 1 ? 1 : 1)); g.color.array[i * 3 + 1] = S.rgb[i * 3 + 1] / fm; g.color.array[i * 3 + 2] = S.rgb[i * 3 + 2] * fb / fm;
     const st = size > 0 ? reachedState(i, active, year) : 0; // rings follow the star: gone when daylight hides it
     g.reached.array[i] = st;
     rg.size.array[i] = st ? Math.max(9, size * 1.9) * DPR : 0;
