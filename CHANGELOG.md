@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.21.0] - 2026-12-05
+
+### Added
+- Optional sparse clouds, a new "Clouds" tick box, **off by default** (clouds hide the stars behind them, which would work against the point of the site). A flat layer of generated noise clouds drifts slowly across the sky; they fade out near the horizon, are drawn behind the mountains, are white by day, warm and dim at sunset, and a faint grey in moonlight. Their colour is a display value, not a photometric one; the cover fraction is not measured and they do not cast shadows or follow real weather. When off they cost nothing (the layer is not drawn).
+- Not done: clouds are not lit from within by the Sun's glow at the edges beyond a simple brightening toward it; not checked on phones.
+
 ## [0.20.0] - 2026-12-05
 
 ### Changed
