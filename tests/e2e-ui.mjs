@@ -22,6 +22,7 @@ const TARGETS = [
   { name: 'laptop-chrome-1280', engine: chromium, dev: { viewport: { width: 1280, height: 720 } } },
   { name: 'phone-landscape', engine: chromium, dev: { ...devices['Pixel 7 landscape'] } },
 ];
+const CSP = (fs.readFileSync(new URL('../netlify.toml', import.meta.url), 'utf8').match(/Content-Security-Policy\s*=\s*"([^"]+)"/) || [])[1];
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const report = [];
 
@@ -33,6 +34,10 @@ for (const t of TARGETS) {
   const ctx = await browser.newContext({ ...t.dev, geolocation: { latitude: 48.86, longitude: 2.35 }, permissions: ['geolocation'] });
   await ctx.addInitScript(() => { try { localStorage.setItem('heard-us-intro-seen', '1'); } catch (_) { /* ignore */ } setInterval(() => document.body && document.body.classList.remove('ui-idle'), 250); });
   const page = await ctx.newPage();
+  if (/localhost|127\.0\.0\.1/.test(BASE) && CSP) await ctx.route(BASE + '/**', async (route) => { // the live site sends this policy; the local server does not, so add it
+    if (route.request().resourceType() !== 'document') return route.continue();
+    const resp = await route.fetch(); await route.fulfill({ response: resp, headers: { ...resp.headers(), 'content-security-policy': CSP } });
+  });
   const errors = [], failed = [];
   page.on('pageerror', (e) => errors.push(String(e.message).slice(0, 160)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); });

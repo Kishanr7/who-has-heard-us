@@ -5,6 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Changed
+- Fixed the place bar not opening on the live site: its small script was blocked by the site's content security policy. It now lives in its own file (ui.js), and the browser test applies the same policy locally.
 - The controls are back in view, only smaller: Star of the day, Transit hunt, Names and a Date & options button sit in the compact bar; the date picker and display options open from it. The whole bar opens on a click or tap.
 - The place defaults to this device's location (the browser asks once; the place stays on the device, rounded to about 1 km). Refusing keeps the time-zone guess.
 - Phones: the Year field was hidden, so a birthday could not be entered; fixed. The Your date button is first in the row. Sheets (an open bar, a star's details) now take the screen without overlapping the figures or each other. Credits no longer run off a short desktop window. Selects and fields use the page font and dark colours in every browser.
