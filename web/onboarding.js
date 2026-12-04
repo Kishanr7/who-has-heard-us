@@ -28,7 +28,7 @@ function render() {
   clearHl(); if (s.hl) document.querySelectorAll(s.hl).forEach((e) => e.classList.add('onb-hl'));
   root.innerHTML = `<div class="card glass" role="dialog" aria-modal="true" aria-label="How this works"><h2>${s.t}</h2><p>${s.b}</p><p class="n">${s.n}</p>
     <div class="row"><div class="dots">${STEPS.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
-    <div><button data-a="skip">${last ? '' : 'Skip'}</button> <button class="go" data-a="next">${last ? 'Start exploring' : 'Next'}</button></div></div></div>`;
+    <div><button data-a="skip">${last ? '' : 'Skip'}</button> ${last ? '<button data-a="close">Explore myself</button> <button class="go" data-a="race">▶ Watch it spread</button>' : '<button class="go" data-a="next">Next</button>'}</div></div></div>`;
   if (last) root.querySelector('[data-a=skip]').remove();
   root.querySelector('.go').focus();
 }
@@ -36,7 +36,7 @@ function close() { if (!root) return; clearHl(); root.remove(); root = null; rem
 function onKey(e) { if (e.key === 'Escape') close(); else if (e.key === 'Enter' || e.key === 'ArrowRight') { if (i < STEPS.length - 1) { i++; render(); } else close(); } else if (e.key === 'ArrowLeft' && i > 0) { i--; render(); } }
 export function openIntro() {
   if (root) return; i = 0; root = document.createElement('div'); root.id = 'onb';
-  root.addEventListener('click', (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'skip') close(); else if (a === 'next') { if (i < STEPS.length - 1) { i++; render(); } else close(); } else if (e.target === root) close(); });
+  root.addEventListener('click', (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'skip' || a === 'close') close(); else if (a === 'race') { close(); dispatchEvent(new Event('heard-race')); } else if (a === 'next') { if (i < STEPS.length - 1) { i++; render(); } else close(); } else if (e.target === root) close(); });
   document.body.appendChild(root); addEventListener('keydown', onKey); render();
 }
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
