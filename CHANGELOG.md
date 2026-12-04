@@ -5,6 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Changed
+- The place bar now says "date, games" so it is clearly clickable, and the Your date button opens it (it did nothing since the bar was collapsed).
 - Phones: fixed the Data & credits box stretching from the top of the screen over the controls; details sheet no longer covers the figures, tap targets are at least 34 px, form text is 16 px, safe-area and short landscape screens are handled. tests/ui-audit.js measures overlaps at a given screen size.
 - Phones: a much less crowded screen. One-line header, a one-line place bar that opens on tap (date picker, Star of the day, Transit hunt, options), a three-line figures card that fades out and opens on tap, one scrolling row of moments, and smaller panels, so the sky stays visible.
 - Desktop (Windows and Mac browsers): the same place bar that opens on click, smaller type, and the figures card hides its caveat until clicked.
