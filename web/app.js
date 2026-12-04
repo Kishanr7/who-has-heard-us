@@ -1278,6 +1278,7 @@ function showInfo(i) {
     ${evHtml}
     <h3>Could they hear us?</h3>
     ${hearHtml(d)}
+    <p><button class="shareBtn" id="msgOpen">Send a message here (a keepsake card)</button></p>
     ${S.planets[i].length ? `<h3>Known planets</h3><p class="explain">${S.planets[i].slice(0, 8).join(', ')}${S.planets[i].length > 8 ? '…' : ''}</p>` : ''}
     ${S.etz[i] ? `<p class="explain muted">This star sits in Earth's transit zone: from there, Earth passes in front of the Sun once a year, so astronomers there could spot our planet the way we spot theirs.</p>` : ''}`;
   $('info').classList.add('on');
@@ -1666,6 +1667,53 @@ function showHunt() {
 }
 huntUpdateBtn();
 document.addEventListener('click', (e) => { const id = e.target && e.target.id; if (id === 'huntBtn') showHunt(); else if (id === 'huntReset') { huntFound.clear(); huntSave(); huntUpdateBtn(); showHunt(); } });
+
+// ---------- star of the day: the same star for everyone on a given UTC day, chosen from named naked-eye stars within 200 light-years ----------
+const BROADCASTS = [[1936.6, 'the Berlin Olympics, the first big TV broadcast'], [1939.3, 'the opening of the 1939 New York World Fair, with a speech by President Roosevelt'], [1953.4, 'the coronation of Queen Elizabeth II'], [1960.7, 'the first Kennedy-Nixon television debate'],
+  [1964.1, 'the Beatles on the Ed Sullivan Show'], [1969.55, 'the Moon landing'], [1985.5, 'Live Aid'], [1997.7, 'the funeral of Diana, Princess of Wales'], [2008.6, 'the opening of the Beijing Olympics'], [2010.5, 'the football World Cup final in Johannesburg']];
+const dailyPool = []; for (let i = 0; i < N; i++) if (S.vis[i] && !isNaN(S.d50[i]) && S.d50[i] > 4 && S.d50[i] < 200 && !/^(HIP|Gaia|Gl |GJ)/.test(S.name[i])) dailyPool.push(i);
+function dailyIndex() { const day = Math.floor(Date.now() / 86400000); return dailyPool[(Math.imul(day, 2654435761) >>> 0) % dailyPool.length]; }
+function showDaily() {
+  const i = dailyIndex(), d = S.d50[i], now = nowYear(), reachedUpTo = now - d; // broadcasts aired up to this year have passed the star
+  showInfo(i);
+  const last = [...BROADCASTS].reverse().find((b) => b[0] <= reachedUpTo), next = BROADCASTS.find((b) => b[0] > reachedUpTo);
+  const story = `<h3>Star of the day</h3><p class="explain"><b>${S.name[i]}</b>, ${d.toFixed(d < 20 ? 1 : 0)} light-years away. ${reachedUpTo >= BROADCASTS[0][0] ? `Broadcasts sent up to the year <b>${Math.floor(reachedUpTo)}</b> have passed it.` : 'No TV broadcast has reached it yet, because the first one left Earth in 1936.'} ${last ? `The most recent on our short list is ${last[1]} (${Math.floor(last[0])}), which passed it in ${Math.floor(last[0] + d)}.` : 'Nothing on our short list has got there yet.'} ${next ? `${next[1][0].toUpperCase() + next[1].slice(1)} (${Math.floor(next[0])}) arrives in ${Math.floor(next[0] + d)}.` : ''}${S.planets[i].length ? ` It has ${S.planets[i].length === 1 ? 'a known planet' : S.planets[i].length + ' known planets'}.` : ''}${S.etz[i] ? ' From there, Earth can be seen crossing the Sun.' : ''}</p>`;
+  const info = $('info'), close = info.querySelector('.close'); close.insertAdjacentHTML('afterend', story);
+  if (view === 'sky') { const a = azAlt(i); if (a.alt > 0) { yaw = a.az * DEG; pitch = Math.max(5, Math.min(70, a.alt)) * DEG; applySkyCam(); } else info.querySelector('.explain').insertAdjacentHTML('beforeend', ' <span class="muted">It is below your horizon right now; pick another time of night to see it.</span>'); }
+}
+document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') showDaily(); });
+
+// ---------- a message to a star: a keepsake card only. NOTHING is transmitted; the card says when a real message sent today would arrive ----------
+function msgBox(i) {
+  const d = S.d50[i], year = Math.floor(nowYear() + d), lo = Math.floor(nowYear() + (S.d16[i] || d)), hi = Math.ceil(nowYear() + (S.d84[i] || d));
+  const box = document.createElement('div'); box.id = 'msgBox';
+  box.innerHTML = `<div class="card glass" role="dialog" aria-modal="true" aria-label="Message to a star"><h2>A message to ${escHtml(S.name[i])}</h2>
+    <p>Write a few words. Nothing is sent: this makes a card (a picture) saying when a real radio message sent today would get there, <b>around ${year}</b>.</p>
+    <textarea maxlength="140" rows="3" placeholder="Hello from Earth…" aria-label="Your message"></textarea><div class="muted fine"><span id="msgN">0</span>/140</div>
+    <div class="row"><button data-a="x">Cancel</button><button class="go" data-a="go">Make the card</button></div></div>`;
+  document.body.appendChild(box); const ta = box.querySelector('textarea'); ta.focus();
+  ta.addEventListener('input', () => { box.querySelector('#msgN').textContent = ta.value.length; });
+  box.addEventListener('click', async (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x' || e.target === box) box.remove(); else if (a === 'go') { await msgCard(i, ta.value.trim() || 'Hello from Earth.', year, lo, hi); box.remove(); } });
+}
+async function msgCard(i, text, year, lo, hi) {
+  const W = 1080, Hh = 1350, c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d'); g.fillStyle = '#03050b'; g.fillRect(0, 0, W, Hh);
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 420; k++) { g.fillStyle = `rgba(232,236,247,${0.25 + rnd() * 0.6})`; g.beginPath(); g.arc(rnd() * W, rnd() * Hh, rnd() * 1.6 + 0.3, 0, 7); g.fill(); }
+  const serif = 'Fraunces, Georgia, serif', sans = 'Inter, system-ui, sans-serif', cx = W / 2; g.textAlign = 'center';
+  const wrap = (txt, y, maxW, lh) => { let line = ''; for (const w of txt.split(' ')) { if (g.measureText(line + w).width > maxW && line) { g.fillText(line.trim(), cx, y); y += lh; line = ''; } line += w + ' '; } g.fillText(line.trim(), cx, y); return y + lh; };
+  g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText('A MESSAGE TO', cx, 130);
+  g.fillStyle = '#e8ecf7'; g.font = `600 84px ${serif}`; g.fillText(S.name[i], cx, 235);
+  g.fillStyle = '#8d97b5'; g.font = `400 32px ${sans}`; g.fillText(`${S.d50[i].toFixed(S.d50[i] < 100 ? 1 : 0)} light-years away`, cx, 295);
+  g.fillStyle = '#ffc978'; g.font = `600 56px ${serif}`; g.fillStyle = '#e8ecf7'; wrap(`“${text}”`, 520, 860, 76);
+  g.fillStyle = '#8d97b5'; g.font = `400 32px ${sans}`; g.fillText('would arrive around', cx, 930);
+  g.fillStyle = '#7fd6ff'; g.font = `600 170px ${serif}`; g.fillText(String(year), cx, 1090);
+  g.fillStyle = '#8d97b5'; g.font = `400 26px ${sans}`; g.fillText(`(between ${lo} and ${hi}, given the uncertainty in the distance)`, cx, 1145);
+  g.fillText('A keepsake: nothing was sent. Passed, not necessarily heard.', cx, 1230);
+  g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + location.host, cx, 1295);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png')), file = new File([blob], 'message-to-a-star.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Who has heard us?', text: `A message to ${S.name[i]} would arrive around ${year}.` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+document.addEventListener('click', (e) => { if (e.target && e.target.id === 'msgOpen' && selected != null) msgBox(selected); });
 
 // ---------- the race: the signal spreading from the first TV broadcast to today ----------
 const RACE_YEARS_PER_S = 7;

@@ -53,6 +53,10 @@
   #raceBtn { font: inherit; font-size: 12px; color: var(--accent); background: var(--panel); border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; cursor: pointer; opacity: .85; } #raceBtn:hover { opacity: 1; border-color: var(--accent); }
   #toast { position: fixed; left: 50%; top: 80px; transform: translate(-50%, -12px); padding: 10px 16px; font-size: 13px; z-index: 40; opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; max-width: min(520px, calc(100vw - 24px)); text-align: center; color: var(--accent2); }
   #toast.on { opacity: 1; transform: translate(-50%, 0); }
+  #msgBox { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(3,5,11,.6); }
+  #msgBox .card { width: min(440px, calc(100vw - 28px)); padding: 20px; } #msgBox h2 { font-family: Fraunces, serif; font-size: 22px; margin: 0 0 8px; } #msgBox p { font-size: 13.5px; line-height: 1.5; margin: 0 0 10px; }
+  #msgBox textarea { width: 100%; font: inherit; color: var(--ink); background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 10px; padding: 10px; resize: none; }
+  #msgBox .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; } #msgBox button { font: inherit; font-size: 13px; border-radius: 10px; padding: 7px 14px; cursor: pointer; border: 1px solid var(--line); background: none; color: var(--muted); } #msgBox button.go { color: #03050b; background: var(--accent); border-color: var(--accent); font-weight: 600; }
   .shareBtn { font: inherit; font-size: 13px; font-weight: 600; color: #03050b; background: var(--accent); border: 0; border-radius: 10px; padding: 8px 14px; cursor: pointer; }
   #raceHud { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); z-index: 6; text-align: center; padding: 10px 20px; pointer-events: none; width: min(560px, calc(100vw - 24px)); }
   #raceHud[hidden] { display: none; }
@@ -237,6 +241,7 @@
     </div>
   </details>
   <div id="skyNote" class="note" hidden>Catalogue positions turned by Earth's axis wobble; stars' own motion ignored (well under a degree per century).</div>
+  <button id="dailyBtn" class="linkbtn" title="One star a day, the same for everyone">Star of the day</button>
   <button id="huntBtn" class="linkbtn" title="Find the stars from which Earth can be seen crossing the Sun">Transit hunt</button>
   <label title="Show or hide the names of stars, planets, comets and constellations (stays on when you hide the controls)"><input type="checkbox" id="names" checked> Names</label>
   <details class="opts"><summary>Display options</summary><div class="optgrid">

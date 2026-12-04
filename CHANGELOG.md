@@ -5,6 +5,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Star of the day: one named naked-eye star within 200 light-years, the same for everyone on a given UTC day. It opens the star's panel with a short story (which broadcasts on a short list of famous ones have passed it and when, which arrive later, planets, transit zone), and turns the sky toward it when it is above your horizon. The broadcast list is short and hand-picked (Berlin Olympics 1936 to the 2010 World Cup final).
+- A message to a star: a button in every star's panel. You write up to 140 characters and get a card (picture) saying when a real message sent today would arrive there. Nothing is sent or stored anywhere; the card says so.
+
+### Added
 - Transit hunt: a small game in "Your sky". Find the 32 naked-eye stars (named stars in the catalogue that sit in Earth's transit zone, Kaltenegger and Faherty 2021) from which Earth can be seen crossing the Sun: tap a star and, if it qualifies, it is added with a short toast; a counter and a hint (the direction and height of an unfound star in the sky you are looking at) live under the Transit hunt button. Progress is stored only on this device ("Start again" clears it).
 - "Could they hear us?" in every star's panel: how many radio photons per second one strong TV transmitter (1 megawatt, radiating equally in all directions, about 100 MHz) would deliver to a 100-metre dish at that star, by the inverse-square law (about 1.4 a second at Sirius, one every 6 seconds at Vega, one every 39 minutes at Betelgeuse). It is an illustration, not a detection forecast: real towers beam toward the horizon, Earth's leakage is many transmitters not in step, and a listener would have to separate it from the sky's own hiss.
 
