@@ -5,6 +5,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Real relief on the Moon: the shading near the terminator now follows the Moon's actual topography. A slope picture was baked from NASA's LRO LOLA global shape map (PDS Geosciences Node, `ldem_16`, 16 pixels per degree; the lowest point in it, -8,982 m at 70.3 S 187.5 E, matches the known deep far-side basin floor, which also confirms the map's orientation) and the Moon's shader tilts its surface by those slopes, so craters, rims and mountains throw light and shade where the Sun grazes. Credited in the README and in Data & credits. The slopes are real; the strength is exaggerated 3 times for display, because the real relief is faint (rms slope about 3 degrees). Limits, stated: resolution is that of a 768 px disc (about 4.5 km per pixel at the centre), so small craters are not resolved; the tilt is computed in the view frame, so near the limb with strong libration the relief can be off by a few degrees; the full-Moon photo already carries some baked-in shading, which is untouched. Adds 554 KB to the page.
+
+### Added
 - Uranus and Neptune in your sky, with the planet dots: shown only when brighter than the faintest star drawn at the current zoom (Uranus, about magnitude 5.6 in December 2026, is at the naked-eye limit under a dark sky; Neptune, about 7.9, needs the telescope and enough magnification). Magnitudes use the Astronomical Almanac V0 values with no phase term (good to a few tenths). The Planets (from above) view already showed all eight planets.
 
 ### Changed
