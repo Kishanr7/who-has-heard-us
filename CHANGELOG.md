@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.29.1] - 2026-12-05
+
+### Fixed
+- Moon edges were jagged and, in daylight, the Moon was a black blob. Edges: the post-processing buffers (used for the star glow) had no multisampling, so every edge, the Moon's limb and the mountain skyline included, was stair-stepped; they are now 4x multisampled (2x on phones) and the Moon's mesh has 128 x 64 segments instead of 48 x 24. By day the unlit part of the Moon is now see-through (it is simply the sky, as in real life) and the lit part is brighter than the sky, so a waxing or waning Moon looks right against blue instead of a black disc. At night nothing changes.
+- Not fixed, stated: a thin daytime crescent is only a pixel or two wide when you zoom far out, so it can still be hard to spot until you zoom in; the Moon label marks it. Multisampling costs some frame time (the adaptive pixel ratio from 0.22.0 backs off if the phone struggles); please send `?fps` numbers again.
+
 ## [0.29.0] - 2026-12-05
 
 ### Added

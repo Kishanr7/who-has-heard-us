@@ -416,10 +416,11 @@ const moonTex = new THREE.TextureLoader().load('assets/moon.jpg'); moonTex.color
 const bodies = {
   sun: { mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.75, 1.35) })), dir: new THREE.Vector3(0, -1, 0), alt: -1 },
   moon: {
-    mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
-      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uShine: { value: 0 }, uMap: { value: moonTex }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uToObs: { value: new THREE.Vector3(0, 0, 1) } },
+    mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uShine: { value: 0 }, uMap: { value: moonTex }, uDay: sky.moonDay = { value: 0 }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uToObs: { value: new THREE.Vector3(0, 0, 1) } },
       vertexShader: 'varying vec3 vN; void main(){ vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform vec3 uSun; uniform vec3 uTint; uniform float uShine; uniform sampler2D uMap; uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uToObs; varying vec3 vN; void main(){ vec3 n = normalize(vN); float l = max(dot(n, uSun), 0.0); vec2 uv = 0.5 + 0.5 * vec2(dot(n, uRight), dot(n, uUp)); vec3 alb = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb * 1.1; vec3 c = alb * uTint * (0.02 + 0.98 * l); c += vec3(0.50, 0.62, 0.95) * 0.025 * uShine * (1.0 - smoothstep(0.0, 0.25, l)); gl_FragColor = vec4(c, 1.0); }',
+      fragmentShader: 'uniform vec3 uSun; uniform vec3 uTint; uniform float uShine; uniform sampler2D uMap; uniform float uDay; uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uToObs; varying vec3 vN; void main(){ vec3 n = normalize(vN); float l = max(dot(n, uSun), 0.0); vec2 uv = 0.5 + 0.5 * vec2(dot(n, uRight), dot(n, uUp)); vec3 alb = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb * 1.1; vec3 c = alb * uTint * (0.02 + 0.98 * l); c += vec3(0.50, 0.62, 0.95) * 0.025 * uShine * (1.0 - smoothstep(0.0, 0.25, l)); c *= 1.0 + 2.6 * uDay * smoothstep(0.0, 0.3, l); float lum = dot(c, vec3(0.3, 0.5, 0.2)); float alpha = mix(1.0, smoothstep(0.02, 0.22, lum), uDay); gl_FragColor = vec4(c, alpha); }   // by day the unlit part is simply the sky',
     })), dir: new THREE.Vector3(0, -1, 0), alt: -1,
   },
 };
@@ -528,7 +529,7 @@ function updateAtmosphere() {
   sky.limMag = limitingMag(alt);
   if (glowMesh) glowMesh.material.uniforms.uGain.value = 0.55 * Math.max(0, Math.min(1, (sky.limMag - 2) / 4.5)); // the Milky Way fades with the star limit as the sky brightens
   if (sky.composer) sky.composer.passes[1].strength = 0.55 * Math.max(0, Math.min(1, 1 - (alt + 8) / 10)); // no star glow against a bright sky
-  const day = Math.max(0, Math.min(1, (alt + 6) / 12)); sky.day = day;                       // 0 at night, 1 with the Sun well up
+  const day = Math.max(0, Math.min(1, (alt + 6) / 12)); sky.day = day; sky.moonDay.value = day;     // 0 at night, 1 with the Sun well up
   sky.light.amb.value.set(0.022, 0.030, 0.042).lerp(new THREE.Vector3(0.050, 0.062, 0.085), day);
   if (alt > -4) { // the Sun is the main light on the landscape
     const e = Math.max(0, Math.sin(Math.max(alt, 0) * DEG)) ** 0.6 * 0.07 * Math.min(1, (alt + 4) / 6);
@@ -796,7 +797,8 @@ function drawGlobe(ms, jd) {
 // ---------- glow (bloom) per scene ----------
 const NO_BLOOM = new URLSearchParams(location.search).has('nobloom'); // debug switch
 function makeComposer(scene, cam, strength) {
-  const c = new EffectComposer(renderer);
+  // multisampled so edges (the Moon's limb, the skyline) are clean; the plain canvas antialiasing does not reach the post-processing buffers
+  const c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: innerWidth < 720 ? 2 : 4 }));
   c.addPass(new RenderPass(scene, cam));
   // threshold keeps the dark sky dark; only star cores bloom
   const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), strength, 0.5, 0.28);
