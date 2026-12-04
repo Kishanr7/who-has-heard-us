@@ -5,6 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Changed
+- Responsive on every screen size: checked at 26 sizes from 280 px wide phones to 2560 px monitors, portrait and landscape, in Chromium and WebKit (tests/e2e-sizes.mjs). Fixed tiny phones (view tabs collapsing, details sheet wider than the screen), the credits sheet covering other panels, the planets panel over the figures card on short phones, and the landscape layout wrongly applying to small portrait phones.
 - Hiding the controls now slides the ? button next to the eye button, and it slides back when the controls return.
 - Desktop: the place bar is a small fixed box (it no longer stretches), and the text shown when you hover the title now sits on top of it instead of being covered. The browser test now hovers the title and checks that no control or text is covered by something else.
 - Fixed the place bar not opening on the live site: its small script was blocked by the site's content security policy. It now lives in its own file (ui.js), and the browser test applies the same policy locally.
