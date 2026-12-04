@@ -70,4 +70,15 @@ check('Sidereal rotation per hour (deg)', (gmstDeg(2451545.0 + 1 / 24) - gmstDeg
 // Air mass, Kasten & Young 1989 table: 38.0 at the horizon, 5.60 at 10 deg, 2.00 at 30 deg, 1.41 at 45 deg, 1.15 at 60 deg, 1.00 at the zenith.
 import { airmass } from '../web/astro.js';
 for (const [h, x, tol] of [[0, 38.0, 0.2], [10, 5.60, 0.05], [30, 2.00, 0.01], [45, 1.41, 0.01], [60, 1.15, 0.01], [90, 1.0, 0.001]]) check(`air mass at ${h} deg`, airmass(h), x, tol);
+// sky model: blue zenith by day, sunrise orange at the horizon, redder as the Sun sinks, brighter toward the Sun
+{
+  const { skyRadiance } = await import('../web/skymodel.js');
+  const ck = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) fail++; };
+  const z = skyRadiance(45, 90, 90), a = skyRadiance(2, 3, 90), b = skyRadiance(0, 3, 90);
+  ck('sky model: zenith blue > green > red at Sun 45 deg', z[2] > z[1] && z[1] > z[0]);
+  ck('sky model: horizon at Sun 0 deg is orange (r > g > b)', b[0] > b[1] && b[1] > b[2]);
+  ck('sky model: horizon redder at 0 deg than at 2 deg (b/r falls)', b[2] / b[0] < a[2] / a[0]);
+  ck('sky model: brighter toward the Sun than away from it', skyRadiance(30, 20, 10)[1] > skyRadiance(30, 20, 150)[1]);
+  ck('sky model: all values in 0..1', [z, a, b].flat().every((x) => x >= 0 && x <= 1));
+}
 process.exit(fail ? 1 : 0);

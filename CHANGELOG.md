@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.20.0] - 2026-12-05
+
+### Changed
+- The daytime and sunset sky is now computed from physics instead of a painted gradient: single scattering by air (Rayleigh, wavelength dependent, coefficients at 680/550/440 nm from Nishita 1993 and Bruneton and Neyret 2008), a little haze (Mie, forward peaked, g = 0.76; the haze amount, 8e-6 per metre at sea level, is an assumed clear-air value), and a thin ozone layer on the Sun's path (approximate). Result: blue zenith, paler horizon, a bright halo toward the Sun, and orange then pink toward sunset, with the colour depending on the angle from the Sun. The same formula sets the haze colour on the mountains, so distance fades into the sky's own horizon colour. The model takes over from the old table between Sun heights of -5 and +1 degrees; deeper twilight and night keep the hand-keyed colours.
+- Limits, stated: one scattering event only (real twilight is brighter and less saturated), the Sun's path to the scatter point is its air mass times 0.37 (assumption), no ground bounce, no Earth shadow, no clouds. Colours are a plausible rendering, not calibrated against measured sky radiance. New tests check the colour order (blue zenith, orange horizon at sunset, redder as the Sun sinks, brighter toward the Sun).
+- Code: `web/skymodel.js` holds the model in JavaScript (tested) and the same formula as GLSL.
+
 ## [0.19.0] - 2026-12-05
 
 ### Added
