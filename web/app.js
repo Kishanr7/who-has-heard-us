@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg } from './astro.js';
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
-import { buildTerrain, UNIT_M, EYE_M } from './terrain.js';
+import { buildTerrain, terrainChunks, UNIT_M, EYE_M } from './terrain.js';
 import { msRadius } from './radius.js';
 import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, orbitalSpeedKmS, gmstDeg, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
 
@@ -216,7 +216,7 @@ sky.alt = new Float32Array(N + 1);
   {
     const T = buildTerrain();
     const gg = new THREE.BufferGeometry();
-    gg.setAttribute('position', new THREE.BufferAttribute(T.pos, 3)); gg.setAttribute('normal', new THREE.BufferAttribute(T.nor, 3)); gg.setIndex(new THREE.BufferAttribute(T.idx, 1));
+    gg.setAttribute('position', new THREE.BufferAttribute(T.pos, 3)); gg.setAttribute('normal', new THREE.BufferAttribute(T.nor, 3));
     (sky.ridges ??= []).push(T.tops);
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...lightUniforms(), uWalk: walk.u },
@@ -264,7 +264,12 @@ sky.alt = new Float32Array(N + 1);
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
-    const mesh = new THREE.Mesh(gg, mat); mesh.frustumCulled = false; sky.scene.add(mesh);
+    // 48 chunks sharing one vertex buffer; the renderer skips the ones out of view (the mesh is 1.4 M triangles)
+    for (const c of terrainChunks(T)) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', gg.attributes.position); g.setAttribute('normal', gg.attributes.normal); g.setIndex(new THREE.BufferAttribute(c.idx, 1));
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(c.sphere[0], c.sphere[1], c.sphere[2]), c.sphere[3] * 1.02);
+      sky.scene.add(new THREE.Mesh(g, mat));
+    }
   }
   // meadow grass around the observer: thousands of blades, bending in a light breeze, lit like the ground
   {
@@ -1307,7 +1312,15 @@ select(active);
 $('hint').remove();
 const clock = new THREE.Clock();
 let lastSkyUpdate = performance.now();
+// debug: ?fps shows frames per second, the slowest recent frame, and what was drawn (for checking real devices)
+const FPS = new URLSearchParams(location.search).has('fps'), fpsBox = FPS ? Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;left:8px;bottom:8px;z-index:20;font:11px monospace;color:#9fe;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:6px;pointer-events:none' }) : null;
+const fpsAcc = { n: 0, t0: performance.now(), last: performance.now(), worst: 0 };
+function fpsTick() {
+  const now = performance.now(); fpsAcc.worst = Math.max(fpsAcc.worst, now - fpsAcc.last); fpsAcc.last = now; fpsAcc.n++;
+  if (now - fpsAcc.t0 > 1000) { const i = renderer.info.render; fpsBox.textContent = `${Math.round(fpsAcc.n * 1000 / (now - fpsAcc.t0))} fps, worst ${Math.round(fpsAcc.worst)} ms, ${i.calls} calls, ${(i.triangles / 1e6).toFixed(2)} M tris, ratio ${renderer.getPixelRatio()}`; fpsAcc.n = 0; fpsAcc.t0 = now; fpsAcc.worst = 0; }
+}
 function frame() {
+  if (FPS) fpsTick();
   fitToWindow();
   const dt = clock.getDelta(), t = clock.elapsedTime;
   for (const m of [sky.stars.material, space.stars.material]) m.uniforms.uTime.value = t;
@@ -1338,5 +1351,5 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();
