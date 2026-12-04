@@ -9,6 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg, airmass, EXT_B, EXT_V, EXT_R } from './astro.js';
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
+import { renderBall } from './starball.js';
 import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
 import { buildTerrain, terrainChunks, heightGrid, GRID, UNIT_M, EYE_M } from './terrain.js';
 import { msRadius } from './radius.js';
@@ -988,23 +989,38 @@ function displayName(i) {
   const kind = /white dwarf/.test(t) ? 'white dwarf' : /brown dwarf/.test(t) ? 'brown dwarf' : /red dwarf/.test(t) ? 'red dwarf' : /orange/.test(t) ? 'orange star' : /yellow/.test(t) ? 'yellow star' : 'star';
   return `An unnamed ${kind}`;
 }
-// A small shaded ball in the star's colour, only where we have a temperature. It is an illustration: the colour comes from
-// the measured/estimated temperature, the darkening toward the edge imitates limb darkening, size and surface are not real.
+// Interferometric shapes of the three best-measured fast rotators (all from the table in van Belle 2012, A&ARv 20, 51, which lists the
+// original papers): equatorial and polar radius in solar radii, oblateness = Req/Rpole - 1, inclination of the spin axis, spin as a fraction of
+// break-up, gravity-darkening exponent beta (Altair measured; Vega fixed at 0.25 by the authors; Regulus 0.25 +- 0.11).
+const ROT = {
+  Altair: { req: 2.029, rp: 1.634, ob: 0.242, inc: 57.2, om: 0.923, beta: 0.19, ref: 'Monnier et al. 2007, Science 317, 342', err: '0.007, 0.011; inclination 57 +- 2 deg' },
+  Vega: { req: 2.873, rp: 2.306, ob: 0.246, inc: 4.54, om: 0.921, beta: 0.25, ref: 'Peterson et al. 2006, Nature 440, 896', err: '0.026, 0.031; we look nearly down its pole, 4.5 +- 0.3 deg' },
+  Regulus: { req: 4.16, rp: 3.14, ob: 0.325, inc: 90, om: 0.974, beta: 0.25, ref: 'McAlister et al. 2005, ApJ 628, 439', err: '0.08, 0.06; inclination poorly constrained, near edge-on' },
+};
+const ballCache = new Map();
+function ballURL(rgb, o) {
+  const key = rgb.map((x) => x.toFixed(2)).join() + JSON.stringify(o); if (ballCache.has(key)) return ballCache.get(key);
+  const N = 200, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N); img.data.set(renderBall(N, rgb, o)); ctx.putImageData(img, 0, 0);
+  const url = cv.toDataURL(); ballCache.set(key, url); return url;
+}
+// A shaded ball in the star's colour, only where we have a temperature. It is an illustration (see starball.js for exactly what is modelled):
+// colour from the temperature, a typical limb darkening, no surface detail; Altair, Vega and Regulus are drawn with their measured flattening.
 function starFigure(i) {
   const T = S.teff[i];
   if (!(T > 0)) return '';
-  const [r, g, b] = tempToRGB(T), c = (k) => `rgb(${Math.round(Math.min(1, r * k + (k > 1 ? 0.06 : 0)) * 255)},${Math.round(Math.min(1, g * k + (k > 1 ? 0.06 : 0)) * 255)},${Math.round(Math.min(1, b * k + (k > 1 ? 0.06 : 0)) * 255)})`;
-  const ball = `radial-gradient(circle at 38% 34%, ${c(1.25)} 0%, ${c(1)} 45%, ${c(0.55)} 85%, ${c(0.3)} 100%)`;
+  const [r, g, b] = tempToRGB(T), rgb = [Math.min(1, r * 1.15 + 0.04), Math.min(1, g * 1.15 + 0.04), Math.min(1, b * 1.15 + 0.04)];
   const tTxt = (Math.round(T / 100) * 100).toLocaleString('en-US');
+  const rot = ROT[S.name[i]];
   // radius only for stars the catalogue calls main-sequence / dwarf (not white or brown dwarfs): from absolute magnitude on the dwarf sequence
   const Mv = S.absMag[i], mainSeq = i !== GUEST && /dwarf|main part of its life|main-sequence/.test(S.type[i] || '') && !/white dwarf|brown dwarf/.test(S.type[i] || '') && Number.isFinite(Mv);
-  const R = mainSeq ? msRadius(Mv) : 0;
+  const R = rot ? rot.req : mainSeq ? msRadius(Mv) : 0;
   const px = R ? Math.max(6, Math.min(100, 40 * R)) : 64;
   const sun = R ? `<span class="ball" title="The Sun, same scale" style="width:40px;height:40px;background:radial-gradient(circle at 38% 34%,#fff4c2,#ffd36b 60%,#c98a2b);opacity:.85"></span>` : '';
-  const rTxt = R ? ` Size from its brightness on the main sequence: about ${R < 0.95 ? R.toFixed(2) : R < 10 ? R.toFixed(1) : Math.round(R)} times the Sun's radius, uncertain by roughly 30% (Sun shown beside it at the same scale${40 * R > 100 ? ', star drawn smaller than true' : ''}).` : ' Size not shown: we have no reliable radius for this star.';
-  const flat = { Altair: ['Interferometry resolves it as strongly flattened by fast rotation', 'Monnier et al. 2007, Science 317, 342'], Vega: ['It spins at about 93% of break-up speed and we look nearly down its pole', 'Peterson et al. 2006, Nature 440, 896'] }[S.name[i]];
-  const flatTxt = flat ? ` <b>${flat[0]}</b> (${flat[1]}); this illustration draws it round.` : '';
-  return `<div class="starfig">${sun}<span class="ball" style="width:${px}px;height:${px}px;background:${ball};box-shadow:0 0 22px ${c(0.9)}55"></span><span class="figcap">Illustration, not a photo. Colour from a temperature of about ${tTxt} K${i === GUEST ? ' (estimated from the star colour, uncertain by roughly 10 to 25%)' : ''}. Surface detail is not real.${rTxt}${flatTxt}</span></div>`;
+  const rTxt = rot ? ` <b>Shape measured by interferometry</b> (${rot.ref}): equatorial radius ${rot.req.toFixed(2)} and polar radius ${rot.rp.toFixed(2)} times the Sun's (uncertainties ${rot.err}), spinning at about ${Math.round(rot.om * 100)}% of break-up speed. The ball is drawn with that flattening and with gravity darkening (poles brighter, beta = ${rot.beta}); the spin axis is drawn vertical, not in its true sky direction${40 * rot.req > 100 ? '; star drawn smaller than true next to the Sun' : ''}.`
+    : R ? ` Size from its brightness on the main sequence: about ${R < 0.95 ? R.toFixed(2) : R < 10 ? R.toFixed(1) : Math.round(R)} times the Sun's radius, uncertain by roughly 30% (Sun shown beside it at the same scale${40 * R > 100 ? ', star drawn smaller than true' : ''}).` : ' Size not shown: we have no reliable radius for this star.';
+  const ball = `<img class="ball" alt="" src="${ballURL(rgb, rot ? { oblateness: rot.ob, inc: rot.inc, beta: rot.beta } : {})}" style="width:${px}px;height:${px}px;filter:drop-shadow(0 0 10px rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},.4))">`;
+  return `<div class="starfig">${sun}${ball}<span class="figcap">Illustration, not a photo. Colour from a temperature of about ${tTxt} K${i === GUEST ? ' (estimated from the star colour, uncertain by roughly 10 to 25%)' : ''}. Edge darkening is a typical value, the same for every star; surface detail is not real.${rTxt}</span></div>`;
 }
 // a visible star whose distance has not been reliably measured: say so instead of inventing dates
 function showNoDistance(i) {
