@@ -4,6 +4,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-04
+
 ### Changed
 - The "on this date" facts from Wikipedia are now filtered to cheerful or curious events: anything mentioning killing, war, attacks, disasters, crime and the like is dropped, and an event must also mention something positive (a launch, discovery, opening, record, premiere and so on). In a check over six dates, 63 of 321 events were kept and none of the kept ones matched a list of grim words. It is an automatic filter, so a good event can be missed or an odd one slip through; when nothing passes the panel says so.
 - The first-visit introduction now has five cards and covers the birthday card, the Transit hunt, Star of the day and the race.
