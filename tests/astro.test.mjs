@@ -106,4 +106,17 @@ for (const [h, x, tol] of [[0, 38.0, 0.2], [10, 5.60, 0.05], [30, 2.00, 0.01], [
 // (ours is mean J2000 precessed to the date, no aberration or nutation, so allow 0.05 deg). Venus was about magnitude -4.2 then.
 { const jd = 2448976.5, v = planetsInSky(jd).find((q) => q.name === 'Venus'), [ra, dec] = toRaDec(applyMat(precessionMatrix(jd), unitVec(v.ra, v.dec)));
   check('Venus RA 33.a (deg)', ra / DEG, 316.1727, 0.05); check('Venus Dec 33.a (deg)', dec / DEG, -18.8880, 0.05); check('Venus magnitude Dec 1992', v.mag, -4.2, 0.4); }
+import { cometHelio, cometsInSky } from '../web/solar.js';
+const ok = (n, c) => { if (!c) fail++; console.log(`${c ? 'PASS' : 'FAIL'} ${n}`); };
+{ // comets: Kepler solver self-consistency
+  const halley = { name: 'Halley', e: 0.96714, q: 0.5857, i: 162.26, om: 58.42, w: 111.33, tp: 2446467.4, M1: 5.5, K1: 8 };
+  const a = halley.q / (1 - halley.e), P = 2 * Math.PI * Math.sqrt(a ** 3) / 0.01720209895;
+  const rp = cometHelio(halley, halley.tp).r, rP = cometHelio(halley, halley.tp + P).r, rA = cometHelio(halley, halley.tp + P / 2).r;
+  ok('comet r at perihelion = q', Math.abs(rp - halley.q) < 1e-9); ok('comet returns after one period', Math.abs(rP - halley.q) < 1e-6); ok('comet aphelion = a(1+e)', Math.abs(rA - a * (1 + halley.e)) < 1e-6);
+  const par = { e: 1, q: 1, i: 0, om: 0, w: 0, tp: 0 }, hyp = { e: 1.2, q: 1, i: 0, om: 0, w: 0, tp: 0 };
+  ok('parabola: true anomaly 90 deg (r = 2 q) 109.62 d after perihelion', Math.abs(cometHelio(par, 109.6217).r - 2) < 1e-3 && cometHelio(par, 0).r === 1);
+  const r1 = cometHelio(hyp, 100).r, rr = cometHelio(hyp, -100).r; ok('hyperbola symmetric about perihelion', Math.abs(r1 - rr) < 1e-9 && r1 > 1);
+  const c = cometsInSky([halley], 2446467.4)[0]; ok('Halley 1986 perihelion distance and sky position finite', Math.abs(c.rAU - 0.5857) < 1e-6 && isFinite(c.ra) && isFinite(c.dec) && c.mag > 0 && c.mag < 15);
+}
+
 process.exit(fail ? 1 : 0);

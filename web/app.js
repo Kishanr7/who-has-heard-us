@@ -15,7 +15,7 @@ import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
 import { lookFromOrientation } from './orient.js';
 import { buildTerrain, terrainChunks, heightGrid, GRID, UNIT_M, EYE_M } from './terrain.js';
 import { msRadius } from './radius.js';
-import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, planetsInSky, bodyAxes, orbitalSpeedKmS, gmstDeg, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
+import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, planetsInSky, cometsInSky, bodyAxes, orbitalSpeedKmS, gmstDeg, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -533,6 +533,32 @@ sky.planets = (() => {
 const GLOBE_MAPS = { Mercury: 'assets/mercury.jpg', Mars: 'assets/mars.jpg', Jupiter: 'assets/jupiter.jpg', Saturn: null }, GLOBE_GAIN = { Mercury: 1.1, Mars: 1.3, Jupiter: 0.5, Saturn: 0.32 }; // display brightness (Jupiter's pale clouds would otherwise blow out in the glow pass)
 const globeVS = 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const globeFS = 'varying vec3 vN; varying vec3 vV; uniform sampler2D uMap; uniform vec3 uX; uniform vec3 uY; uniform vec3 uZ; uniform vec3 uSun; uniform float uGain; void main(){ vec3 n = normalize(vN); float lon = atan(dot(n, uY), dot(n, uX)), lat = asin(clamp(dot(n, uZ), -1.0, 1.0)); vec3 alb = texture2D(uMap, vec2(lon / 6.2831853 + 0.5, lat / 3.14159265 + 0.5)).rgb; float lit = smoothstep(-0.02, 0.18, dot(n, uSun)); float rim = dot(n, normalize(vV)); gl_FragColor = vec4(alb * (0.012 + uGain * lit), smoothstep(0.0, max(fwidth(rim) * 1.5, 1e-4), rim)); }';
+
+// comets: JPL Small-Body Database elements (a dated snapshot, web/data/comets.json), two-body motion from solar.js; drawn as soft dots with a faint tail pointing away from the Sun
+const COMET_N = 160; sky.comets = { list: [], data: [], shown: [], pts: null };
+{
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(COMET_N * 3), 3)); g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(COMET_N), 1));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uPx: starTiles.shared.uPx },
+    vertexShader: 'attribute float aSize; uniform float uPx; void main(){ gl_PointSize = aSize * uPx; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = pow(1.0 - smoothstep(0.0, 1.0, d), 2.0); gl_FragColor = vec4(vec3(0.62, 0.9, 0.82) * (a * 0.7 + 0.8 * a * a * a), a); }' });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 2; sky.scene.add(pts); sky.comets.pts = pts;
+  fetch('data/comets.json').then((r) => r.json()).then((j) => { sky.comets.list = j.comets; sky.comets.snapshot = j.snapshot; lastCometJd = null; if (sky.lastJd) updateComets(sky.lastJd, ...(sky.lastArgs || [])); }).catch(() => {});
+}
+let lastCometJd = null;
+function updateComets(jd, sp, cp, sL, cL) {
+  const c = sky.comets; if (!c.list.length || sp === undefined) return;
+  const P = precessionMatrix(jd), g = c.pts.geometry.attributes, lim = Math.min(magLimitForFov(sky.cam.fov), sky.limMag + 0.5); c.data = []; c.shown = [];
+  const all = cometsInSky(c.list, jd).filter((q) => Math.abs(q.dtPerihelion) < 900).sort((a, b) => a.mag - b.mag).slice(0, COMET_N);
+  all.forEach((q, i) => {
+    const e = applyMat(P, unitVec(q.ra, q.dec)), hx = cL * e[0] + sL * e[1], up0 = sp * e[2] + cp * hx, north = cp * e[2] - sp * hx, east = -sL * e[0] + cL * e[1];
+    const alt = Math.asin(Math.max(-1, Math.min(1, up0))), altR = alt + refractionDeg(alt / DEG) * DEG, horiz = Math.hypot(east, north) || 1, k = Math.cos(altR) / horiz;
+    const v = new THREE.Vector3(east * k * BODY_R * 0.985, Math.sin(altR) * BODY_R * 0.985, -north * k * BODY_R * 0.985);
+    q.v = v; q.alt = altR; q.vis = altR > 0 && q.mag < Math.min(lim, 12); g.position.setXYZ(i, v.x, v.y, v.z);
+    g.aSize.setX(i, q.vis ? Math.max(12, Math.min(48, 12 + 2.5 * (6 - q.mag))) : 0); c.data.push(q); if (q.vis) c.shown.push(q);
+  });
+  for (let i = all.length; i < COMET_N; i++) g.aSize.setX(i, 0);
+  g.position.needsUpdate = g.aSize.needsUpdate = true;
+}
 sky.globes = {};
 for (const [name, url] of Object.entries(GLOBE_MAPS)) {
   // Saturn has no map here: a plain pale-gold sphere (bands not drawn), with its rings below
@@ -583,7 +609,7 @@ function updatePlanets(jd, sp, cp, sL, cL) {
     data.push({ name: pl.name, mag: pl.mag, distAU: pl.distAU, rad: PLANET_R_KM[pl.name] / (pl.distAU * 149597870.7), vis: false, up: altR > 0, alt: altR, v: new THREE.Vector3(x, y, z) });
   });
   for (const pl of planetsInSky(jd)) { const g = sky.globes[pl.name]; if (g) { g.eq = bodyAxes(pl.name, jd); g.sunEq = pl.sunEq; } }
-  sky.planets.data = data; planetSizes(); updateGlobes();
+  sky.planets.data = data; sky.lastJd = jd; sky.lastArgs = [sp, cp, sL, cL]; planetSizes(); updateGlobes(); updateComets(jd, sp, cp, sL, cL);
   g.position.needsUpdate = g.aCol.needsUpdate = true;
 }
 function updateAtmosphere() {
@@ -1292,8 +1318,22 @@ function showPlanet(q) {
   $('info').classList.add('on');
   $('info').querySelector('.close').onclick = () => $('info').classList.remove('on');
 }
+function pickComet(x, y) {
+  if (view !== 'sky') return null; let best = null, bestD = 22;
+  for (const q of sky.comets.shown) { v3.copy(q.v).project(sky.cam); if (v3.z > 1) continue; const dd = Math.hypot((v3.x + 1) / 2 * innerWidth - x, (1 - v3.y) / 2 * innerHeight - y); if (dd < bestD) { bestD = dd; best = q; } }
+  return best;
+}
+function showComet(q) {
+  selected = null; placeMarker(); const mins = q.distAU * LIGHT_AU_MIN, when = skyDate ? 'that night' : 'right now';
+  $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>${q.name}</h3>
+    <p class="where">${(q.alt / DEG).toFixed(0)}° above your horizon ${when}</p>
+    <p class="explain">A comet, about ${q.distAU.toFixed(2)} AU from Earth and ${q.rAU.toFixed(2)} AU from the Sun ${when}. Light, and any radio broadcast, takes about ${mins < 90 ? mins.toFixed(0) + ' minutes' : (mins / 60).toFixed(1) + ' hours'} to get here, so Earth's broadcasts have long since passed it (reached, not necessarily heard). Magnitude about ${q.mag.toFixed(1)}; ${q.dtPerihelion < 0 ? Math.round(-q.dtPerihelion) + ' days before' : Math.round(q.dtPerihelion) + ' days after'} its closest approach to the Sun.</p>
+    <p class="muted fine">Orbit from NASA/JPL's Small-Body Database (snapshot ${sky.comets.snapshot}), moved as a simple two-body orbit; planets' pull and jets are ignored, so the position can be off by a fraction of a degree or more. Comets brighten and fade unpredictably: the magnitude is a rough guide, often a magnitude or more out. Shown as a dot; no tail is drawn.</p>`;
+  $('info').classList.add('on'); $('info').querySelector('.close').onclick = () => $('info').classList.remove('on');
+}
 function pick(x, y) {
   const pk = pickPlanet(x, y); if (pk) return showPlanet(pk);
+  const ck = pickComet(x, y); if (ck) return showComet(ck);
   const bk = pickBody(x, y);
   if (bk) return showBody(bk);
   const i = nearestStar(x, y, 18);
@@ -1529,6 +1569,7 @@ function drawLabels() {
     const pos = sky.stars.geometry.attributes.position.array, re = sky.stars.geometry.attributes.reached.array;
     for (const k of ['sun', 'moon']) { const b = bodies[k]; if (!b.mesh.visible) continue; v3.copy(b.mesh.position).project(sky.cam); if (onScreen()) put(sx(), sy() - 8, k === 'sun' ? 'Sun' : 'Moon', 'reached'); }
     for (const pl of sky.planets.shown) { v3.copy(pl.v).project(sky.cam); if (onScreen()) put(sx(), sy() - 9, pl.name, 'planet'); }
+    for (const q of sky.comets.shown.slice(0, 8)) { v3.copy(q.v).project(sky.cam); if (onScreen()) put(sx(), sy() - 12, q.name.replace(/\s*\(.*\)/, ''), 'planet'); }
     for (const c of compass) { v3.copy(c.v).project(sky.cam); if (onScreen()) put(sx() - 4, sy() - 12, c.t, 'compass'); }
     for (const i of skyLabelIdx) {
       if (sky.alt[i] <= 0 || sky.hid[i]) continue;
@@ -1606,7 +1647,7 @@ function frame() {
   fitToWindow();
   const dt = clock.getDelta(), t = clock.elapsedTime;
   for (const m of [sky.stars.material, space.stars.material]) m.uniforms.uTime.value = t;
-  sky.light.time.value = t; stepWalk(dt, shiftDown); gyroStep(dt); if (sky.cam.fov !== lastPlanetFov) planetSizes(); updateGlobes();
+  sky.light.time.value = t; stepWalk(dt, shiftDown); gyroStep(dt); if (sky.cam.fov !== lastPlanetFov) { planetSizes(); if (sky.lastArgs) updateComets(sky.lastJd, ...sky.lastArgs); } updateGlobes();
   if (!dragging && view === 'sky' && (coast.vy || coast.vp)) {
     const dd = Math.min(dt, 0.05); yaw += coast.vy * dd; pitch += coast.vp * dd; applySkyCam(); if (selected != null) placeMarker();
     const f = Math.exp(-dd / 0.4); coast.vy *= f; coast.vp *= f; if (Math.hypot(coast.vy, coast.vp) < 0.004) coast.vy = coast.vp = 0;
