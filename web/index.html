@@ -175,8 +175,8 @@
   /* every screen: the place bar is one line that opens on tap or click; smaller type throughout */
   .settings { width: auto; max-width: min(460px, calc(100% - 32px)); top: 84px; padding: 6px 12px; font-size: 11.5px; }
   .settings > #where { cursor: pointer; flex-basis: auto; font-size: 11.5px; }
-  .settings > #where::after { content: " ▾"; color: var(--accent); }
-  .settings.open > #where::after { content: " ▴"; }
+  .settings > #where::after { content: "  ·  date, games ▾"; color: var(--accent); }
+  .settings.open > #where::after { content: "  ▴"; }
   .settings:not(.open) > :not(#where):not(#tonight) { display: none; }
   .settings.open { width: 340px; }
   #legend, #solarPanel { top: 84px; font-size: 11.5px; }
@@ -200,8 +200,8 @@
     .eye { width: 38px; }
     .settings { top: 96px; left: 8px; right: auto; width: auto; max-width: calc(100% - 16px); padding: 6px 10px; font-size: 11.5px; }
     .settings > #where { cursor: pointer; flex-basis: auto; }
-    .settings > #where::after { content: " ▾"; color: var(--accent); }
-    .settings.open > #where::after { content: " ▴"; }
+    .settings > #where::after { content: "  ·  date, games ▾"; color: var(--accent); }
+    .settings.open > #where::after { content: "  ▴"; }
     .settings:not(.open) > :not(#where):not(#tonight) { display: none; }
     .settings.open { width: calc(100% - 16px); }
     #legend, #solarPanel { top: 96px; left: 8px; max-width: calc(100% - 16px); }

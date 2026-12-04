@@ -1030,7 +1030,7 @@ for (const ev of events) {
   if (ev.id === 'birthday') {
     b.textContent = 'Your date';   // opens the date and time picker in the settings box (native selects inside a button misbehave on some browsers)
   }
-  b.addEventListener('click', () => { if (ev.t != null) { select(ev); setSkyMoment(ev); } else { const dp = $('dtPick'); dp.open = true; dp.scrollIntoView?.({ block: 'nearest' }); $('dtD').focus(); } });
+  b.addEventListener('click', () => { if (ev.t != null) { select(ev); setSkyMoment(ev); } else { $('settings').classList.add('open'); const dp = $('dtPick'); dp.open = true; dp.scrollIntoView?.({ block: 'nearest' }); $('dtD').focus(); } });
   evBar.appendChild(b);
 }
 // ---------- date and time picker ----------
