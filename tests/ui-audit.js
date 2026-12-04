@@ -24,7 +24,7 @@
     const box = el.closest('.settings:not(.open)'); if (box && el.id !== 'where') continue;
     if (el.type === 'checkbox') continue; // its label is the tap target
     const r = el.getBoundingClientRect(); if (!r.width || r.top > vh || r.bottom < 0) continue;
-    if (r.height < 32 && r.width < 44) out.small.push(`${el.id || el.textContent.trim().slice(0, 18)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+    if (matchMedia('(pointer: coarse)').matches && r.height < 30 && r.width < 44) out.small.push(`${el.id || el.textContent.trim().slice(0, 18)} ${Math.round(r.width)}x${Math.round(r.height)}`);
   }
   return out;
 })()

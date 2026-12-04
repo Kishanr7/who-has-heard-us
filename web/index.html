@@ -151,7 +151,7 @@
   /* immersive view: ui-idle = faded after a few idle seconds; ui-hidden = hidden with the eye button or H */
   .brand, .views, .eye, footer > *, .settings, #legend, #solarPanel, .credits, #labels { transition: opacity .6s ease; }
   body.ui-idle :is(.brand, .views, .eye, footer > *, .settings, #legend, #solarPanel, .credits) { opacity: 0; }
-  body.racing :is(.stat, .events, .settings, .credits) { opacity: 0; pointer-events: none; }
+  body.racing :is(.stat, .events, .settings, .credits, #legend) { opacity: 0; pointer-events: none; }
   body.ui-hidden :is(.brand, .views, footer > *, .settings, #legend, #solarPanel, .credits, .tip) { opacity: 0; pointer-events: none; }
   body.names-off #labels { display: none; }
   body.ui-hidden .eye { opacity: .45; }
@@ -163,7 +163,7 @@
     header { flex-direction: column; }
     #info { left: 12px; right: 12px; width: auto; top: auto; bottom: 60px; max-height: 58vh; z-index: 6; }
     .settings { top: 140px; left: 16px; padding: 8px 12px; }
-    .settings label:has(input[type=number]) { display: none; }
+    .settings label:has(#lat), .settings label:has(#lon) { flex: 1 1 40%; } /* lat, lon and year stay available on phones */
     #legend { top: 140px; }
     .stat { font-size: 12.5px; padding: 10px 12px; }
     .stat .caveat { font-size: 11px; }
@@ -174,10 +174,8 @@
   }
   /* every screen: the place bar is one line that opens on tap or click; smaller type throughout */
   .settings { width: auto; max-width: min(460px, calc(100% - 32px)); top: 84px; padding: 6px 12px; font-size: 11.5px; }
-  .settings > #where { cursor: pointer; flex-basis: auto; font-size: 11.5px; }
-  .settings > #where::after { content: "  ·  date, games ▾"; color: var(--accent); }
-  .settings.open > #where::after { content: "  ▴"; }
-  .settings:not(.open) > :not(#where):not(#tonight) { display: none; }
+  .settings > #where { cursor: pointer; flex-basis: 100%; font-size: 11.5px; }
+  .settings:not(.open) > :is(.dtpick, #skyNote, .opts) { display: none; }
   .settings.open { width: 340px; }
   #legend, #solarPanel { top: 84px; font-size: 11.5px; }
   #solarPanel .rates button { font-size: 11px; }
@@ -191,6 +189,11 @@
   .credits { top: 66px; font-size: 11px; max-width: 320px; padding: 6px 12px; } .credits summary { font-size: 11.5px; }
   #info { top: 112px; width: 310px; padding: 14px 16px; } #info h2 { font-size: 18px; } #info .dist .big { font-size: 30px; }
   #info .row, #info .ev, #info .type, #info .explain { font-size: 12.5px; }
+  .credits { max-height: calc(100dvh - 90px); overflow: auto; }
+  .settings.open { max-height: calc(100dvh - 100px); overflow: auto; }
+  .settings select, .settings input[type=number] { font-family: inherit; color: var(--ink); background: #0c1222; border: 1px solid #2a3558; border-radius: 6px; color-scheme: dark; }
+  .dtrow input[type=number] { width: 6.5em; }
+  .dtrow select, .dtrow input { min-height: 30px; } #info .close { width: 32px; height: 32px; top: 6px; right: 8px; }
   /* phones: keep the sky visible. One-line header, a one-line place bar that opens on tap, a short stat card, one scrolling row of moments. */
   @media (max-width: 720px) {
     header { top: 8px; left: 8px; right: 8px; gap: 6px; }
@@ -199,10 +202,8 @@
     .views { flex: 1; padding: 3px; gap: 2px; } .views button { flex: 1; padding: 7px 4px; font-size: 12.5px; }
     .eye { width: 38px; }
     .settings { top: 96px; left: 8px; right: auto; width: auto; max-width: calc(100% - 16px); padding: 6px 10px; font-size: 11.5px; }
-    .settings > #where { cursor: pointer; flex-basis: auto; }
-    .settings > #where::after { content: "  ·  date, games ▾"; color: var(--accent); }
-    .settings.open > #where::after { content: "  ▴"; }
-    .settings:not(.open) > :not(#where):not(#tonight) { display: none; }
+    .settings > #where { cursor: pointer; flex-basis: 100%; }
+    .settings:not(.open) > :is(.dtpick, #skyNote, .opts) { display: none; }
     .settings.open { width: calc(100% - 16px); }
     #legend, #solarPanel { top: 96px; left: 8px; max-width: calc(100% - 16px); }
     #zoomRead { top: auto; bottom: 8px; font-size: 11px; }
@@ -215,23 +216,25 @@
     .credits { top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); left: 8px; right: auto; font-size: 11px; max-height: 70dvh; max-height: 70vh; max-height: 70dvh; overflow: auto; } .credits summary { font-size: 11.5px; padding: 4px 0; }
     .hdr-right #helpBtn { width: 38px; height: 38px; align-self: center; }
     .events .chip { padding: 8px 12px; }
+    .events .chip[data-id=birthday] { order: -1; } /* the birthday card first: on a phone the row scrolls, and it must not sit off screen */
     #raceBtn { padding: 8px 14px; }
     header { top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); }
     footer { bottom: calc(50px + env(safe-area-inset-bottom)); }
     .settings, #legend, #solarPanel { top: calc(100px + env(safe-area-inset-top)); }
     .settings select, .settings input[type=number], .chip select, .chip input { font-size: 16px; } /* 16px stops iOS zooming into the field */
     .settings > #where { padding: 5px 0; }
-    #info { top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); max-height: min(62dvh, calc(100dvh - 215px)); }
-    body:has(#info.on) footer { visibility: hidden; } /* the details sheet takes the bottom of the screen; the figures return when it closes */
+    #info { top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); max-height: min(70dvh, calc(100dvh - 150px)); }
+    body:has(#info.on) :is(footer, .settings) { visibility: hidden; }
+    body:has(.settings.open) footer { visibility: hidden; } /* an open bar is a sheet: the figures return when it closes */ /* the details sheet takes the bottom of the screen; the figures return when it closes */
     body:has(#info.on) .credits { visibility: hidden; }
     #info .close { width: 40px; height: 40px; top: 4px; right: 4px; font-size: 22px; }
-    .settings.open label, .settings.open summary, .settings.open .linkbtn { min-height: 36px; }
-    .settings.open .linkbtn { padding: 0 10px; }
+    .settings label, .settings summary, .settings .linkbtn { min-height: 34px; }
+    .settings .linkbtn { padding: 0 10px; }
     .settings.open select, .settings.open input[type=number] { min-height: 34px; padding: 4px 6px; }
     .settings.open input[type=checkbox] { width: 20px; height: 20px; }
     .settings.open .dtrow, .settings.open .optgrid { gap: 4px 14px; }
-    .settings.open { flex-direction: column; align-items: flex-start; gap: 2px; }
-    .settings.open > .dtpick, .settings.open > .opts { width: 100%; }
+    .settings.open > .dtpick, .settings.open > .opts { flex-basis: 100%; }
+    
     #info { left: 8px; right: 8px; bottom: 52px; max-height: 52vh; padding: 12px 14px; }
     #info h2 { font-size: 18px; } #info .dist .big { font-size: 28px; }
     #raceHud { top: 100px; padding: 8px 14px; } #raceY { font-size: 32px; }
@@ -239,11 +242,11 @@
   }
   /* short screens (phones on their side): drop the extras, keep the sky */
   @media (max-height: 520px) and (max-width: 950px) {
-    .brand, #raceBtn, .stat .caveat { display: none; }
+    .stat .caveat { display: none; }
     header { flex-direction: row; } .hdr-right { width: auto; margin-left: auto; }
     .settings, #legend, #solarPanel { top: 56px; }
     footer { bottom: 8px; left: 128px; right: 56px; } .stat { max-height: 40px; overflow: hidden; } .credits { top: auto; bottom: 8px; left: 8px; right: auto; max-height: 80dvh; overflow: auto; }
-    body:has(#info.on) footer, body:has(#solarPanel.on) footer, body:has(#info.on) .credits { visibility: hidden; }
+    body:has(#info.on) footer, body:has(#solarPanel.on) footer, body:has(#info.on) .credits, body:has(.settings.open) footer { visibility: hidden; }
     #solarPanel { max-height: calc(100dvh - 108px); overflow: auto; }
     .settings.open label, .settings.open summary, .settings.open .linkbtn { min-height: 34px; }
     .settings.open select, .settings.open input[type=number] { min-height: 32px; font-size: 16px; }
@@ -323,6 +326,7 @@
   <div id="skyNote" class="note" hidden>Catalogue positions turned by Earth's axis wobble; stars' own motion ignored (well under a degree per century).</div>
   <button id="dailyBtn" class="linkbtn" title="One star a day, the same for everyone">Star of the day</button>
   <button id="huntBtn" class="linkbtn" title="Find the stars from which Earth can be seen crossing the Sun">Transit hunt</button>
+  <button id="moreBtn" class="linkbtn" title="Pick another date and time, change place, display options" aria-expanded="false">Date &amp; options ▾</button>
   <label title="Show or hide the names of stars, planets, comets and constellations (stays on when you hide the controls)"><input type="checkbox" id="names" checked> Names</label>
   <details class="opts"><summary>Display options</summary><div class="optgrid">
   <label>Lat <input type="number" id="lat" step="0.1" min="-90" max="90"></label>
@@ -377,7 +381,12 @@
 <script type="module" src="immersive.js"></script>
 <script>
   // phones: tap the place bar to open its controls, tap the stat card to read all of it
-  document.getElementById('where').addEventListener('click', () => document.getElementById('settings').classList.toggle('open'));
+  const bar = document.getElementById('settings'), more = document.getElementById('moreBtn');
+  const sync = () => { const o = bar.classList.contains('open'); more.textContent = o ? 'Date & options ▴' : 'Date & options ▾'; more.setAttribute('aria-expanded', o); };
+  new MutationObserver(sync).observe(bar, { attributes: true, attributeFilter: ['class'] });
+  more.addEventListener('click', () => { bar.classList.toggle('open'); if (bar.classList.contains('open')) document.getElementById('dtPick').open = true; });
+  new MutationObserver(() => { if (document.getElementById('info').classList.contains('on') && (innerWidth <= 720 || innerHeight <= 520)) bar.classList.remove('open'); }).observe(document.getElementById('info'), { attributes: true, attributeFilter: ['class'] }); // the details sheet and the open bar share a phone screen: the sheet wins
+  bar.addEventListener('click', (e) => { if (!e.target.closest('button, a, label, input, select, summary, details')) bar.classList.toggle('open'); });
   document.getElementById('stat').addEventListener('click', e => { if (!e.target.closest('a,button')) e.currentTarget.classList.toggle('open'); });
 </script>
 <script type="module" src="onboarding.js"></script>

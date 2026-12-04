@@ -437,6 +437,7 @@ try {
   const guess = { 'Asia/Kolkata': [20.6, 78.9], 'Asia/Calcutta': [20.6, 78.9], 'Europe/London': [51.5, -0.1], 'America/New_York': [40.7, -74.0], 'America/Los_Angeles': [34.0, -118.2], 'Europe/Berlin': [52.5, 13.4], 'Asia/Singapore': [1.35, 103.8], 'Australia/Sydney': [-33.9, 151.2] }[tz];
   if (guess) [lat, lon] = guess;
 } catch (_) { /* keep default */ }
+try { const sv = JSON.parse(localStorage.getItem('heard-us-pos') || 'null'); if (sv && Math.abs(sv[0]) <= 90 && Math.abs(sv[1]) <= 180) [lat, lon] = sv; } catch (_) { /* no saved place */ }
 $('lat').value = lat; $('lon').value = lon;
 
 let showFaint = false;
@@ -1488,10 +1489,18 @@ renderer.domElement.addEventListener('wheel', (e) => {
 $('tonight').addEventListener('click', () => setSkyMoment(null));
 $('lat').addEventListener('change', () => { lat = +$('lat').value; updateSkyPositions(); updateWhere(); });
 $('lon').addEventListener('change', () => { lon = +$('lon').value; if (skyDate) setSkyMoment(active); else { updateSkyPositions(); updateWhere(); } });
-$('geo').addEventListener('click', () => navigator.geolocation?.getCurrentPosition((p) => {
+function applyPosition(p) { // the place stays on this device (rounded to about 1 km), never sent anywhere
   lat = +p.coords.latitude.toFixed(2); lon = +p.coords.longitude.toFixed(2);
-  $('lat').value = lat; $('lon').value = lon; updateSkyPositions(); updateWhere();
-}));
+  $('lat').value = lat; $('lon').value = lon;
+  try { localStorage.setItem('heard-us-pos', JSON.stringify([lat, lon])); } catch (_) { /* private mode */ }
+  updateSkyPositions(); if (skyDate) setSkyMoment(active); else updateWhere();
+}
+$('geo').addEventListener('click', () => navigator.geolocation?.getCurrentPosition(applyPosition, () => {}, { timeout: 15000 }));
+// default place = this device's place: ask once on arrival (the browser shows its own permission prompt; if refused, the time-zone guess stays)
+if (navigator.geolocation && !new URLSearchParams(location.search).has('drive')) {
+  const ask = () => navigator.geolocation.getCurrentPosition(applyPosition, () => {}, { maximumAge: 3600000, timeout: 15000 });
+  if (navigator.permissions?.query) navigator.permissions.query({ name: 'geolocation' }).then((r) => { if (r.state !== 'denied') ask(); }).catch(ask); else ask();
+}
 $('day').addEventListener('change', () => { showDaylight = $('day').checked; updateSkyPositions(); updateWhere(); });
 // ---------- point your phone at the sky (device orientation) ----------
 // Android Chrome gives an absolute `deviceorientationabsolute` (alpha from north); iOS Safari needs a permission tap and gives webkitCompassHeading

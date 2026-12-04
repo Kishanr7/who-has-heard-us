@@ -5,6 +5,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Changed
+- The controls are back in view, only smaller: Star of the day, Transit hunt, Names and a Date & options button sit in the compact bar; the date picker and display options open from it. The whole bar opens on a click or tap.
+- The place defaults to this device's location (the browser asks once; the place stays on the device, rounded to about 1 km). Refusing keeps the time-zone guess.
+- Phones: the Year field was hidden, so a birthday could not be entered; fixed. The Your date button is first in the row. Sheets (an open bar, a star's details) now take the screen without overlapping the figures or each other. Credits no longer run off a short desktop window. Selects and fields use the page font and dark colours in every browser.
+- tests/e2e-ui.mjs drives every control on Chrome, Safari (WebKit) and phone, tablet and desktop profiles with Playwright and checks layout, console errors and device location.
 - The place bar now says "date, games" so it is clearly clickable, and the Your date button opens it (it did nothing since the bar was collapsed).
 - Phones: fixed the Data & credits box stretching from the top of the screen over the controls; details sheet no longer covers the figures, tap targets are at least 34 px, form text is 16 px, safe-area and short landscape screens are handled. tests/ui-audit.js measures overlaps at a given screen size.
 - Phones: a much less crowded screen. One-line header, a one-line place bar that opens on tap (date picker, Star of the day, Transit hunt, options), a three-line figures card that fades out and opens on tap, one scrolling row of moments, and smaller panels, so the sky stays visible.
