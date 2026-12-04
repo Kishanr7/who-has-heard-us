@@ -797,10 +797,10 @@ function drawGlobe(ms, jd) {
 }
 // ---------- glow (bloom) per scene ----------
 const NO_BLOOM = new URLSearchParams(location.search).has('nobloom'); // debug switch
-// Multisampled buffers keep the skyline clean on desktops. Phones (coarse pointer) showed 25-31 fps with it (2x) against 68-70 fps without, so they get none and
-// rely on their high pixel density plus the Moon's own soft limb; `?msaa=0|2|4` overrides, for comparing on a device.
+// Multisampled post-processing buffers cost too much: phones fell to 25-31 fps with 2x (68-70 and later 64 without), and a Windows desktop browser showed 12 fps
+// at the lowest pixel ratio with 4x. So the default is none everywhere; the Moon's limb is softened in its shader instead. `?msaa=2|4` turns it on to compare.
 const MSAA_Q = parseInt(new URLSearchParams(location.search).get('msaa'));
-const MSAA = [0, 2, 4, 8].includes(MSAA_Q) ? MSAA_Q : (matchMedia('(pointer: coarse)').matches || innerWidth < 720 ? 0 : 4);
+const MSAA = [0, 2, 4, 8].includes(MSAA_Q) ? MSAA_Q : 0;
 function makeComposer(scene, cam, strength) {
   const c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: MSAA }));
   c.addPass(new RenderPass(scene, cam));
