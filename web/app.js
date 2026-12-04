@@ -450,8 +450,9 @@ function setSkyMoment(ev) {
   if (!ev || ev.t == null || ev.kind === 'now') { skyDate = null; }
   else {
     const d = yearToDate(ev.t);
+    if (ev.exact) { skyDate = ev.exact; skyLabel = ev.exactLabel; } else {
     skyLabel = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-    skyDate = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 22) - (lon / 15) * 3600000);
+    skyDate = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 22) - (lon / 15) * 3600000); skyLabel += ', 10 pm local sun time'; }
   }
   updateSkyPositions(); updateWhere(); solarResetClock(skyAt().getTime()); globe.viewRA = null; if (view === 'solar') updateSolar();
 }
@@ -863,27 +864,43 @@ for (const ev of events) {
   b.className = 'chip'; b.dataset.id = ev.id; b.setAttribute('aria-pressed', ev === active);
   b.textContent = ev.label + (ev.t ? ` · ${ev.id === 'atu2008' ? 2008 : new Date(ev.date).getUTCFullYear()}` : '');
   if (ev.id === 'birthday') {
-    b.textContent = 'Your birthday';
-    // three plain selects instead of the browser's date picker, whose scrolling misbehaves on many phones
-    const wrap = document.createElement('span'); wrap.className = 'dpick';
-    const mk = (label, opts) => { const el = document.createElement('select'); el.setAttribute('aria-label', label); el.add(new Option(label, '')); for (const [v, t] of opts) el.add(new Option(t, v)); wrap.appendChild(el); return el; };
-    const nowY = new Date().getFullYear();
-    const dSel = mk('Day', Array.from({ length: 31 }, (_, i) => [i + 1, i + 1]));
-    const mSel = mk('Month', MONTHS.map((m, i) => [i + 1, m]));
-    const ySel = mk('Year', Array.from({ length: nowY - 1899 }, (_, i) => [nowY - i, nowY - i]));
-    wrap.addEventListener('click', (e) => e.stopPropagation());
-    const apply = () => {
-      if (!dSel.value || !mSel.value || !ySel.value) return;
-      const y = +ySel.value, m = +mSel.value, d = +dSel.value, dt = new Date(Date.UTC(y, m - 1, d, 12));
-      if (dt.getUTCMonth() !== m - 1 || dt > new Date()) { wrap.classList.add('bad'); return; } // no 31 February, no future dates
-      wrap.classList.remove('bad');
-      ev.t = dateToYear(dt); select(ev); setSkyMoment(ev);
-    };
-    for (const el of [dSel, mSel, ySel]) el.addEventListener('change', apply);
-    b.appendChild(wrap);
+    b.textContent = 'Your date';   // opens the date and time picker in the settings box (native selects inside a button misbehave on some browsers)
   }
-  b.addEventListener('click', () => { if (ev.t != null) { select(ev); setSkyMoment(ev); } else b.querySelector('select')?.focus(); });
+  b.addEventListener('click', () => { if (ev.t != null) { select(ev); setSkyMoment(ev); } else { const dp = $('dtPick'); dp.open = true; dp.scrollIntoView?.({ block: 'nearest' }); $('dtD').focus(); } });
   evBar.appendChild(b);
+}
+// ---------- date and time picker ----------
+{
+  const D = $('dtD'), M = $('dtM'), Y = $('dtY'), H = $('dtH'), Mi = $('dtMin'), Z = $('dtZ'), msg = $('dtMsg'), pad = (n) => String(n).padStart(2, '0');
+  for (let i = 1; i <= 31; i++) D.add(new Option(i, i));
+  MONTHS.forEach((m, i) => M.add(new Option(m, i + 1)));
+  for (let i = 0; i < 24; i++) H.add(new Option(pad(i), i));
+  for (let i = 0; i < 60; i++) Mi.add(new Option(pad(i), i));
+  const fill = (d) => { D.value = d.getDate(); M.value = d.getMonth() + 1; Y.value = d.getFullYear(); H.value = d.getHours(); Mi.value = d.getMinutes(); };
+  fill(new Date());
+  const zoneName = Intl.DateTimeFormat().resolvedOptions().timeZone || 'device';
+  Z.options[0].text = `Your device's time zone (${zoneName})`;
+  const apply = () => {
+    const y = Math.round(+Y.value), m = +M.value, d = +D.value, h = +H.value, mi = +Mi.value, z = Z.value;
+    msg.classList.remove('bad');
+    if (!(y >= 1900 && y <= 2100)) { msg.textContent = 'Choose a year from 1900 to 2100.'; msg.classList.add('bad'); return; }
+    const chk = new Date(Date.UTC(y, m - 1, d, h, mi));
+    if (chk.getUTCMonth() !== m - 1 || chk.getUTCDate() !== d) { msg.textContent = 'That day does not exist in that month.'; msg.classList.add('bad'); return; }
+    let dt, how;
+    if (z === 'device') { dt = new Date(y, m - 1, d, h, mi); how = zoneName; }
+    else if (z === 'utc') { dt = chk; how = 'UTC'; }
+    else { dt = new Date(chk.getTime() - (lon / 15) * 3600000); how = 'sun time at the place'; }
+    skyLabelFor(dt, y, m, d, h, mi, how);
+  };
+  function skyLabelFor(dt, y, m, d, h, mi, how) {
+    const label = `${d} ${MONTHS[m - 1]} ${y}, ${pad(h)}:${pad(mi)} (${how})`;
+    const bd = events.find((e) => e.id === 'birthday');
+    if (dt <= new Date() && bd) { bd.t = dateToYear(dt); bd.exact = dt; bd.exactLabel = label; select(bd); setSkyMoment(bd); msg.textContent = `UTC ${dt.toISOString().slice(0, 16).replace('T', ' ')}. Signals sent from this date on are counted below.`; }
+    else { skyDate = dt; skyLabel = label; updateSkyPositions(); updateWhere(); solarResetClock(dt.getTime()); globe.viewRA = null; if (view === 'solar') updateSolar(); msg.textContent = `UTC ${dt.toISOString().slice(0, 16).replace('T', ' ')}. A date in the future: the sky only, no signals counted.`; }
+  }
+  $('dtGo').addEventListener('click', apply);
+  for (const el of [D, M, H, Mi, Z]) el.addEventListener('change', apply);
+  Y.addEventListener('change', apply); Y.addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(); });
 }
 function select(ev) {
   active = ev;
@@ -1243,7 +1260,7 @@ $('clouds').addEventListener('change', () => { sky.cloudMesh.visible = $('clouds
 $('mw').addEventListener('change', () => { showMW = $('mw').checked; if (glowMesh) glowMesh.visible = showMW; });
 function updateWhere() {
   const place = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
-  if (skyDate) $('where').textContent = `The sky on ${skyLabel}, 10 pm local sun time · ${place}`;
+  if (skyDate) $('where').textContent = `The sky on ${skyLabel} · ${place}`;
   else $('where').textContent = `Your sky at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${place}`;
   if (bodies.sun.alt > 0) $('where').textContent += ' · Daytime sky';
   $('tonight').hidden = !skyDate;
