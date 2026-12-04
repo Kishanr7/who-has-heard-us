@@ -534,7 +534,8 @@ function updateAtmosphere() {
   sky.light.amb.value.set(0.022, 0.030, 0.042).lerp(new THREE.Vector3(0.050, 0.062, 0.085), day);
   if (alt > -4) { // the Sun is the main light on the landscape
     const e = Math.max(0, Math.sin(Math.max(alt, 0) * DEG)) ** 0.6 * 0.07 * Math.min(1, (alt + 4) / 6);
-    sky.light.moonDir.value.copy(bodies.sun.dir); sky.light.moonCol.value.set(1.0, 0.82 + 0.15 * Math.min(1, alt / 25), 0.62 + 0.38 * Math.min(1, alt / 25)).multiplyScalar(e);
+    const tn = sky.sunTint || [1, 1, 1]; // the same air-mass reddening as the Sun's disc, so sunrise and sunset light the land orange
+    sky.light.moonDir.value.copy(bodies.sun.dir); sky.light.moonCol.value.set(tn[0], tn[1], Math.max(0.2, tn[2])).multiplyScalar(e);
   }
 }
 function updateBodies(now, lst, phi) {
@@ -558,6 +559,7 @@ function updateBodies(now, lst, phi) {
     // the lower limb more than the upper, so the disc is squashed vertically (apparent height = 2 r - (R(alt - r) - R(alt + r)))
     const X = airmass(altR / DEG), fr = Math.pow(10, -0.4 * (EXT_R - EXT_V) * X), fb = Math.pow(10, -0.4 * (EXT_B - EXT_V) * X), fm = Math.max(fr, 1, fb);
     const tint = [fr / fm, 1 / fm, fb / fm].map((x) => Math.max(0.12, Math.pow(x, 0.4)));
+    if (key === 'sun') sky.sunTint = tint;
     if (key === 'sun') body.mesh.material.color.setRGB(1.9 * tint[0], 1.75 * tint[1], 1.35 * tint[2]); else body.mesh.material.uniforms.uTint.value.set(tint[0], tint[1], tint[2]);
     const a = alt / DEG, r = body.rad / DEG, sq = 1 - (refractionDeg(a - r) - refractionDeg(a + r)) / (2 * r);
     body.mesh.scale.y = body.mesh.scale.x * Math.max(0.6, Math.min(1, sq));
