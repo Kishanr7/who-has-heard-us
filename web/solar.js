@@ -123,7 +123,18 @@ export function planetsInSky(jd) {
     const p = P[name].xyz, g = [p[0] - E[0], p[1] - E[1], p[2] - E[2]], delta = Math.hypot(...g), r = Math.hypot(...p);
     const x = g[0], y = g[1] * Math.cos(eps) - g[2] * Math.sin(eps), z = g[1] * Math.sin(eps) + g[2] * Math.cos(eps);
     const i = Math.acos(Math.max(-1, Math.min(1, (r * r + delta * delta - R * R) / (2 * r * delta)))) / DEG;
-    out.push({ name, ra: ((Math.atan2(y, x) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI), dec: Math.asin(z / delta), mag: MAG_V0[name][0] + 5 * Math.log10(r * delta) + MAG_V0[name][1](i), distAU: delta });
+    out.push({ name, ra: ((Math.atan2(y, x) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI), dec: Math.asin(z / delta), mag: MAG_V0[name][0] + 5 * Math.log10(r * delta) + MAG_V0[name][1](i), distAU: delta, sunEq: (() => { const q = [-p[0], -p[1], -p[2]], l = Math.hypot(...q); return [q[0] / l, (q[1] * Math.cos(eps) - q[2] * Math.sin(eps)) / l, (q[1] * Math.sin(eps) + q[2] * Math.cos(eps)) / l]; })() });
   }
   return out;
+}
+
+// Mars's orientation: IAU/WGCCRE 2009 pole and prime meridian (the values in NAIF's pck00008: pole RA 317.68143 - 0.1061 T, Dec 52.88650 - 0.0609 T, prime meridian
+// W = 176.630 + 350.89198226 d, T in Julian centuries and d in days from J2000). Returns the body-fixed x (prime meridian at 0), y and z (north pole) axes
+// as unit vectors in J2000 equatorial coordinates: R = Rz(RA + 90) Rx(90 - Dec) Rz(W).
+export function marsAxes(jd) {
+  const d = jd - 2451545.0, T = d / 36525, a = (317.68143 - 0.1061 * T + 90) * DEG, b = (90 - (52.88650 - 0.0609 * T)) * DEG, w = (176.630 + 350.89198226 * d) * DEG;
+  const Rz = (t) => [[Math.cos(t), -Math.sin(t), 0], [Math.sin(t), Math.cos(t), 0], [0, 0, 1]], Rx = (t) => [[1, 0, 0], [0, Math.cos(t), -Math.sin(t)], [0, Math.sin(t), Math.cos(t)]];
+  const mul = (A, B) => A.map((r) => [0, 1, 2].map((j) => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
+  const R = mul(mul(Rz(a), Rx(b)), Rz(w));
+  return { x: [R[0][0], R[1][0], R[2][0]], y: [R[0][1], R[1][1], R[2][1]], z: [R[0][2], R[1][2], R[2][2]] };
 }

@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Mars as a real globe: when you zoom in enough that Mars is at least about 24 pixels across, it becomes a lit sphere wearing the Viking colorized global map (NASA/JPL/USGS, public domain; reduced to 2048 x 1024, 473 KB), turned by its IAU pole and prime meridian (pole RA 317.68143, Dec 52.88650, W = 176.630 + 350.89198226 d, the 2009 values in NAIF's pck00008) and lit from the Sun's true direction as seen from Mars, so its phase is right (in December 2026 it is nearly full, close to the Sun's far side). Checked: the pole axis reproduces the published RA and Dec; the map's orientation was confirmed against Olympus Mons, Valles Marineris and Hellas. NOT checked: which longitude faces you on a given date (no independent source consulted), and the 2009 pole values are older than the latest IAU set (a fraction of a degree). The map is false colour with baked-in Viking shading and is not a photograph; no clouds, dust storms or seasonal caps. Only Mars so far; the other planets stay flat discs. Mars also hides behind the mountains when it is low, as it should.
+
 ## [0.34.0] - 2026-12-05
 
 ### Added
