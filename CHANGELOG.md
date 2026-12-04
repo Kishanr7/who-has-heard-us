@@ -4,6 +4,13 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+- "Your day": picking a birthday (or any past date) now opens a panel with facts computed for that moment: weekday, days old, the Moon's phase, how lit it was and its sign, the Sun's sign (Western tropical zodiac, with a plain note that astrology is not astronomy and that signs on the exact border are flagged), the naked-eye star whose light reaching us now left it about when you were born (distance in light-years = your age), and the signal's reach. A "Share this as a picture" button makes the card (it now carries the weekday, Moon and Sun sign and the starlight fact). An optional button asks Wikipedia's "on this day" service for events on the same month and day in the nearest years to yours; only the month and day are sent, only when you press it, and the text is credited (CC BY-SA 4.0).
+- The date picker's Clock list now defaults to this device's time zone by name, then UTC, sun time at the place, and every other time zone; wall-clock time converts correctly across daylight saving (checked: 06:30 on 14 March 1998 is 05:30 UTC in Berlin and 11:30 UTC in New York).
+
+### Changed
+- The signal-spreading race is calmer: its button is a small quiet pill, the other boxes fade out while it plays so the picture is the whole screen, and its readout no longer lingers when you leave the From-above view. The bottom boxes are smaller and sit lower.
+
 ## [0.38.0] - 2026-12-04
 
 ### Added
