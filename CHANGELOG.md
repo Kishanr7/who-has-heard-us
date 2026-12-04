@@ -4,6 +4,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-04
+
 ### Changed
 - A sharper Moon: the surface picture is now built from the USGS/NASA Clementine 750 nm global albedo mosaic (118 m per pixel, listed as public domain by USGS), reprojected to a 2048 px disc (the old one was 1024 px). It sits exactly on the LOLA relief map (the old picture was a little tilted against it), so terminator shading lines up better. Limits, stated: it is grayscale (the faint colour of the old picture is gone, replaced by a light warm tint), the mosaic's exposure seams (strips thinner than about 3 degrees running along rows and columns) are divided out, by at most 18%, which also removes any real feature that thin and long (some rays and rilles may be slightly softened); a gentle tone curve tames the bright southern highlands; the polar edges are filled from the nearest valid data; and brightness is adjusted by eye, not photometric. Only the near-side half was read (about 2 GB streamed, nothing stored).
 
