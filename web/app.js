@@ -423,9 +423,9 @@ const bodies = {
   sun: { mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.75, 1.35) })), dir: new THREE.Vector3(0, -1, 0), alt: -1 },
   moon: {
     mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
-      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
+      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uShine: { value: 0 } },
       vertexShader: 'varying vec3 vN; void main(){ vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform vec3 uSun; uniform vec3 uTint; varying vec3 vN; void main(){ float l = max(dot(normalize(vN), uSun), 0.0); gl_FragColor = vec4(vec3(0.86, 0.84, 0.78) * uTint * (0.02 + 0.98 * l), 1.0); }',
+      fragmentShader: 'uniform vec3 uSun; uniform vec3 uTint; uniform float uShine; varying vec3 vN; void main(){ float l = max(dot(normalize(vN), uSun), 0.0); vec3 c = vec3(0.86, 0.84, 0.78) * uTint * (0.02 + 0.98 * l); c += vec3(0.50, 0.62, 0.95) * 0.025 * uShine * (1.0 - smoothstep(0.0, 0.25, l)); gl_FragColor = vec4(c, 1.0); }',
     })), dir: new THREE.Vector3(0, -1, 0), alt: -1,
   },
 };
@@ -572,6 +572,7 @@ function updateBodies(now, lst, phi) {
   sky.light.moonDir.value.copy(bodies.moon.dir); sky.light.moonCol.value.set(0.78, 0.86, 1.0).multiplyScalar(0.05 * mu);
   updateAtmosphere();
   bodies.moon.mesh.material.uniforms.uSun.value.copy(bodies.sun.dir); // Sun's direction lights the Moon's phase
+  bodies.moon.mesh.material.uniforms.uShine.value = Math.pow(1 - moon.illum, 1.5);   // earthshine: the Earth seen from the Moon is nearly full when the Moon is new
 }
 function updateSkyStyle() {
   const g = sky.stars.geometry.attributes, rg = sky.rings.geometry.attributes;

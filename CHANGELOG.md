@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.24.0] - 2026-12-05
+
+### Added
+- Earthshine: the dark part of a crescent Moon now glows faintly blue-grey, as sunlight reflected by the Earth lights it. Strength follows the Earth's phase seen from the Moon (nearly full when the Moon is new): `(1 - lit fraction)^1.5`, at most about 1/35 of the sunlit brightness at the darkest. This is a display value chosen to look plausible, not a computed albedo (real earthshine varies with Earth's cloud cover and the season, roughly 1/100 to 1/1000 of the sunlit part for a thin crescent in a dark sky). No Moon surface texture yet.
+
 ## [0.23.0] - 2026-12-05
 
 ### Changed
