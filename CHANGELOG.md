@@ -4,6 +4,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+- Picking today, or any date less than about 4 years back, no longer opens a "Your day" card that says you are 0 days old and that the signal has passed 0 stars. The panel only opens by itself when the signal has gone past the nearest star (Proxima Centauri, 4.2 light-years); for recent dates the bottom box says how far a signal sent then has got (in light-hours, light-days or light-years) and when it reaches Proxima, and the panel, if opened, is titled "This day" without the share button.
+
 ## [0.39.0] - 2026-12-04
 
 ### Added

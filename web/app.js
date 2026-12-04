@@ -1066,7 +1066,7 @@ for (const ev of events) {
   function skyLabelFor(dt, y, m, d, h, mi, how) {
     const label = `${d} ${MONTHS[m - 1]} ${y}, ${pad(h)}:${pad(mi)} (${how})`;
     const bd = events.find((e) => e.id === 'birthday');
-    if (dt <= new Date() && bd) { bd.t = dateToYear(dt); bd.exact = dt; bd.exactLabel = label; bd.ymd = [y, m, d]; bd.wiki = null; select(bd); setSkyMoment(bd); showYourDay(bd); msg.textContent = `UTC ${dt.toISOString().slice(0, 16).replace('T', ' ')}. Signals sent from this date on are counted below.`; }
+    if (dt <= new Date() && bd) { bd.t = dateToYear(dt); bd.exact = dt; bd.exactLabel = label; bd.ymd = [y, m, d]; bd.wiki = null; select(bd); setSkyMoment(bd); if (nowYear() - bd.t >= nearestStarLy) showYourDay(bd); msg.textContent = `UTC ${dt.toISOString().slice(0, 16).replace('T', ' ')}. Signals sent from this date on are counted below.`; }
     else { skyDate = dt; skyLabel = label; updateSkyPositions(); updateWhere(); solarResetClock(dt.getTime()); globe.viewRA = null; if (view === 'solar') updateSolar(); msg.textContent = `UTC ${dt.toISOString().slice(0, 16).replace('T', ' ')}. A date in the future: the sky only, no signals counted.`; }
   }
   $('dtGo').addEventListener('click', apply);
@@ -1106,6 +1106,8 @@ function refresh() {
     const ti = starIndexByName.get(ev.target), a = arrival(ti, ev);
     const [dLo, dHi] = ev.targetDistanceLy; const lo = ev.t + dLo, hi = ev.t + dHi; // sourced distance range (events.json)
     $('stat').innerHTML = `${ev.blurb} The message is now <b>${radius.toFixed(1)} light-years</b> out. It reaches ${ev.target} somewhere <b>between ${Math.round(lo)} and ${Math.round(hi)}</b>.<span class="caveat">${ev.caveat}</span>`;
+  } else if (ev.id === 'birthday' && ev.exact && radius < nearestStarLy) {
+    $('stat').innerHTML = `A signal sent on that date has gone <b>${fmtLightDist(radius)}</b> from Earth. That is still inside our own neighbourhood: it has not reached any star yet. The nearest, ${nearestStarName} (4.2 light-years), gets it around <b>${Math.round(nowYear() + nearestStarLy - radius)}</b>.`;
   } else {
     const L = st.latest >= 0 ? ` Most recently: <b>${S.name[st.latest]}</b> (${fmtWhen(st.latestT, (S.d84[st.latest] - S.d16[st.latest]) || null)}).` : '';
     const edge = radius >= NEAR_LY - 0.05 ? ' <span class="caveat">Our star census is complete only out to 130 light-years, so we stop counting there.</span>' : '';
@@ -1574,6 +1576,8 @@ $('play').addEventListener('click', () => {
 // ---------- "your day": facts computed for the moment you picked, and a picture to share (made on this device; nothing is uploaded) ----------
 const SIGNS = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
 const SIGN_GLYPH = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
+const nearestStarLy = 4.25, nearestStarName = 'Proxima Centauri'; // the nearest star to the Sun, 4.24 light-years (the catalogue's own distances for the very brightest neighbours are not as good)
+const fmtLightDist = (ly) => { const days = ly * 365.25; return days < 1 ? `${Math.max(1, Math.round(days * 24))} light-hours` : days < 60 ? `${days.toFixed(0)} light-days` : `${ly.toFixed(2)} light-years`; };
 const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function signOf(lon) { const k = Math.floor(lon / 30) % 12, into = lon - Math.floor(lon / 30) * 30; return { k, name: SIGNS[k], edge: into < 0.5 ? SIGNS[(k + 11) % 12] : into > 29.5 ? SIGNS[(k + 1) % 12] : null }; }
 function dayFacts(ev) {
@@ -1592,21 +1596,21 @@ async function loadWiki(ev) { // opt-in: asks Wikipedia's "on this day" service 
   ev.wiki = (j.events || []).filter((e) => e.text && e.year).sort((a, b) => Math.abs(a.year - y) - Math.abs(b.year - y)).slice(0, 3).map((e) => ({ year: e.year, text: e.text }));
 }
 function showYourDay(ev) {
-  const f = dayFacts(ev), sg = (x) => `${SIGN_GLYPH[x.k]} ${x.name}${x.edge ? ` (right on the border with ${x.edge})` : ''}`;
+  const f = dayFacts(ev), recent = f.radius < nearestStarLy, sg = (x) => `${SIGN_GLYPH[x.k]} ${x.name}${x.edge ? ` (right on the border with ${x.edge})` : ''}`;
   const sd = f.star ? `${S.name[f.star.i]} (${S.d50[f.star.i].toFixed(S.d50[f.star.i] < 100 ? 1 : 0)} light-years)` : null;
   const wiki = ev.wiki ? `<h3>On this date in history</h3>${ev.wiki.map((e) => `<p class="explain"><b>${e.year}</b> ${escHtml(e.text)}</p>`).join('')}<p class="muted fine">From Wikipedia (CC BY-SA 4.0), shown for the same month and day in the nearest years to yours.</p>` : '<p><button class="linkbtn" id="bdWiki">Add what happened on this date (asks Wikipedia)</button></p>';
   selected = null; placeMarker();
-  $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>Your day</h3><p class="where">${f.wd} ${f.date}</p>
-    <p class="explain">You are about <b>${fmtNum(f.days)}</b> days old. The Moon was <b>${f.phase}</b> (${f.illum}% lit, about ${f.moonAge.toFixed(0)} days into its cycle) and in <b>${sg(f.moonSign)}</b>. The Sun was in <b>${sg(f.sun)}</b> in the Western (tropical) zodiac, the sign system that astrology uses; the constellation the Sun was actually in differs by about one sign today.</p>
-    ${sd ? `<p class="explain">The light of <b>${sd}</b> that you can see tonight left that star at about the time you were born.</p>` : ''}
-    <p class="explain">A signal sent from Earth that day has gone <b>${f.radius.toFixed(0)}</b> light-years and passed <b>${fmtNum(f.st.all)}</b> stars, <b>${fmtNum(f.st.planetSys)}</b> with known planets (passed, not necessarily heard).</p>
-    ${wiki}<p><button id="bdShare" class="shareBtn">Share this as a picture</button></p>
+  $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>${recent ? 'This day' : 'Your day'}</h3><p class="where">${f.wd} ${f.date}</p>
+    <p class="explain">${f.days < 1 ? 'That is today.' : recent ? `That was <b>${fmtNum(f.days)}</b> days ago.` : `You are about <b>${fmtNum(f.days)}</b> days old.`} The Moon was <b>${f.phase}</b> (${f.illum}% lit, about ${f.moonAge.toFixed(0)} days into its cycle) and in <b>${sg(f.moonSign)}</b>. The Sun was in <b>${sg(f.sun)}</b> in the Western (tropical) zodiac, the sign system that astrology uses; the constellation the Sun was actually in differs by about one sign today.</p>
+    ${sd && !recent ? `<p class="explain">The light of <b>${sd}</b> that you can see tonight left that star at about the time you were born.</p>` : ''}
+    ${recent ? `<p class="explain">A signal sent from Earth then has gone <b>${fmtLightDist(f.radius)}</b>: it has not reached any star yet. The nearest, ${nearestStarName} (4.2 light-years), gets it around <b>${Math.round(nowYear() + nearestStarLy - f.radius)}</b>. Pick an earlier date, such as a birthday, to see how many stars its signal has passed.</p>` : `<p class="explain">A signal sent from Earth that day has gone <b>${f.radius.toFixed(0)}</b> light-years and passed <b>${fmtNum(f.st.all)}</b> stars, <b>${fmtNum(f.st.planetSys)}</b> with known planets (passed, not necessarily heard).</p>`}
+    ${recent ? '' : wiki}${recent ? '' : '<p><button id="bdShare" class="shareBtn">Share this as a picture</button></p>'}
     <p class="muted fine">Moon and Sun positions from the Meeus series used elsewhere on this page (the Moon's sign is good to about half a degree). Astrology is not astronomy: the signs are a convention, not a measurement of anything about you.</p>`;
   $('info').classList.add('on'); $('info').querySelector('.close').onclick = () => $('info').classList.remove('on');
 }
 async function birthdayCard() {
   const ev = events.find((e) => e.id === 'birthday'); if (!ev || !ev.exact) return;
-  const f = dayFacts(ev), W = 1080, Hh = 1440, st = f.st;
+  const f = dayFacts(ev), W = 1080, Hh = 1440, st = f.st; if (f.radius < nearestStarLy) return;
   const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d');
   g.fillStyle = '#03050b'; g.fillRect(0, 0, W, Hh);
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
