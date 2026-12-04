@@ -199,6 +199,8 @@
   .settings select, .settings input[type=number] { font-family: inherit; color: var(--ink); background: #0c1222; border: 1px solid #2a3558; border-radius: 6px; color-scheme: dark; }
   .dtrow input[type=number] { width: 6.5em; }
   .dtrow select, .dtrow input { min-height: 30px; } #info .close { width: 32px; height: 32px; top: 6px; right: 8px; }
+  @media (max-width: 1250px), (max-height: 520px) { body:has(.credits[open]) footer { visibility: hidden; } }
+  @media (max-width: 720px), (max-height: 520px) { body:has(.credits[open]) .settings { visibility: hidden; } }
   /* phones: keep the sky visible. One-line header, a one-line place bar that opens on tap, a short stat card, one scrolling row of moments. */
   @media (max-width: 720px) {
     header { top: 8px; left: 8px; right: 8px; gap: 6px; }
@@ -228,7 +230,7 @@
     .settings, #legend, #solarPanel { top: calc(100px + env(safe-area-inset-top)); }
     .settings select, .settings input[type=number], .chip select, .chip input { font-size: 16px; } /* 16px stops iOS zooming into the field */
     .settings > #where { padding: 5px 0; }
-    #info { top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); max-height: min(70dvh, calc(100dvh - 150px)); }
+    #info { top: auto; width: auto; bottom: calc(12px + env(safe-area-inset-bottom)); max-height: min(70dvh, calc(100dvh - 150px)); }
     body:has(#info.on) :is(footer, .settings) { visibility: hidden; }
     body:has(.settings.open) footer { visibility: hidden; } /* an open bar is a sheet: the figures return when it closes */ /* the details sheet takes the bottom of the screen; the figures return when it closes */
     body:has(#info.on) .credits { visibility: hidden; }
@@ -245,10 +247,18 @@
     #raceHud { top: 100px; padding: 8px 14px; } #raceY { font-size: 32px; }
     #toast { top: 60px; font-size: 12.5px; }
   }
+  @media (max-width: 720px) { .settings.open { max-height: calc(100dvh - 160px); } }
+  @media (max-width: 720px) and (max-height: 700px) { body:has(#solarPanel.on) footer { visibility: hidden; } }
+  @media (max-width: 360px) {
+    .views button { font-size: 11.5px; padding: 7px 2px; min-width: 0; } .views { min-width: 0; } .hdr-right { min-width: 0; }
+    .eye { width: 34px; flex: none; } .hdr-right #helpBtn { width: 34px; height: 34px; flex: none; }
+    .brand h1 { font-size: 14px; white-space: nowrap; }
+  }
   /* short screens (phones on their side): drop the extras, keep the sky */
-  @media (max-height: 520px) and (max-width: 950px) {
+  @media (max-height: 520px) and (max-width: 950px) and (orientation: landscape) {
     .stat .caveat { display: none; }
-    .settings.open { width: min(600px, 62%); }
+    .settings.open { width: min(600px, 62%); max-height: calc(100dvh - 110px); }
+    #legend { font-size: 10.5px; gap: 2px; padding: 6px 10px; } #legend > span:last-child { display: none; }
     header { flex-direction: row; } .hdr-right { width: auto; margin-left: auto; }
     .settings, #legend, #solarPanel { top: 56px; }
     footer { bottom: 8px; left: 128px; right: 56px; } .stat { max-height: 40px; overflow: hidden; } .credits { top: auto; bottom: 8px; left: 8px; right: auto; max-height: 80dvh; overflow: auto; }
