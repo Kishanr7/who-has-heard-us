@@ -111,17 +111,18 @@ renderer.localClippingEnabled = true; // lets constellation lines be cut off at 
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 $('scene').appendChild(renderer.domElement);
-const DPR = renderer.getPixelRatio();
+const DPR = renderer.getPixelRatio();          // the nominal ratio: point sizes are written in units of it (see PXS)
+const PXS = { value: 1 };                       // current renderer pixel ratio / DPR; point shaders multiply by it so stars keep their on-screen size when the ratio drops
 
 const starVert = `
   attribute vec3 color; attribute float size; attribute float alpha; attribute float reached; attribute float seed;
-  uniform float uTime; uniform float uTwinkle;
+  uniform float uTime; uniform float uTwinkle; uniform float uPxScale;
   varying vec3 vColor; varying float vAlpha; varying float vReached;
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
     float tw = 1.0 + uTwinkle * 0.12 * sin(uTime * (1.3 + seed * 2.1) + seed * 40.0);
-    gl_PointSize = size * tw;
+    gl_PointSize = size * tw * uPxScale;
     vColor = color; vAlpha = alpha; vReached = reached;
   }`;
 const starFrag = `
@@ -151,7 +152,7 @@ function starMaterial(frag) {
   return new THREE.ShaderMaterial({
     vertexShader: starVert, fragmentShader: frag, transparent: true, depthWrite: false,
     blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uTwinkle: { value: reduceMotion ? 0 : 1 }, uRing: { value: new THREE.Color('#7fd6ff') }, uTint: { value: 0 } },
+    uniforms: { uPxScale: PXS, uTime: { value: 0 }, uTwinkle: { value: reduceMotion ? 0 : 1 }, uRing: { value: new THREE.Color('#7fd6ff') }, uTint: { value: 0 } },
   });
 }
 function makePoints(count, frag) {
@@ -1376,8 +1377,33 @@ function fpsTick() {
   const now = performance.now(); fpsAcc.calls = renderer.info.render.calls; fpsAcc.tris = renderer.info.render.triangles; renderer.info.reset(); fpsAcc.worst = Math.max(fpsAcc.worst, now - fpsAcc.last); fpsAcc.last = now; fpsAcc.n++;
   if (now - fpsAcc.t0 > 1000) { fpsBox.textContent = `${Math.round(fpsAcc.n * 1000 / (now - fpsAcc.t0))} fps, worst ${Math.round(fpsAcc.worst)} ms, ${fpsAcc.calls} calls, ${(fpsAcc.tris / 1e6).toFixed(2)} M tris (one frame), ratio ${renderer.getPixelRatio()}`; fpsAcc.n = 0; fpsAcc.t0 = now; fpsAcc.worst = 0; }
 }
+// adaptive pixel ratio: if frames run slow, draw fewer pixels (down to 0.7 of the screen's ratio, never below 0.75 device pixels per CSS pixel),
+// then creep back up after a long calm spell. A 60 Hz screen caps the frame rate, so a fast frame says little: raises wait 12 s, and wait
+// twice as long again after each raise that had to be undone. `?pr=1.5` fixes the ratio; ?drive (scripted checks) and hidden tabs never adapt.
+const PR_FIXED = parseFloat(new URLSearchParams(location.search).get('pr'));
+const adapt = { pr: DPR, min: Math.max(0.75, DPR * 0.7), acc: 0, n: 0, last: performance.now(), calmSince: performance.now(), wait: 12000, raisedAt: 0 };
+function setPR(pr) {
+  adapt.pr = Math.max(0.5, Math.min(DPR, pr)); renderer.setPixelRatio(adapt.pr); renderer.setSize(innerWidth, innerHeight);
+  sky.composer?.setPixelRatio(adapt.pr); space.composer?.setPixelRatio(adapt.pr);
+  PXS.value = adapt.pr / DPR; starTiles.shared.uPx.value = Math.min(devicePixelRatio, 2);
+}
+if (PR_FIXED > 0) setPR(PR_FIXED);
+function adaptTick() {
+  const now = performance.now(), dt = now - adapt.last; adapt.last = now;
+  if (DRIVE || document.hidden || dt > 250) { adapt.acc = 0; adapt.n = 0; adapt.calmSince = now; return; }
+  adapt.acc += dt; adapt.n++;
+  if (adapt.acc < 1000) return;
+  const avg = adapt.acc / adapt.n; adapt.acc = 0; adapt.n = 0;
+  if (avg > 22 && adapt.pr > adapt.min + 0.01) {                          // under about 45 fps: lower by 15%
+    if (now - adapt.raisedAt < 4000) adapt.wait = Math.min(adapt.wait * 2, 192000);
+    setPR(Math.max(adapt.min, adapt.pr * 0.85)); adapt.calmSince = now;
+  } else if (avg < 19 && adapt.pr < DPR - 0.01 && now - adapt.calmSince > adapt.wait) {
+    setPR(Math.min(DPR, adapt.pr * 1.1)); adapt.calmSince = now; adapt.raisedAt = now;
+  }
+}
 function frame() {
   if (FPS) fpsTick();
+  if (!(PR_FIXED > 0)) adaptTick();
   fitToWindow();
   const dt = clock.getDelta(), t = clock.elapsedTime;
   for (const m of [sky.stars.material, space.stars.material]) m.uniforms.uTime.value = t;
@@ -1408,5 +1434,5 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();

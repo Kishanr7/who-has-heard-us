@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.22.0] - 2026-12-05
+
+### Added
+- Adaptive pixel ratio: when frames take longer than about 22 ms (under roughly 45 fps) for a second, the page draws 15% fewer pixels (never below 70% of the screen's ratio, and never below 0.75 device pixels per CSS pixel); after 12 s of calm it creeps back up by 10% steps, waiting twice as long after each raise that had to be undone (a 60 Hz screen caps the frame rate, so a fast frame says little about spare capacity). The canvas, the bloom buffers and the star sizes follow, so stars keep their on-screen size. `?pr=1.5` fixes the ratio for testing; scripted `?drive` checks and hidden tabs never adapt. The `?fps` box already shows the current ratio.
+- Under the hood: point sizes are written for the screen's nominal ratio and now multiplied by one shared scale in the shader (before, the ratio was baked into them).
+- Not verified: the controller's behaviour on a real slow phone (the browser pane throttles animation frames, so only the resize path was checked: a 0.7 step shrank the canvas from 1280x960 to 896x672 with star appearance unchanged). Please send `?fps` numbers and say whether the picture softens.
+
 ## [0.21.0] - 2026-12-05
 
 ### Added
