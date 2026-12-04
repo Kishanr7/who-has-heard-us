@@ -15,7 +15,7 @@ import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
 import { lookFromOrientation } from './orient.js';
 import { buildTerrain, terrainChunks, heightGrid, GRID, UNIT_M, EYE_M } from './terrain.js';
 import { msRadius } from './radius.js';
-import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, planetsInSky, marsAxes, orbitalSpeedKmS, gmstDeg, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
+import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, planetsInSky, bodyAxes, orbitalSpeedKmS, gmstDeg, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -528,17 +528,36 @@ sky.planets = (() => {
   return { pts, shown: [] };
 })();
 // point size: the brightness-based dot, or the planet's true angular diameter when the view is zoomed enough that it is larger (telescope)
-// Mars as a textured, lit globe once it is big enough on screen (telescope): USGS/NASA Viking colorized mosaic, oriented with the IAU pole and prime meridian
-const marsTex = new THREE.TextureLoader().load('assets/mars.jpg'); marsTex.colorSpace = THREE.SRGBColorSpace; marsTex.anisotropy = 4;
-sky.mars = { eq: null, sunEq: null, mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false,
-  uniforms: { uMap: { value: marsTex }, uX: { value: new THREE.Vector3(1, 0, 0) }, uY: { value: new THREE.Vector3(0, 1, 0) }, uZ: { value: new THREE.Vector3(0, 0, 1) }, uSun: { value: new THREE.Vector3(0, 1, 0) } },
-  vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'varying vec3 vN; varying vec3 vV; uniform sampler2D uMap; uniform vec3 uX; uniform vec3 uY; uniform vec3 uZ; uniform vec3 uSun; void main(){ vec3 n = normalize(vN); float lon = atan(dot(n, uY), dot(n, uX)), lat = asin(clamp(dot(n, uZ), -1.0, 1.0)); vec3 alb = texture2D(uMap, vec2(lon / 6.2831853 + 0.5, lat / 3.14159265 + 0.5)).rgb; float lit = smoothstep(-0.02, 0.18, dot(n, uSun)); float rim = dot(n, normalize(vV)); gl_FragColor = vec4(alb * (0.012 + 1.3 * lit), smoothstep(0.0, max(fwidth(rim) * 1.5, 1e-4), rim)); }' })) };
-sky.mars.mesh.visible = false; sky.mars.mesh.renderOrder = 2; sky.scene.add(sky.mars.mesh);
-function updateMars() { // axes and Sun direction are J2000 equatorial; celestial.matrix turns them into scene coordinates
-  const m = sky.mars; if (!m.eq) return; const u = m.mesh.material.uniforms, c = (v, out) => out.set(v[0], v[1], v[2]).applyMatrix4(celestial.matrix).normalize();
-  c(m.eq.x, u.uX.value); c(m.eq.y, u.uY.value); c(m.eq.z, u.uZ.value); c(m.sunEq, u.uSun.value);
+// Planets as textured, lit globes once they are big enough on screen (telescope). Mars: USGS/NASA Viking colorized mosaic; Jupiter: Cassini cylindrical map (a snapshot from
+// December 2000). Both are oriented with the IAU pole and prime meridian and lit from the Sun's true direction as seen from the planet, so the phase is right.
+const GLOBE_MAPS = { Mars: 'assets/mars.jpg', Jupiter: 'assets/jupiter.jpg', Saturn: null }, GLOBE_GAIN = { Mars: 1.3, Jupiter: 0.5, Saturn: 0.32 }; // display brightness (Jupiter's pale clouds would otherwise blow out in the glow pass)
+const globeVS = 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const globeFS = 'varying vec3 vN; varying vec3 vV; uniform sampler2D uMap; uniform vec3 uX; uniform vec3 uY; uniform vec3 uZ; uniform vec3 uSun; uniform float uGain; void main(){ vec3 n = normalize(vN); float lon = atan(dot(n, uY), dot(n, uX)), lat = asin(clamp(dot(n, uZ), -1.0, 1.0)); vec3 alb = texture2D(uMap, vec2(lon / 6.2831853 + 0.5, lat / 3.14159265 + 0.5)).rgb; float lit = smoothstep(-0.02, 0.18, dot(n, uSun)); float rim = dot(n, normalize(vV)); gl_FragColor = vec4(alb * (0.012 + uGain * lit), smoothstep(0.0, max(fwidth(rim) * 1.5, 1e-4), rim)); }';
+sky.globes = {};
+for (const [name, url] of Object.entries(GLOBE_MAPS)) {
+  // Saturn has no map here: a plain pale-gold sphere (bands not drawn), with its rings below
+  const tex = url ? new THREE.TextureLoader().load(url) : new THREE.DataTexture(new Uint8Array([214, 196, 150, 255]), 1, 1, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: globeVS, fragmentShader: globeFS,
+    uniforms: { uMap: { value: tex }, uX: { value: new THREE.Vector3(1, 0, 0) }, uY: { value: new THREE.Vector3(0, 1, 0) }, uZ: { value: new THREE.Vector3(0, 0, 1) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uGain: { value: GLOBE_GAIN[name] } } }));
+  mesh.visible = false; mesh.renderOrder = 2; if (name === 'Saturn') mesh.material.depthWrite = true; sky.scene.add(mesh); sky.globes[name] = { mesh, eq: null, sunEq: null };
+}
+// Saturn's rings in the planet's equatorial plane. Radii in Saturn radii (60,268 km): C ring from 74,658 km, B ring 91,975 to 117,507 km, Cassini division to 122,340 km,
+// A ring to 136,775 km (Cassini-era values as commonly tabulated; brightness steps are a schematic, not a measured profile). Lit by the Sun; Saturn's shadow on the rings is not drawn.
+{
+  const ring = new THREE.Mesh(new THREE.RingGeometry(74658 / 60268, 136775 / 60268, 160, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uSun: { value: new THREE.Vector3(0, 1, 0) }, uN: { value: new THREE.Vector3(0, 0, 1) } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec3 vP; uniform vec3 uSun; uniform vec3 uN; void main(){ float r = length(vP.xy) * 60268.0; float a = r < 91975.0 ? 0.25 : r < 117507.0 ? 0.9 : r < 122340.0 ? 0.04 : 0.6; float lit = abs(dot(uN, uSun)); gl_FragColor = vec4(vec3(0.84, 0.76, 0.60) * (0.02 + 0.6 * lit), a); }' }));
+  ring.visible = false; ring.renderOrder = 3; ring.matrixAutoUpdate = true; sky.scene.add(ring); sky.globes.Saturn.ring = ring;
+}
+
+function updateGlobes() { // axes and Sun direction are J2000 equatorial; celestial.matrix turns them into scene coordinates
+  for (const g of Object.values(sky.globes)) {
+    if (g.ring && !g.mesh.visible) g.ring.visible = false;
+    if (!g.eq || !g.mesh.visible) continue; const u = g.mesh.material.uniforms, c = (v, out) => out.set(v[0], v[1], v[2]).applyMatrix4(celestial.matrix).normalize();
+    c(g.eq.x, u.uX.value); c(g.eq.y, u.uY.value); c(g.eq.z, u.uZ.value); c(g.sunEq, u.uSun.value);
+    if (g.ring) { g.ring.visible = true; g.ring.position.copy(g.mesh.position); g.ring.scale.copy(g.mesh.scale); g.ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), u.uZ.value); const ru = g.ring.material.uniforms; ru.uSun.value.copy(u.uSun.value); ru.uN.value.copy(u.uZ.value); }
+  }
 }
 let lastPlanetFov = 0;
 function planetSizes() {
@@ -548,9 +567,9 @@ function planetSizes() {
   d.forEach((q) => { q.vis = q.up && q.mag < lim; if (q.vis) sky.planets.shown.push({ name: q.name, v: q.v }); });
   const f = innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2), a = sky.planets.pts.geometry.attributes.aSize;
   d.forEach((q, i) => {
-    q.sphere = q.name === 'Mars' && q.vis && 2 * q.rad * f >= 24;       // big enough to show the surface
+    const gl = sky.globes[q.name]; q.sphere = !!gl && q.vis && 2 * q.rad * f >= 24;       // big enough to show the surface
     a.setX(i, q.vis && !q.sphere ? Math.min(120, Math.max(3, Math.min(13, 3.2 + 2.0 * (2.0 - q.mag)), 2 * q.rad * f)) : 0);
-    if (q.name === 'Mars') { sky.mars.mesh.visible = q.sphere; if (q.sphere) { sky.mars.mesh.position.copy(q.v); sky.mars.mesh.scale.setScalar(q.v.length() * Math.tan(q.rad)); } }
+    if (gl) { gl.mesh.visible = q.sphere; if (q.sphere) { gl.mesh.position.copy(q.v); gl.mesh.scale.setScalar(q.v.length() * Math.tan(q.rad)); } }
   }); a.needsUpdate = true;
 }
 function updatePlanets(jd, sp, cp, sL, cL) {
@@ -563,8 +582,8 @@ function updatePlanets(jd, sp, cp, sL, cL) {
     const t = PLANET_TINT[pl.name]; g.aCol.setXYZ(i, t[0], t[1], t[2]);
     data.push({ name: pl.name, mag: pl.mag, distAU: pl.distAU, rad: PLANET_R_KM[pl.name] / (pl.distAU * 149597870.7), vis: false, up: altR > 0, alt: altR, v: new THREE.Vector3(x, y, z) });
   });
-  const mr = planetsInSky(jd).find((q) => q.name === 'Mars'); sky.mars.eq = marsAxes(jd); sky.mars.sunEq = mr.sunEq;
-  sky.planets.data = data; planetSizes(); updateMars();
+  for (const pl of planetsInSky(jd)) { const g = sky.globes[pl.name]; if (g) { g.eq = bodyAxes(pl.name, jd); g.sunEq = pl.sunEq; } }
+  sky.planets.data = data; planetSizes(); updateGlobes();
   g.position.needsUpdate = g.aCol.needsUpdate = true;
 }
 function updateAtmosphere() {
@@ -1587,7 +1606,7 @@ function frame() {
   fitToWindow();
   const dt = clock.getDelta(), t = clock.elapsedTime;
   for (const m of [sky.stars.material, space.stars.material]) m.uniforms.uTime.value = t;
-  sky.light.time.value = t; stepWalk(dt, shiftDown); gyroStep(dt); if (sky.cam.fov !== lastPlanetFov) planetSizes(); if (sky.mars.mesh.visible) updateMars();
+  sky.light.time.value = t; stepWalk(dt, shiftDown); gyroStep(dt); if (sky.cam.fov !== lastPlanetFov) planetSizes(); updateGlobes();
   if (!dragging && view === 'sky' && (coast.vy || coast.vp)) {
     const dd = Math.min(dt, 0.05); yaw += coast.vy * dd; pitch += coast.vp * dd; applySkyCam(); if (selected != null) placeMarker();
     const f = Math.exp(-dd / 0.4); coast.vy *= f; coast.vp *= f; if (Math.hypot(coast.vy, coast.vp) < 0.004) coast.vy = coast.vp = 0;

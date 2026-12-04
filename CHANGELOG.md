@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Jupiter and Saturn as globes in the telescope (same rule as Mars: once about 24 pixels across). Jupiter wears NASA/JPL/Space Science Institute's Cassini cylindrical colour map (PIA07782, from the December 2000 flyby; 446 KB original, reduced to 2048 x 1024) and is turned by the IAU pole and System III rotation (NAIF pck00008: pole RA 268.056595, Dec 64.495303, W = 284.95 + 870.536 d). Saturn is a plain pale sphere (no cloud map) with rings at their real size and tilt: radii in kilometres as commonly tabulated for the Cassini era (C ring from 74,658, B ring 91,975 to 117,507, Cassini division to 122,340, A ring to 136,775); pole from the IAU (RA 40.589, Dec 83.537). In December 2026 the rings come out almost edge-on, as they should shortly after the 2025 ring-plane crossing (not independently measured here). Limits, stated: Jupiter's clouds are the 2000 snapshot, so the Great Red Spot and the storms are NOT where they are today, and which longitude faces you is not verified (the map's longitude convention was not available); the map is a sphere, not flattened (Jupiter is about 6.5% flatter at the poles; Saturn about 10%); Saturn's ring brightness steps are schematic and Saturn's shadow on the rings and the rings' shadow on Saturn are not drawn; no moons.
+
 ## [0.35.0] - 2026-12-05
 
 ### Added
