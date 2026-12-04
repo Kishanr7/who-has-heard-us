@@ -5,6 +5,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- A first-visit introduction: four short cards (what this is, pick a moment, tap a star, look around) with the relevant controls highlighted, skippable, closable with Esc, and reopened any time by a new ? button in the top bar. The only thing stored on the device is a flag that it has been seen (`heard-us-intro-seen` in local storage); nothing is sent anywhere. It does not appear in the scripted `?drive` mode. Prompted by a first-time visitor who could not tell what to do or what the point was.
+
+### Added
 - Comet tails: comets brighter than about magnitude 9.5 and within 3 AU of the Sun get a faint tail pointing straight away from the Sun (true direction, from the comet's position and the Sun's). The length is a display rule (longer for brighter comets and nearer the Sun, at most 0.6 AU), not a measured tail, and there is no separate curved dust tail; most comets in the list are fainter than the cutoff, so few show one.
 
 ## [0.37.0] - 2026-12-04
