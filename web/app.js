@@ -1016,6 +1016,12 @@ const ROT = {
   Vega: { req: 2.873, rp: 2.306, ob: 0.246, inc: 4.54, om: 0.921, beta: 0.25, ref: 'Peterson et al. 2006, Nature 440, 896', err: '0.026, 0.031; we look nearly down its pole, 4.5 +- 0.3 deg' },
   Regulus: { req: 4.16, rp: 3.14, ob: 0.325, inc: 90, om: 0.974, beta: 0.25, ref: 'McAlister et al. 2005, ApJ 628, 439', err: '0.08, 0.06; inclination poorly constrained, near edge-on' },
 };
+// Real reconstructed images of the few stars big enough on the sky to be resolved (ESO licence CC BY 4.0; credits also under Data and credits)
+const REAL = {
+  Betelgeuse: { src: 'assets/star_betelgeuse.jpg', what: 'the star in December 2019 (its great dimming), VLT/SPHERE visible light', credit: 'ESO/M. Montargès et al.' },
+  Antares: { src: 'assets/star_antares.jpg', what: 'a reconstruction from VLTI/AMBER interferometry in one infrared carbon-monoxide line (2017; the spots are a model-fitted map, not a photograph)', credit: 'ESO/K. Ohnaka' },
+  'HIP 21479': { title: 'R Doradus', src: 'assets/star_rdoradus.jpg', what: 'R Doradus (HIP 21479 here), its surface seen by ALMA at radio wavelengths, one of three images from July to August 2023', credit: 'ALMA (ESO/NAOJ/NRAO)/W. Vlemmings et al.' },
+};
 const ballCache = new Map();
 function ballURL(rgb, o) {
   const key = rgb.map((x) => x.toFixed(2)).join() + JSON.stringify(o); if (ballCache.has(key)) return ballCache.get(key);
@@ -1038,6 +1044,8 @@ function starFigure(i) {
   const sun = R ? `<span class="ball" title="The Sun, same scale" style="width:40px;height:40px;background:radial-gradient(circle at 38% 34%,#fff4c2,#ffd36b 60%,#c98a2b);opacity:.85"></span>` : '';
   const rTxt = rot ? ` <b>Shape measured by interferometry</b> (${rot.ref}): equatorial radius ${rot.req.toFixed(2)} and polar radius ${rot.rp.toFixed(2)} times the Sun's (uncertainties ${rot.err}), spinning at about ${Math.round(rot.om * 100)}% of break-up speed. The ball is drawn with that flattening and with gravity darkening (poles brighter, beta = ${rot.beta}); the spin axis is drawn vertical, not in its true sky direction${40 * rot.req > 100 ? '; star drawn smaller than true next to the Sun' : ''}.`
     : R ? ` Size from its brightness on the main sequence: about ${R < 0.95 ? R.toFixed(2) : R < 10 ? R.toFixed(1) : Math.round(R)} times the Sun's radius, uncertain by roughly 30% (Sun shown beside it at the same scale${40 * R > 100 ? ', star drawn smaller than true' : ''}).` : ' Size not shown: we have no reliable radius for this star.';
+  const real = REAL[S.name[i]];
+  if (real) return `<div class="starfig"><img class="ball real" alt="Reconstructed image of ${S.name[i]}" src="${real.src}" style="width:120px;height:120px"><span class="figcap"><b>A real image, not an illustration</b>: ${real.what}. Credit ${real.credit}, CC BY 4.0. The colours are not what an eye would see (one wavelength band, false colour), and these stars are far too small on the sky to show as discs in an ordinary telescope.</span></div>`;
   const ball = `<img class="ball" alt="" src="${ballURL(rgb, rot ? { oblateness: rot.ob, inc: rot.inc, beta: rot.beta } : {})}" style="width:${px}px;height:${px}px;filter:drop-shadow(0 0 10px rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},.4))">`;
   return `<div class="starfig">${sun}${ball}<span class="figcap">Illustration, not a photo. Colour from a temperature of about ${tTxt} K${i === GUEST ? ' (estimated from the star colour, uncertain by roughly 10 to 25%)' : ''}. Edge darkening is a typical value, the same for every star; surface detail is not real.${rTxt}</span></div>`;
 }

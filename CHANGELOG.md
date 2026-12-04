@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.30.0] - 2026-12-05
+
+### Added
+- Real images, not illustrations, for the three stars that interferometers and ALMA have resolved: Betelgeuse (ESO/M. Montargès et al., VLT/SPHERE, December 2019, during its great dimming), Antares (ESO/K. Ohnaka, VLTI/AMBER reconstruction in one infrared carbon-monoxide line, 2017; a model-fitted map rather than a photograph) and R Doradus (ALMA (ESO/NAOJ/NRAO)/W. Vlemmings et al., radio, one of three images from July and August 2023; shown here for the catalogue entry HIP 21479, whose position, RA 04h36m45s and Dec -62 04', matches R Doradus). All three are licensed CC BY 4.0 per ESO's usage terms and are credited in the panel and under Data and credits; they were cropped and reduced (total about 50 KB). The panel says plainly that these are real but single-band or false-colour, and that the stars are far too small to show as discs in ordinary telescopes.
+- The three flattened balls for Altair, Vega and Regulus from 0.23.0 stay as they are (no resolved image is used for them).
+
 ## [0.29.1] - 2026-12-05
 
 ### Fixed
