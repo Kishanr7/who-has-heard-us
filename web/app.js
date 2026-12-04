@@ -1298,20 +1298,27 @@ $('day').addEventListener('change', () => { showDaylight = $('day').checked; upd
 // ---------- point your phone at the sky (device orientation) ----------
 // Android Chrome gives an absolute `deviceorientationabsolute` (alpha from north); iOS Safari needs a permission tap and gives webkitCompassHeading
 // (compass heading of the phone's top edge), from which alpha = 360 - heading. Portrait only; the view is smoothed so sensor jitter does not shake it.
-const gyro = { on: false, yaw: null, pitch: 0 };
+const gyro = { on: false, yaw: null, pitch: 0, ty: null, tp: 0 };
+function gyroStep(dt) { // frame-rate independent easing (time constant 70 ms), so sensor steps become a smooth glide
+  if (!gyro.on || gyro.ty == null) return;
+  const k = 1 - Math.exp(-dt / 0.07), dy = ((gyro.ty - gyro.yaw + 540) % 360) - 180;
+  gyro.yaw = (gyro.yaw + dy * k + 360) % 360; gyro.pitch += (gyro.tp - gyro.pitch) * k;
+  yaw = gyro.yaw * DEG; pitch = gyro.pitch * DEG; coast.vy = coast.vp = 0; applySkyCam(); if (selected != null) placeMarker();
+}
 function onOrient(e) {
   if (!gyro.on || e.beta == null || e.gamma == null) return;
   let alpha = e.alpha;
   if (e.webkitCompassHeading != null) alpha = 360 - e.webkitCompassHeading;
   if (alpha == null) return;
   const v = lookFromOrientation(alpha, e.beta, e.gamma);
-  if (gyro.yaw == null) { gyro.yaw = v.yawDeg; gyro.pitch = v.pitchDeg; }
-  else { let dy = v.yawDeg - gyro.yaw; dy = ((dy + 540) % 360) - 180; gyro.yaw = (gyro.yaw + dy * 0.25 + 360) % 360; gyro.pitch += (v.pitchDeg - gyro.pitch) * 0.25; }
-  yaw = gyro.yaw * DEG; pitch = gyro.pitch * DEG; coast.vy = coast.vp = 0; applySkyCam(); if (selected != null) placeMarker();
+  if (gyro.ty == null) { gyro.ty = gyro.yaw = v.yawDeg; gyro.tp = gyro.pitch = v.pitchDeg; return; }
+  // dead band: ignore sensor jitter under 0.12 degree, otherwise keep the newest reading as the target (the view eases toward it every frame)
+  let dy = ((v.yawDeg - gyro.ty + 540) % 360) - 180; if (Math.abs(dy) > 0.12) gyro.ty = (gyro.ty + dy + 360) % 360;
+  if (Math.abs(v.pitchDeg - gyro.tp) > 0.12) gyro.tp = v.pitchDeg;
 }
 if (matchMedia('(pointer: coarse)').matches && 'DeviceOrientationEvent' in window) $('gyroRow').hidden = false;
 $('gyro').addEventListener('change', async () => {
-  gyro.on = $('gyro').checked; gyro.yaw = null;
+  gyro.on = $('gyro').checked; gyro.ty = null;
   if (!gyro.on) return;
   try { if (typeof DeviceOrientationEvent.requestPermission === 'function' && (await DeviceOrientationEvent.requestPermission()) !== 'granted') throw 0; } catch { gyro.on = $('gyro').checked = false; }
 });
@@ -1502,7 +1509,7 @@ function frame() {
   fitToWindow();
   const dt = clock.getDelta(), t = clock.elapsedTime;
   for (const m of [sky.stars.material, space.stars.material]) m.uniforms.uTime.value = t;
-  sky.light.time.value = t; stepWalk(dt, shiftDown);
+  sky.light.time.value = t; stepWalk(dt, shiftDown); gyroStep(dt);
   if (!dragging && view === 'sky' && (coast.vy || coast.vp)) {
     const dd = Math.min(dt, 0.05); yaw += coast.vy * dd; pitch += coast.vp * dd; applySkyCam(); if (selected != null) placeMarker();
     const f = Math.exp(-dd / 0.4); coast.vy *= f; coast.vp *= f; if (Math.hypot(coast.vy, coast.vp) < 0.004) coast.vy = coast.vp = 0;
