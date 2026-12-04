@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.31.1] - 2026-12-05
+
+### Fixed
+- Phones were slow since 0.29.1: the same phone showed 25 and 31 fps (pixel ratio already at its 1.40 floor, 46 draw calls, 0.54 M triangles) after the 2x multisampled post-processing buffers, against 68 to 70 fps before. The multisampled buffers are now used only on screens without a coarse pointer and wider than 720 px (4x, as before, so the desktop look is unchanged); phones render without multisampling. To keep the Moon's edge clean there, its limb now fades over about one pixel in the shader.
+- Measured here (desktop AMD GPU, Chrome, 1024 x 768, one scene, GPU synced each frame): 1.71 ms a frame with 4x, 1.30 ms with none. That shows multisampling has a cost but says nothing exact about a phone, whose cost is likely larger; the cause on the phone is inferred from the before/after numbers, not yet confirmed.
+- Limit, stated: without multisampling the mountain skyline can show slight stair-steps on phones, softened by their high pixel density. `?msaa=0`, `?msaa=2` or `?msaa=4` in the address overrides the choice, so the three can be compared on a device together with `?fps`.
+
 ## [0.31.0] - 2026-12-05
 
 ### Added
