@@ -1315,9 +1315,10 @@ let lastSkyUpdate = performance.now();
 // debug: ?fps shows frames per second, the slowest recent frame, and what was drawn (for checking real devices)
 const FPS = new URLSearchParams(location.search).has('fps'), fpsBox = FPS ? Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;left:8px;bottom:8px;z-index:20;font:11px monospace;color:#9fe;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:6px;pointer-events:none' }) : null;
 const fpsAcc = { n: 0, t0: performance.now(), last: performance.now(), worst: 0 };
+if (FPS) renderer.info.autoReset = false; // count every pass of a frame, not just the last
 function fpsTick() {
-  const now = performance.now(); fpsAcc.worst = Math.max(fpsAcc.worst, now - fpsAcc.last); fpsAcc.last = now; fpsAcc.n++;
-  if (now - fpsAcc.t0 > 1000) { const i = renderer.info.render; fpsBox.textContent = `${Math.round(fpsAcc.n * 1000 / (now - fpsAcc.t0))} fps, worst ${Math.round(fpsAcc.worst)} ms, ${i.calls} calls, ${(i.triangles / 1e6).toFixed(2)} M tris, ratio ${renderer.getPixelRatio()}`; fpsAcc.n = 0; fpsAcc.t0 = now; fpsAcc.worst = 0; }
+  const now = performance.now(); fpsAcc.calls = renderer.info.render.calls; fpsAcc.tris = renderer.info.render.triangles; renderer.info.reset(); fpsAcc.worst = Math.max(fpsAcc.worst, now - fpsAcc.last); fpsAcc.last = now; fpsAcc.n++;
+  if (now - fpsAcc.t0 > 1000) { fpsBox.textContent = `${Math.round(fpsAcc.n * 1000 / (now - fpsAcc.t0))} fps, worst ${Math.round(fpsAcc.worst)} ms, ${fpsAcc.calls} calls, ${(fpsAcc.tris / 1e6).toFixed(2)} M tris (one frame), ratio ${renderer.getPixelRatio()}`; fpsAcc.n = 0; fpsAcc.t0 = now; fpsAcc.worst = 0; }
 }
 function frame() {
   if (FPS) fpsTick();
