@@ -91,6 +91,12 @@ for (const t of TARGETS) {
     else await page.mouse.click(pt.x, pt.y);
     await page.waitForTimeout(500); const on = await page.evaluate(() => document.getElementById('info').classList.contains('on')); await shot('info'); await overlapCheck('info'); await page.evaluate(() => document.querySelector('#info .close')?.click()); return on;
   });
+  await step('crew log: patches are awarded and listed', async () => {
+    await page.evaluate(() => window.__heard.showBody('moon')); await page.waitForTimeout(300); await page.evaluate(() => document.querySelector('#info .close')?.click());
+    await page.evaluate(() => document.getElementById('events').scrollTo?.(99999, 0)); await page.evaluate(() => document.getElementById('crewBtn').click()); await page.waitForTimeout(300);
+    const r = await page.evaluate(() => ({ got: document.querySelectorAll('#info .patch.got').length, all: document.querySelectorAll('#info .patch').length, on: document.getElementById('info').classList.contains('on') }));
+    await shot('crew'); await overlapCheck('crew log'); await page.evaluate(() => document.querySelector('#info .close')?.click()); return r.on && r.all === 10 && r.got >= 1;
+  });
   await step('credits open', async () => { await page.click('#credits summary'); await page.waitForTimeout(250); const h = await page.evaluate(() => Math.round(document.getElementById('credits').getBoundingClientRect().height)); await shot('credits'); await page.click('#credits summary'); return h > 60 && h < page.viewportSize().height; });
   await step('help opens intro', async () => { await page.click('#helpBtn'); await page.waitForTimeout(400); const vis = await page.evaluate(() => !!document.querySelector('[role=dialog]')); await shot('intro'); await page.keyboard.press('Escape'); return vis; });
   await step('hide controls (eye): ? slides next to it and back', async () => {
