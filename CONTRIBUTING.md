@@ -14,3 +14,8 @@
 - Never invent precision: unknown distances say so; estimates are rounded and labelled.
 - Event facts list their sources in `web/data/events.json`. Hand-checked distances live in `pipeline/curated_distances.json`, each with a source.
 - Downloaded catalogues stay out of git (`sources/`); the scripts that fetch and build them are committed.
+
+## What is a release
+
+- **Change**: any feature, fix or tweak. It goes through a pull request, is noted under "Unreleased" in `CHANGELOG.md`, and is merged. No tag, no GitHub release, no version bump. The branch is deleted after merging (GitHub does this automatically).
+- **Release**: a tagged version (with a dated CHANGELOG section and a GitHub release) cut only after a major, user-visible step, for example a new view, a new data source, or a rebuilt renderer; roughly weekly at most. Minor number up for features, patch only for a fix to a released version.

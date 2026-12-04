@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Credits: README and the site's Data & credits now also name Natural Earth, the ESO star images, the NASA Moon image, three.js, Meeus and the JPL planet elements.
+- `?fps` box shows the graphics renderer name (a software renderer such as "Microsoft Basic Render Driver" explains very low fps).
+
 ## [0.32.0] - 2026-12-05
 
 ### Added
