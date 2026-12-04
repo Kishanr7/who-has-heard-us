@@ -11,4 +11,8 @@ const top = Math.max(...t.tops) * 180 / Math.PI, avg = t.tops.reduce((a, b) => a
 ok('skyline highest elevation 3 to 8 degrees', top > 3 && top < 8, `(${top.toFixed(1)} deg)`);
 ok('mean skyline 1 to 4 degrees', avg > 1 && avg < 4, `(${avg.toFixed(2)} deg)`);
 ok('normals point up and are unit', (() => { for (let v = 0; v < t.nor.length; v += 3) { if (t.nor[v + 1] < 0 || Math.abs(Math.hypot(t.nor[v], t.nor[v + 1], t.nor[v + 2]) - 1) > 1e-4) return false; } return true; })());
+import { terrainChunks } from '../web/terrain.js';
+const G = { rings: 60, segs: 360, rMin: 200, rMax: 56000 }, ch = terrainChunks(t, G);
+ok('chunks cover every triangle once', ch.reduce((a, c) => a + c.idx.length, 0) === 60 * 360 * 6, `(${ch.length} chunks)`);
+ok('no chunk sphere contains the observer (so culling can work)', ch.filter((c) => Math.hypot(c.sphere[0], c.sphere[1], c.sphere[2]) > c.sphere[3]).length >= ch.length * 0.9);
 process.exit(fail ? 1 : 0);

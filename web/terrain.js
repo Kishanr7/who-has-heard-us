@@ -42,7 +42,7 @@ export function heightAt(x, z, oct = 8) {
   if (M > 0) h += M * 1900 * Math.pow(ridgedFbm(x + 5000, z - 3000, 14000, oct, 11), 1.05);                                     // the high mountains
   return Math.max(h, 0);
 }
-export const GRID = { rings: 250, segs: 2880, rMin: R_MIN, rMax: R_MAX };
+export const GRID = { rings: 210, segs: 2400, rMin: R_MIN, rMax: R_MAX };
 // Builds the polar mesh: positions (scene units, eye at the origin, y up, x east, z south), normals, indices, and the skyline
 // (highest elevation angle in radians at each of segs+1 bearings, the same bearing convention as the star sphere: 0 = north, east = +).
 export function buildTerrain({ rings, segs, rMin, rMax } = GRID) {
@@ -71,4 +71,23 @@ export function buildTerrain({ rings, segs, rMin, rMax } = GRID) {
     idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d;
   }
   return { pos, nor, idx, tops };
+}
+// Splits the mesh into chunks (azimuth wedges x distance bands) with tight bounding spheres, so the renderer can skip the wedges that
+// are behind you or out of view. A single sphere around the whole mesh could never be culled: the observer is inside it.
+export function terrainChunks(T, { rings, segs, rMin, rMax } = GRID, nAz = 16, breaks = [2000, 12000]) {
+  const ringAt = (r) => Math.min(rings, Math.ceil(rings * Math.log(r / rMin) / Math.log(rMax / rMin)));
+  const edges = [0, ...breaks.map(ringAt), rings], out = [];
+  for (let b = 0; b + 1 < edges.length; b++) for (let s = 0; s < nAz; s++) {
+    const i0 = edges[b], i1 = edges[b + 1], k0 = Math.floor(s * segs / nAz), k1 = Math.floor((s + 1) * segs / nAz);
+    const idx = new Uint32Array((i1 - i0) * (k1 - k0) * 6); let q = 0;
+    let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+    for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) { const v = (i * (segs + 1) + k) * 3; for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], T.pos[v + c]); mx[c] = Math.max(mx[c], T.pos[v + c]); } }
+    for (let i = i0; i < i1; i++) for (let k = k0; k < k1; k++) {
+      const a = i * (segs + 1) + k, bb = a + 1, c = a + segs + 1, d = c + 1;
+      idx[q++] = a; idx[q++] = c; idx[q++] = bb; idx[q++] = bb; idx[q++] = c; idx[q++] = d;
+    }
+    const ctr = [0, 1, 2].map((c) => (mn[c] + mx[c]) / 2);
+    out.push({ idx, sphere: [...ctr, Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2] });
+  }
+  return out;
 }

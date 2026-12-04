@@ -2,6 +2,16 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.17.0] - 2026-12-04
+
+### Changed
+- Performance, first step: the mountain mesh is split into 48 chunks (16 compass wedges by 3 distance bands) that the renderer skips when they are out of view, and the mesh itself is about 30% lighter (2,400 x 210 instead of 2,880 x 250 points; the skyline steps are about 0.15 degrees). Triangles drawn per frame while looking along the horizon fell from about 0.89 million to 0.64 million (measured with the renderer's own counter). Looks the same.
+- Measured: on this desktop (AMD RX 9060 XT, 1024 x 768) a frame takes about 1.3 to 2 ms, so frame rate there is not the limit. Nothing is measured yet on a phone or a laptop with integrated graphics; that is the open question.
+
+### Added
+- `?fps` in the address shows frames per second, the slowest frame of the last second, draw calls, triangles and pixel ratio in the corner, for checking real devices (add `?fps` to the live address on a phone and send me the numbers).
+- `tests/terrain.test.mjs` checks that the chunks cover every triangle once and can be culled.
+
 ## [0.16.3] - 2026-12-04
 
 ### Changed
