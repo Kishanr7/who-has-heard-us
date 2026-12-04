@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.32.0] - 2026-12-05
+
+### Added
+- Libration: the Moon's face now nods and rocks as the real one does. The point facing Earth is computed from the Moon's position (optical libration, Meeus chapter 53: selenographic longitude and latitude of the sub-Earth point, up to about 7 degrees each way) and the picture is turned to match, so features near the limb come into and out of view over the month.
+- Accuracy: tested against Meeus's worked example (12 April 1992): l' = -1.12, b' = +4.18 degrees here against -1.206 and +4.194 in the book (tolerances 0.15 and 0.05 degrees, set by our truncated Moon series).
+- Limits, stated: physical libration (under 0.04 degrees) and your own place on Earth (topocentric libration, up to about 1 degree) are ignored. The picture is a single full-Moon view, so the narrow band of the limb that libration brings round from the far side is filled with the opposite limb's texture instead of real data, and the effect only shows in the telescope or at high zoom.
+
 ## [0.31.2] - 2026-12-05
 
 ### Fixed
