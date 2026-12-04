@@ -18,6 +18,7 @@ check('refraction at 45 deg (arcmin)', refractionDeg(45) * 60, 1.02, 0.03);
 
 // Sun: Meeus Example 25.a, 1992 Oct 13 0h TD (JD 2448908.5): apparent RA 198.38083 deg, Dec -7.78507 deg, R 0.99766 AU.
 import { lookFromOrientation } from '../web/orient.js';
+import { planetsInSky } from '../web/solar.js';
 import { sunPosition, moonPosition } from '../web/solar.js';
 const s = sunPosition(2448908.5);
 check('Sun RA 25.a (deg)', s.ra / DEG, 198.38083, 0.02);
@@ -101,4 +102,8 @@ for (const [h, x, tol] of [[0, 38.0, 0.2], [10, 5.60, 0.05], [30, 2.00, 0.01], [
   check('phone upright north: yaw (deg)', n.yawDeg > 180 ? n.yawDeg - 360 : n.yawDeg, 0, 0.01); check('phone upright north: pitch', n.pitchDeg, 0, 0.01);
   check('phone alpha 90: yaw west (deg)', w.yawDeg, 270, 0.01);
   check('phone flat: pitch down', dn.pitchDeg, -90, 0.01); check('phone to zenith: pitch', up.pitchDeg, 90, 0.01); }
+// Planets in the sky: Meeus Example 33.a, Venus on 1992 Dec 20 0h TD (JD 2448976.5): apparent RA 21h04m41.454s = 316.1727 deg, Dec -18 53' 16.9\" = -18.8880 deg
+// (ours is mean J2000 precessed to the date, no aberration or nutation, so allow 0.05 deg). Venus was about magnitude -4.2 then.
+{ const jd = 2448976.5, v = planetsInSky(jd).find((q) => q.name === 'Venus'), [ra, dec] = toRaDec(applyMat(precessionMatrix(jd), unitVec(v.ra, v.dec)));
+  check('Venus RA 33.a (deg)', ra / DEG, 316.1727, 0.05); check('Venus Dec 33.a (deg)', dec / DEG, -18.8880, 0.05); check('Venus magnitude Dec 1992', v.mag, -4.2, 0.4); }
 process.exit(fail ? 1 : 0);
