@@ -4,6 +4,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-04
+
 ### Added
 - Birthday card: after you pick "Your date" (a birthday, say), a "Share it as a picture" link makes a 1080 x 1350 image: "A signal sent from Earth on 14 March 1998 has passed 238 stars so far", with the light-years it has travelled and the stars with known planets, ending with "Passed, not necessarily heard." and the site address. On phones that support it the share sheet opens; elsewhere the picture downloads. It is drawn on the device; nothing is uploaded and the date is only in the picture you choose to share. The numbers are the same ones the page shows (the date's time of day is not used in the picture).
 
