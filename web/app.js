@@ -1194,10 +1194,12 @@ function hover(e) {
 
 // ---------- input: drag to look, wheel or pinch to zoom ----------
 let dragging = false, moved = false, px = 0, py = 0;
+// a flick keeps turning the view and slows to a stop (about 0.4 s time constant); off with reduced motion, and a touch stops it
+const coast = { vy: 0, vp: 0, lastT: 0 };
 const pointers = new Map(); let pinchD = 0;
 renderer.domElement.addEventListener('pointerdown', (e) => {
   pointers.set(e.pointerId, [e.clientX, e.clientY]);
-  dragging = true; moved = false; px = e.clientX; py = e.clientY;
+  dragging = true; moved = false; px = e.clientX; py = e.clientY; coast.vy = coast.vp = 0;
   if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinchD = Math.hypot(a[0] - b[0], a[1] - b[1]); }
 });
 addEventListener('pointermove', (e) => {
@@ -1212,6 +1214,8 @@ addEventListener('pointermove', (e) => {
   if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
   if (view === 'sky' && moved) {
     const k = sky.cam.fov / innerHeight * DEG;
+    const now = performance.now(), dtm = Math.max(8, now - (coast.lastT || now - 16)) / 1000; coast.lastT = now;
+    const ivy = -dx * k / dtm, ivp = dy * k / dtm; coast.vy = coast.vy * 0.6 + ivy * 0.4; coast.vp = coast.vp * 0.6 + ivp * 0.4;
     yaw -= dx * k; pitch += dy * k; applySkyCam(); px = e.clientX; py = e.clientY;
     if (selected != null) placeMarker();
   }
@@ -1220,7 +1224,7 @@ function endPointer(e) {
   pointers.delete(e.pointerId);
   if (pointers.size < 2) pinchD = 0;
   if (dragging && !moved && pointers.size === 0) pick(e.clientX, e.clientY);
-  if (pointers.size === 0) dragging = false;
+  if (pointers.size === 0) { dragging = false; if (reduceMotion || performance.now() - coast.lastT > 90 || pointers.size) coast.vy = coast.vp = 0; coast.lastT = 0; }
 }
 addEventListener('pointerup', endPointer);
 addEventListener('pointercancel', endPointer);
@@ -1425,6 +1429,10 @@ function frame() {
   const dt = clock.getDelta(), t = clock.elapsedTime;
   for (const m of [sky.stars.material, space.stars.material]) m.uniforms.uTime.value = t;
   sky.light.time.value = t; stepWalk(dt, shiftDown);
+  if (!dragging && view === 'sky' && (coast.vy || coast.vp)) {
+    const dd = Math.min(dt, 0.05); yaw += coast.vy * dd; pitch += coast.vp * dd; applySkyCam(); if (selected != null) placeMarker();
+    const f = Math.exp(-dd / 0.4); coast.vy *= f; coast.vp *= f; if (Math.hypot(coast.vy, coast.vp) < 0.004) coast.vy = coast.vp = 0;
+  }
   if (view === 'space') {
     if (playing) {
       spaceYear = Math.min(+$('year').max, spaceYear + dt * 12); // 12 years per second
@@ -1451,5 +1459,5 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { coast, setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();

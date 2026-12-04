@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.26.0] - 2026-12-05
+
+### Added
+- Gentle camera inertia: a flick of the finger or mouse keeps the view turning and slows to a stop (decay time about 0.4 s), and a touch stops it at once. Off when reduced motion is requested. Only the "Your sky" view; the other views keep their own controls.
+- Checked: the coasting step and its decay (a set velocity turned the view from 100 to 117 degrees and slowed). Not checked: how a real flick feels on a phone or trackpad; the browser pane has reduced motion on, so the drag-to-velocity part could not be exercised there. The phone gyroscope option is not built (it needs a real device to test).
+
 ## [0.25.1] - 2026-12-05
 
 ### Changed
