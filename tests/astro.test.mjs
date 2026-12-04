@@ -17,6 +17,7 @@ check('refraction at 0 deg (deg)', refractionDeg(0), 0.4806, 0.003);
 check('refraction at 45 deg (arcmin)', refractionDeg(45) * 60, 1.02, 0.03);
 
 // Sun: Meeus Example 25.a, 1992 Oct 13 0h TD (JD 2448908.5): apparent RA 198.38083 deg, Dec -7.78507 deg, R 0.99766 AU.
+import { lookFromOrientation } from '../web/orient.js';
 import { sunPosition, moonPosition } from '../web/solar.js';
 const s = sunPosition(2448908.5);
 check('Sun RA 25.a (deg)', s.ra / DEG, 198.38083, 0.02);
@@ -93,4 +94,11 @@ for (const [h, x, tol] of [[0, 38.0, 0.2], [10, 5.60, 0.05], [30, 2.00, 0.01], [
     console.log((Math.abs(dev) < 0.7 ? 'PASS ' : 'FAIL ') + `moon phase time ${n}: ${dev.toFixed(2)} h from USNO`); if (Math.abs(dev) >= 0.7) fail++;
   }
 }
+
+// Phone orientation: upright, facing north (beta 90, gamma 0, alpha 0) looks at the horizon, north; alpha 90 (turned counter-clockwise) faces west;
+// flat on its back (beta 0) the camera looks straight down; tilted back to point at the zenith (beta 180) looks straight up.
+{ const n = lookFromOrientation(0, 90, 0), w = lookFromOrientation(90, 90, 0), dn = lookFromOrientation(0, 0, 0), up = lookFromOrientation(0, 180, 0);
+  check('phone upright north: yaw (deg)', n.yawDeg > 180 ? n.yawDeg - 360 : n.yawDeg, 0, 0.01); check('phone upright north: pitch', n.pitchDeg, 0, 0.01);
+  check('phone alpha 90: yaw west (deg)', w.yawDeg, 270, 0.01);
+  check('phone flat: pitch down', dn.pitchDeg, -90, 0.01); check('phone to zenith: pitch', up.pitchDeg, 90, 0.01); }
 process.exit(fail ? 1 : 0);
