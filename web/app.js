@@ -15,7 +15,7 @@ import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
 import { lookFromOrientation } from './orient.js';
 import { buildTerrain, terrainChunks, heightGrid, GRID, UNIT_M, EYE_M } from './terrain.js';
 import { msRadius } from './radius.js';
-import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, orbitalSpeedKmS, gmstDeg, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
+import { sunPosition, moonPosition, phaseName, MOON_PARALLAX_KM, planetPositions, planetsInSky, orbitalSpeedKmS, gmstDeg, PLANET_NAMES, LIGHT_AU_MIN } from './solar.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -512,6 +512,30 @@ function limitingMag(alt) {
   const f = (alt - LIM_KEYS[k - 1][0]) / (LIM_KEYS[k][0] - LIM_KEYS[k - 1][0]); return LIM_KEYS[k - 1][1] + (LIM_KEYS[k][1] - LIM_KEYS[k - 1][1]) * f;
 }
 sky.limMag = 6.5; sky.day = 0;
+// the naked-eye planets as bright points (position and magnitude from solar.js: tested against Meeus; colours and sizes are display choices)
+const PLANET_TINT = { Mercury: [0.95, 0.9, 0.85], Venus: [1, 0.97, 0.88], Mars: [1, 0.6, 0.45], Jupiter: [1, 0.94, 0.84], Saturn: [1, 0.9, 0.68] };
+sky.planets = (() => {
+  const g = new THREE.BufferGeometry(), n = 5;
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(n), 1)); g.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uPx: starTiles.shared.uPx },
+    vertexShader: 'attribute float aSize; attribute vec3 aCol; uniform float uPx; varying vec3 vC; void main(){ vC = aCol; gl_PointSize = aSize * uPx; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = 1.0 - smoothstep(0.35, 1.0, d); gl_FragColor = vec4(vC * (1.0 + 1.5 * (1.0 - smoothstep(0.0, 0.5, d))), a); }' });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 2; sky.scene.add(pts);
+  return { pts, shown: [] };
+})();
+function updatePlanets(jd, sp, cp, sL, cL) {
+  const P = precessionMatrix(jd), g = sky.planets.pts.geometry.attributes, shown = [];
+  planetsInSky(jd).forEach((pl, i) => {
+    const e = applyMat(P, unitVec(pl.ra, pl.dec)), hx = cL * e[0] + sL * e[1], up0 = sp * e[2] + cp * hx, north = cp * e[2] - sp * hx, east = -sL * e[0] + cL * e[1];
+    const alt = Math.asin(Math.max(-1, Math.min(1, up0))), altR = alt + refractionDeg(alt / DEG) * DEG, horiz = Math.hypot(east, north) || 1, k = Math.cos(altR) / horiz;
+    const x = east * k * BODY_R * 0.985, y = Math.sin(altR) * BODY_R * 0.985, z = -north * k * BODY_R * 0.985;
+    const vis = altR > 0 && pl.mag < sky.limMag + 0.5;
+    g.position.setXYZ(i, x, y, z); g.aSize.setX(i, vis ? Math.max(3, Math.min(13, 3.2 + 2.0 * (2.0 - pl.mag))) : 0);
+    const t = PLANET_TINT[pl.name]; g.aCol.setXYZ(i, t[0], t[1], t[2]);
+    if (vis) shown.push({ name: pl.name, v: new THREE.Vector3(x, y, z) });
+  });
+  g.position.needsUpdate = g.aSize.needsUpdate = g.aCol.needsUpdate = true; sky.planets.shown = shown;
+}
 function updateAtmosphere() {
   const alt = showDaylight ? bodies.sun.alt / DEG : -30;
   const [zen, hor] = skyColours(alt);
@@ -578,6 +602,7 @@ function updateBodies(now, lst, phi) {
     u.uRight.value.copy(right); u.uUp.value.copy(up);
     const lL = moon.libL * DEG, lB = moon.libB * DEG; u.uLib.value.set(Math.cos(lB) * Math.sin(lL), Math.sin(lB), Math.cos(lB) * Math.cos(lL)); // libration: which point of the surface faces us
   }
+  updatePlanets(jd, sp, cp, sL, cL);
   bodies.moon.mesh.material.uniforms.uShine.value = Math.pow(1 - moon.illum, 1.5);   // earthshine: the Earth seen from the Moon is nearly full when the Moon is new
 }
 function updateSkyStyle() {
@@ -1435,6 +1460,7 @@ function drawLabels() {
   if (view === 'sky') {
     const pos = sky.stars.geometry.attributes.position.array, re = sky.stars.geometry.attributes.reached.array;
     for (const k of ['sun', 'moon']) { const b = bodies[k]; if (!b.mesh.visible) continue; v3.copy(b.mesh.position).project(sky.cam); if (onScreen()) put(sx(), sy() - 8, k === 'sun' ? 'Sun' : 'Moon', 'reached'); }
+    for (const pl of sky.planets.shown) { v3.copy(pl.v).project(sky.cam); if (onScreen()) put(sx(), sy() - 9, pl.name, 'planet'); }
     for (const c of compass) { v3.copy(c.v).project(sky.cam); if (onScreen()) put(sx() - 4, sy() - 12, c.t, 'compass'); }
     for (const i of skyLabelIdx) {
       if (sky.alt[i] <= 0 || sky.hid[i]) continue;

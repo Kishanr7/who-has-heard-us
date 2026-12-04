@@ -109,3 +109,21 @@ export function subSolarPoint(jd) {
   const lon = norm(s.ra / DEG - gmstDeg(jd) + 180) - 180; // east positive
   return { latDeg: s.dec / DEG, lonDeg: lon };
 }
+
+// ---- Naked-eye planets as seen from Earth: geocentric J2000 RA/Dec and an approximate visual magnitude.
+// Position: heliocentric ecliptic vectors from the Standish elements above (Earth = Earth-Moon barycentre, 4700 km off the Earth: under 0.01 deg for these planets),
+// planet minus Earth, rotated to the equator (obliquity 23.4392911 deg). No light-time, aberration or nutation (together about 0.01 to 0.05 deg).
+// Magnitude: V = V0 + 5 log10(r * delta) + phase term, with V0 and the phase terms from the Astronomical Almanac as given in Meeus ch. 41
+// (Saturn's rings are ignored, which can change its brightness by about a magnitude).
+const MAG_V0 = { Mercury: [-0.42, (i) => 0.0380 * i - 0.000273 * i * i + 0.000002 * i ** 3], Venus: [-4.40, (i) => 0.0009 * i + 0.000239 * i * i - 0.00000065 * i ** 3],
+  Mars: [-1.52, (i) => 0.016 * i], Jupiter: [-9.40, (i) => 0.005 * i], Saturn: [-8.88, () => 0] };
+export function planetsInSky(jd) {
+  const P = planetPositions(jd), E = P.Earth.xyz, R = Math.hypot(...E), eps = 23.4392911 * DEG, out = [];
+  for (const name of Object.keys(MAG_V0)) {
+    const p = P[name].xyz, g = [p[0] - E[0], p[1] - E[1], p[2] - E[2]], delta = Math.hypot(...g), r = Math.hypot(...p);
+    const x = g[0], y = g[1] * Math.cos(eps) - g[2] * Math.sin(eps), z = g[1] * Math.sin(eps) + g[2] * Math.cos(eps);
+    const i = Math.acos(Math.max(-1, Math.min(1, (r * r + delta * delta - R * R) / (2 * r * delta)))) / DEG;
+    out.push({ name, ra: ((Math.atan2(y, x) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI), dec: Math.asin(z / delta), mag: MAG_V0[name][0] + 5 * Math.log10(r * delta) + MAG_V0[name][1](i), distAU: delta });
+  }
+  return out;
+}
