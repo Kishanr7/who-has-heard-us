@@ -4,6 +4,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+- The Telescope tick box, magnification list and eyepiece circle are gone: scrolling or pinching in "Your sky" now zooms all the way from the wide view down to about a minute of arc (the old limit was 1.5 degrees without the telescope), and the planet globes, comet dots and faint stars follow the zoom as before. A small readout at the top shows the field of view while zoomed in. One scroll notch now changes the field by about 17% (was 10%) so the full range takes about fifty notches.
+- Saturn's globe has faint cloud bands (a paler equatorial zone, darker belts, softer poles). These are a schematic by latitude, not a measured map.
+
 ## [0.36.0] - 2026-12-04
 
 ### Added

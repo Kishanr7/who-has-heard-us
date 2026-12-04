@@ -559,10 +559,20 @@ function updateComets(jd, sp, cp, sL, cL) {
   for (let i = all.length; i < COMET_N; i++) g.aSize.setX(i, 0);
   g.position.needsUpdate = g.aSize.needsUpdate = true;
 }
+// Saturn's cloud bands: a schematic (brightness by latitude, a paler equatorial zone and darker belts, softer toward the poles), not a measured map; the bands are not in their exact places
+function saturnBands() {
+  const H = 128, d = new Uint8Array(4 * H * 4);
+  for (let j = 0; j < H; j++) {
+    const lat = (j / (H - 1) - 0.5) * 180, a = Math.abs(lat);
+    const k = 1 + 0.05 * Math.sin(a * 0.62) * Math.max(0, 1 - a / 80) + (a < 10 ? 0.06 : 0) - (a > 55 ? 0.1 * (a - 55) / 35 : 0), tint = a > 60 ? [0.9, 0.95, 1.0] : [1, 1, 1];
+    for (let i = 0; i < 4; i++) { const o = (j * 4 + i) * 4; d[o] = Math.min(255, 218 * k * tint[0]); d[o + 1] = Math.min(255, 198 * k * tint[1]); d[o + 2] = Math.min(255, 150 * k * tint[2]); d[o + 3] = 255; }
+  }
+  const t = new THREE.DataTexture(d, 4, H, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; return t;
+}
 sky.globes = {};
 for (const [name, url] of Object.entries(GLOBE_MAPS)) {
   // Saturn has no map here: a plain pale-gold sphere (bands not drawn), with its rings below; Venus is a plain pale-cream sphere (its cloud tops show almost no markings in visible light)
-  const tex = url ? new THREE.TextureLoader().load(url) : new THREE.DataTexture(new Uint8Array(name === 'Venus' ? [236, 226, 190, 255] : [214, 196, 150, 255]), 1, 1, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
+  const tex = url ? new THREE.TextureLoader().load(url) : (name === 'Saturn' ? saturnBands() : new THREE.DataTexture(new Uint8Array(name === 'Venus' ? [236, 226, 190, 255] : [214, 196, 150, 255]), 1, 1, THREE.RGBAFormat)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: globeVS, fragmentShader: globeFS,
     uniforms: { uMap: { value: tex }, uX: { value: new THREE.Vector3(1, 0, 0) }, uY: { value: new THREE.Vector3(0, 1, 0) }, uZ: { value: new THREE.Vector3(0, 0, 1) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uGain: { value: GLOBE_GAIN[name] } } }));
   mesh.visible = false; mesh.renderOrder = 2; if (name === 'Saturn') mesh.material.depthWrite = true; sky.scene.add(mesh); sky.globes[name] = { mesh, eq: null, sunEq: null };
@@ -586,6 +596,11 @@ function updateGlobes() { // axes and Sun direction are J2000 equatorial; celest
   }
 }
 { const nm = $('names'); if (nm) { const set = () => document.body.classList.toggle('names-off', !nm.checked); nm.addEventListener('change', set); set(); } }
+function zoomReadout() {
+  const el = $('zoomRead'), f = sky.cam.fov; if (!el) return;
+  el.hidden = !(view === 'sky' && f < 20);
+  if (!el.hidden) el.textContent = `Field ${f < 1 ? (f * 60).toFixed(0) + ' arcminutes' : f.toFixed(1) + '°'} · the Moon is 31 arcminutes wide`;
+}
 let lastPlanetFov = 0;
 function planetSizes() {
   const d = sky.planets.data; if (!d) return; lastPlanetFov = sky.cam.fov;
@@ -1416,8 +1431,7 @@ addEventListener('pointercancel', endPointer);
 renderer.domElement.addEventListener('wheel', (e) => {
   if (view !== 'sky') return;
   e.preventDefault();
-  if (scopeOn) { const sel = $('mag'), k = Math.max(0, Math.min(sel.options.length - 1, sel.selectedIndex - Math.sign(e.deltaY))); if (k !== sel.selectedIndex) { sel.selectedIndex = k; applyScope(); } return; } // wheel steps the magnification
-  sky.cam.fov = Math.max(minFov(), Math.min(100, sky.cam.fov * (1 + Math.sign(e.deltaY) * 0.1)));
+  sky.cam.fov = Math.max(minFov(), Math.min(100, sky.cam.fov * Math.exp(Math.max(-0.3, Math.min(0.3, e.deltaY * 0.0016)))));
   sky.cam.updateProjectionMatrix();
 }, { passive: false });
 
@@ -1476,25 +1490,8 @@ function updateWhere() {
 // real telescope); the Moon and Sun grow; stars come from Gaia down to about magnitude 14, so very faint ones are not shown.
 let scopeOn = false, savedFov = 70;
 const EYE_APPARENT_DEG = 50;
-const minFov = () => scopeOn ? 0.01 : 1.5;
-function applyScope() {
-  const on = scopeOn && view === 'sky';
-  $('eyepiece').hidden = !on;
-  $('magRow').hidden = !scopeOn;
-  if (!scopeOn) return;
-  const D = Math.min(innerWidth, innerHeight) * 0.84, mag = +$('mag').value, trueFov = EYE_APPARENT_DEG / mag;
-  $('eyepiece').style.setProperty('--d', D + 'px');
-  sky.cam.fov = trueFov * innerHeight / D; sky.cam.updateProjectionMatrix();
-  const f = trueFov < 1 ? `${(trueFov * 60).toFixed(0)} arcminutes` : `${trueFov.toFixed(1)}°`;
-  $('eyeCap').textContent = `${mag}×: the circle shows ${f} of sky (the Moon is 31 arcminutes wide). A simulation: stars from catalogues, nothing added, very faint stars missing.`;
-}
-$('scope').addEventListener('change', () => {
-  scopeOn = $('scope').checked;
-  if (scopeOn) { savedFov = sky.cam.fov; } else { sky.cam.fov = savedFov; sky.cam.updateProjectionMatrix(); }
-  applyScope();
-});
-$('mag').addEventListener('change', applyScope);
-addEventListener('resize', () => { if (scopeOn) applyScope(); });
+const minFov = () => 0.02; // scroll or pinch all the way in: the old telescope toggle is folded into the zoom
+function applyScope() { zoomReadout(); }
 let view = 'sky';
 function setView(v) {
   if (v === view) return;
@@ -1648,7 +1645,7 @@ function frame() {
   fitToWindow();
   const dt = clock.getDelta(), t = clock.elapsedTime;
   for (const m of [sky.stars.material, space.stars.material]) m.uniforms.uTime.value = t;
-  sky.light.time.value = t; stepWalk(dt, shiftDown); gyroStep(dt); if (sky.cam.fov !== lastPlanetFov) { planetSizes(); if (sky.lastArgs) updateComets(sky.lastJd, ...sky.lastArgs); } updateGlobes();
+  sky.light.time.value = t; stepWalk(dt, shiftDown); gyroStep(dt); if (sky.cam.fov !== lastPlanetFov) { zoomReadout(); planetSizes(); if (sky.lastArgs) updateComets(sky.lastJd, ...sky.lastArgs); } updateGlobes();
   if (!dragging && view === 'sky' && (coast.vy || coast.vp)) {
     const dd = Math.min(dt, 0.05); yaw += coast.vy * dd; pitch += coast.vp * dd; applySkyCam(); if (selected != null) placeMarker();
     const f = Math.exp(-dd / 0.4); coast.vy *= f; coast.vp *= f; if (Math.hypot(coast.vy, coast.vp) < 0.004) coast.vy = coast.vp = 0;
