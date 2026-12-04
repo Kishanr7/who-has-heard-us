@@ -1088,11 +1088,12 @@ function computeStats(ev, year) {
   }
   return { all, naked, planetSys, planets, etz, latest, latestT };
 }
+let lastRefresh = null;
 function refresh() {
   const ev = active;
   const year = view === 'space' ? spaceYear : nowYear();
   const st = computeStats(ev, year);
-  const radius = Math.max(0, year - ev.t);
+  const radius = Math.max(0, year - ev.t); lastRefresh = { st, radius, year };
   const when = view === 'space' ? `By ${Math.floor(year)}` : 'Today';
   if (ev.kind === 'beamed') {
     const ti = starIndexByName.get(ev.target), a = arrival(ti, ev);
@@ -1531,7 +1532,7 @@ function setView(v) {
     view = v;
     $('vSky').setAttribute('aria-pressed', v === 'sky'); $('vSpace').setAttribute('aria-pressed', v === 'space'); $('vSolar').setAttribute('aria-pressed', v === 'solar');
     space.controls.enabled = v === 'space'; solar.controls.enabled = v === 'solar';
-    $('timeline').classList.toggle('on', v === 'space');
+    $('timeline').classList.toggle('on', v === 'space'); $('raceBtn').style.display = v === 'solar' ? 'none' : '';
     $('legend').classList.toggle('on', v === 'space');
     $('solarPanel').classList.toggle('on', v === 'solar');
     if (v === 'solar') updateSolar();
@@ -1546,11 +1547,40 @@ $('vSpace').onclick = () => setView('space');
 $('vSolar').onclick = () => setView('solar');
 
 let playing = false;
-$('year').addEventListener('input', () => { spaceYear = +$('year').value; playing = false; $('play').textContent = 'Play'; refresh(); });
+$('year').addEventListener('input', () => { spaceYear = +$('year').value; playing = false; raceStop(); $('play').textContent = 'Play'; refresh(); });
 $('play').addEventListener('click', () => {
-  playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play';
+  raceStop(); playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play';
   if (playing && (spaceYear >= +$('year').max - 0.5 || Math.abs(spaceYear - nowYear()) < 0.5)) spaceYear = active.t;
 });
+
+// ---------- the race: the signal spreading from the first TV broadcast to today ----------
+const RACE_YEARS_PER_S = 7;
+const race = { on: false, list: [], k: 0, capAt: 0, hudUntil: 0 };
+function raceBuild(ev) { // moments worth announcing, in time order: bright named stars as the signal passes them, and the later broadcasts going out
+  const out = [], now = nowYear();
+  for (let i = 0; i < N; i++) { if (!(S.mag[i] < 2.6) || /^(HIP|Gaia|Gl |GJ)/.test(S.name[i]) || !(S.d50[i] > 0)) continue; const t = ev.t + S.d50[i]; if (t <= now) out.push({ t, text: `The signal passes ${S.name[i]}, ${S.d50[i] < 10 ? S.d50[i].toFixed(1) : Math.round(S.d50[i])} light-years away` }); }
+  for (const e of events) if (e.kind === 'leak' && e.date && e.t > ev.t && e.t <= now) out.push({ t: e.t, text: `${e.label}: another broadcast goes out`, big: true });
+  return out.sort((a, b) => a.t - b.t);
+}
+function raceHud() {
+  const h = $('raceHud'), r = lastRefresh, nowT = performance.now(); if (!r) return;
+  if (!race.on && nowT > race.hudUntil) { h.hidden = true; race.hudUntil = 0; return; }
+  h.hidden = false;
+  while (race.on && race.k < race.list.length && race.list[race.k].t <= spaceYear) { const m = race.list[race.k++]; if (m.big || nowT - race.capAt > 700) { $('raceC').textContent = m.text; race.capAt = nowT; } }
+  if (nowT - race.capAt > 2600 && race.on) $('raceC').textContent = '';
+  $('raceY').textContent = r.year >= nowYear() - 0.05 ? 'Today' : Math.floor(r.year);
+  $('raceS').innerHTML = `<b>${r.radius.toFixed(0)}</b> light-years out · <b>${fmtNum(r.st.all)}</b> stars passed · <b>${fmtNum(r.st.planetSys)}</b> with planets`;
+}
+function raceStop() { if (!race.on) return; race.on = false; race.hudUntil = performance.now() + 2500; $('raceBtn').textContent = '↻ Watch it spread again'; }
+function raceDone() { race.on = false; race.hudUntil = performance.now() + 9000; $('raceC').textContent = `That is how far the signal has got. Everything inside it has been passed, not necessarily heard.`; $('raceBtn').textContent = '↻ Watch it spread again'; }
+function startRace() {
+  if (race.on) { raceStop(); playing = false; $('play').textContent = 'Play'; return; }
+  const ev = events.find((e) => e.id === 'olympics1936'); if (!ev) return;
+  if (active !== ev) select(ev);
+  const go = () => { spaceYear = ev.t; $('year').value = spaceYear; race.list = raceBuild(ev); race.k = 0; race.capAt = 0; race.on = true; playing = true; $('play').textContent = 'Pause'; $('raceBtn').textContent = '■ Stop'; $('raceC').textContent = 'August 1936: the first TV pictures leave Earth'; race.capAt = performance.now(); refresh(); };
+  if (view !== 'space') { setView('space'); setTimeout(go, reduceMotion ? 20 : 420); } else go();
+}
+$('raceBtn').addEventListener('click', startRace); addEventListener('heard-race', startRace);
 
 // keep the canvas and the glow buffers matched to the window; a page loaded while hidden starts at size 0
 let sizedW = 0, sizedH = 0;
@@ -1682,11 +1712,12 @@ function frame() {
   }
   if (view === 'space') {
     if (playing) {
-      spaceYear = Math.min(+$('year').max, spaceYear + dt * 12); // 12 years per second
+      const end = race.on ? Math.min(+$('year').max, nowYear()) : +$('year').max;
+      spaceYear = Math.min(end, spaceYear + dt * (race.on ? RACE_YEARS_PER_S : 12)); // 12 years per second (7 in the race, so there is time to read)
       $('year').value = spaceYear;
-      if (spaceYear >= +$('year').max) { playing = false; $('play').textContent = 'Play'; }
-      refresh();
-    }
+      if (spaceYear >= end) { playing = false; $('play').textContent = 'Play'; if (race.on) raceDone(); }
+      refresh(); if (race.on || race.hudUntil) raceHud();
+    } else if (race.hudUntil) raceHud();
     space.controls.update();
     if (NO_BLOOM) renderer.render(space.scene, space.cam); else space.composer.render();
   } else if (view === 'solar') {

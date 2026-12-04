@@ -5,6 +5,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- "Watch the signal spread": one button (and the last card of the new introduction) plays the signal's growth from the first TV broadcast of the Berlin Olympics in August 1936 to today in about thirteen seconds, in the From-above view. A large readout shows the year, how many light-years out the signal is, how many stars it has passed and how many of those have known planets, with captions as it passes bright named stars and as later broadcasts (such as the Moon landing) go out. Dragging the year slider or pressing Stop ends it. The counts are the same ones the page always shows (reached = the signal's front has passed the star's measured distance; distances carry their uncertainty), only animated; it ends on "Today" with a reminder that passed is not the same as heard.
+
+### Added
 - A first-visit introduction: four short cards (what this is, pick a moment, tap a star, look around) with the relevant controls highlighted, skippable, closable with Esc, and reopened any time by a new ? button in the top bar. The only thing stored on the device is a flag that it has been seen (`heard-us-intro-seen` in local storage); nothing is sent anywhere. It does not appear in the scripted `?drive` mode. Prompted by a first-time visitor who could not tell what to do or what the point was.
 
 ### Added
