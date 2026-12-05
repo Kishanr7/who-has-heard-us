@@ -228,9 +228,9 @@ sky.alt = new Float32Array(N + 1);
     const hTex = new THREE.DataTexture(heightGrid(T), GRID.segs + 1, GRID.rings + 1, THREE.RedFormat, THREE.FloatType);
     hTex.minFilter = hTex.magFilter = THREE.NearestFilter; hTex.wrapS = THREE.RepeatWrapping; hTex.wrapT = THREE.ClampToEdgeWrapping; hTex.needsUpdate = true;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { ...lightUniforms(), uWalk: walk.u, uHeights: { value: hTex }, uShadowOn: (sky.light.shadowOn = { value: 1 }), uSteps: (sky.light.shadowSteps = { value: 40 }) },
+      uniforms: { ...lightUniforms(), uWalk: walk.u, uHeights: { value: hTex }, uShadowOn: (sky.light.shadowOn = { value: 1 }), uFar: (sky.light.far = { value: 1 }), uSteps: (sky.light.shadowSteps = { value: 40 }) },
       vertexShader: `varying vec3 vW; varying vec3 vN; void main(){ vW = position; vN = normal; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-      fragmentShader: `varying vec3 vW; varying vec3 vN; uniform vec2 uWalk; uniform sampler2D uHeights; uniform float uShadowOn; uniform float uSteps; ${LIGHT_U} ${NOISE}
+      fragmentShader: `varying vec3 vW; varying vec3 vN; uniform vec2 uWalk; uniform sampler2D uHeights; uniform float uShadowOn; uniform float uFar; uniform float uSteps; ${LIGHT_U} ${NOISE}
         // soft shadow: march toward the light over the heightfield (polar grid: log-spaced rings, evenly spaced bearings); 1 = open, 0 = shaded
         float shadowTo(vec3 p0, vec3 L){
           float horiz = length(L.xz); if (L.y > 0.8 || horiz < 1e-3) return 1.0;
@@ -259,7 +259,7 @@ sky.alt = new Float32Array(N + 1);
           N = normalize(N + vec3(-(hx - h0), 0.0, -(hz - h0)) / e * 0.22 * k);
           // gullies and spurs at the scale of a few hundred metres, so far slopes still show relief (about 10 pixels wide at 20 km)
           vec2 q2 = wm.xz * 0.0045 + wm.y * 0.002; float e2 = 30.0 * 0.0045, h02 = fb(q2), hx2 = fb(q2 + vec2(e2, 0.0)), hz2 = fb(q2 + vec2(0.0, e2));
-          float k2 = (0.35 + 2.2 * steep) * (1.0 - smoothstep(35000.0, 70000.0, dist)) * smoothstep(1200.0, 4000.0, dist);
+          float k2 = (0.35 + 2.2 * steep) * (1.0 - smoothstep(35000.0, 70000.0, dist)) * smoothstep(1200.0, 4000.0, dist) * uFar;   // uFar fades the long-range shading out as you zoom in, where it would smear
           N = normalize(N + vec3(-(hx2 - h02), 0.0, -(hz2 - h02)) / e2 * 4.0 * k2);
           float cavity = mix(0.78, 1.08, h02);   // hollows between spurs sit darker than the ridges beside them
           vec2 dn = normalize(N.xz + vec2(1e-4)); vec2 along = vec2(-dn.y, dn.x);        // across the fall line
@@ -275,7 +275,7 @@ sky.alt = new Float32Array(N + 1);
           float slope = 1.0 - clamp(N.y, 0.0, 1.0);
           float patch_ = fb(wm.xz * 0.0011 + 5.0), tree = smoothstep(0.42, 0.62, fb(wm.xz * 0.0028 + 9.0));   // forest and meadow patches, a few hundred metres across
           vec3 alb = mix(grass, forest, smoothstep(250.0, 700.0, alt + 120.0 * fb(wm.xz * 0.002)) * (1.0 - smoothstep(1500.0, 1900.0, alt)));
-          alb *= mix(0.72, 1.18, patch_); alb = mix(alb, forest * 0.85, tree * 0.55 * (1.0 - smoothstep(1500.0, 1900.0, alt)) * smoothstep(0.0, 0.25, 0.45 - slope));
+          alb *= mix(1.0, mix(0.72, 1.18, patch_), uFar); alb = mix(alb, forest * 0.85, tree * 0.55 * (1.0 - smoothstep(1500.0, 1900.0, alt)) * smoothstep(0.0, 0.25, 0.45 - slope));
           alb = mix(alb, scree, smoothstep(1500.0, 2200.0, alt));
           alb = mix(alb, rock, smoothstep(0.30, 0.55, slope) + smoothstep(1800.0, 3000.0, alt) * 0.6);
           float snowLine = 1500.0 + 450.0 * fb(wm.xz * 0.0006) + 220.0 * (vn(wm.xz * 0.004) - 0.5) - 500.0 * smoothstep(0.35, 0.8, slope);   // steep faces hold less snow
@@ -646,6 +646,8 @@ function updateGlobes() { // axes and Sun direction are J2000 equatorial; celest
 }
 { const nm = $('names'); if (nm) { const set = () => document.body.classList.toggle('names-off', !nm.checked); nm.addEventListener('change', set); set(); } }
 function zoomReadout() {
+  if (sky.light.far) sky.light.far.value = Math.max(0, Math.min(1, (sky.cam.fov - 2) / 18));   // full strength at a 20 degree field, gone by 2 degrees
+
   const el = $('zoomRead'), f = sky.cam.fov; if (!el) return;
   el.hidden = !(view === 'sky' && f < 20);
   if (!el.hidden) el.textContent = `Field ${f < 1 ? (f * 60).toFixed(0) + ' arcminutes' : f.toFixed(1) + '°'} · the Moon is 31 arcminutes wide`;
