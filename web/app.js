@@ -260,7 +260,8 @@ sky.alt = new Float32Array(N + 1);
           // gullies and spurs at the scale of a few hundred metres, so far slopes still show relief (about 10 pixels wide at 20 km)
           vec2 q2 = wm.xz * 0.0045 + wm.y * 0.002; float e2 = 30.0 * 0.0045, h02 = fb(q2), hx2 = fb(q2 + vec2(e2, 0.0)), hz2 = fb(q2 + vec2(0.0, e2));
           float k2 = (0.35 + 2.2 * steep) * (1.0 - smoothstep(35000.0, 70000.0, dist)) * smoothstep(1200.0, 4000.0, dist);
-          N = normalize(N + vec3(-(hx2 - h02), 0.0, -(hz2 - h02)) / e2 * 0.16 * k2);
+          N = normalize(N + vec3(-(hx2 - h02), 0.0, -(hz2 - h02)) / e2 * 4.0 * k2);
+          float cavity = mix(0.78, 1.08, h02);   // hollows between spurs sit darker than the ridges beside them
           vec2 dn = normalize(N.xz + vec2(1e-4)); vec2 along = vec2(-dn.y, dn.x);        // across the fall line
           float gl = vn(vec2(dot(wm.xz, along) * 0.012, dot(wm.xz, dn) * 0.0018 + alt * 0.0008)), gl2 = vn(vec2(dot(wm.xz, along) * 0.012 + 0.7, dot(wm.xz, dn) * 0.0018 + alt * 0.0008));
           N = normalize(N + vec3(along.x, 0.0, along.y) * (gl - gl2) * 0.9 * smoothstep(0.25, 0.6, steep) * (1.0 - smoothstep(6000.0, 28000.0, dist)));
@@ -286,7 +287,7 @@ sky.alt = new Float32Array(N + 1);
           vec3 sky_ = uAmb * (0.45 + 0.75 * N.y) * 1.1 + uHz * 0.06 * (1.0 - N.y);
           vec3 lum = vec3(dot(alb, vec3(0.3, 0.5, 0.2)));
           alb = mix(lum, alb, clamp((dot(uAmb, vec3(10.0)) - 0.7) * 1.2, 0.3, 1.0));      // moonlight and starlight wash colour out
-          vec3 col = alb * (sky_ + uMoonCol * lit * 1.9) * 3.0;
+          vec3 col = alb * (sky_ * mix(1.0, cavity, k2) + uMoonCol * lit * 1.9 * mix(1.0, cavity, k2 * 0.6)) * 3.0;
           // haze: distance thickens it toward the horizon colour; the valleys hold a little more
           float f = 1.0 - exp(-pow(dist / 90000.0, 1.2));
           float pool = exp(-alt / 220.0) * (0.45 + 0.55 * fb(wm.xz * 0.00035 + 11.0)) * smoothstep(1200.0, 9000.0, dist);   // mist pools in the low ground, patchy
