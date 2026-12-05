@@ -9,6 +9,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - docs/GAME-PLAN.md: the plan for a daily game and a shareable postcard.
 
 ### Changed
+- Mountains: gully and spur shading that still shows at long range, patchy forest and meadow colour, and thinner haze, so distant ranges read as terrain instead of flat silhouettes. Heights are unchanged.
 - Meadow grass looks more three-dimensional: curved two-segment blades, sun and back-light on each blade, shaded roots, a mix of fresh, dry and seeding blades, and darker soil between them near your feet.
 - Planet globes get limb darkening and a lit atmosphere haze (Venus, Mars, the giants), so they read as round bodies rather than flat discs.
 - Saturn, Venus, Uranus and Neptune now have surface textures (Solar System Scope, CC BY 4.0, credited and marked as illustrative) in place of plain colours.
