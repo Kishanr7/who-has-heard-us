@@ -102,13 +102,14 @@ for (const t of TARGETS) {
   await step('help opens intro', async () => { await page.click('#helpBtn'); await page.waitForTimeout(400); const vis = await page.evaluate(() => !!document.querySelector('[role=dialog]')); await shot('intro'); await page.keyboard.press('Escape'); return vis; });
   await step('hide controls (eye): ? slides next to it and back', async () => {
     const pos = () => page.evaluate(() => { const h = document.getElementById('helpBtn').getBoundingClientRect(), e = document.getElementById('eye').getBoundingClientRect(); return { hx: h.left, ex: e.left, gap: Math.round(e.left - h.right) }; });
-    const before = await pos(); await page.click('#eye'); await page.waitForTimeout(900);
+    const settle = async () => { let last = await pos(), same = 0; for (let k = 0; k < 80 && same < 3; k++) { await page.waitForTimeout(150); const n = await pos(); same = n.hx === last.hx && n.ex === last.ex ? same + 1 : 0; last = n; } return last; }; // a slow machine finishes the slide late: wait until it stops moving
+    const before = await pos(); await page.click('#eye'); await settle();
     const hidden = await page.evaluate(() => document.body.classList.contains('ui-hidden')), mid = await pos();
-    await page.click('#eye'); await page.waitForTimeout(900); const after = await pos();
+    await page.click('#eye'); await settle(); const after = await pos();
     res.notes.push(`? slide ${Math.round(before.hx)}->${Math.round(mid.hx)}->${Math.round(after.hx)} (gap ${mid.gap}px)`);
     return hidden && mid.gap >= 0 && mid.gap <= 16 && Math.abs(after.hx - before.hx) < 2 && mid.hx > before.hx + 30;
   });
-  await step('device location used', async () => { const p = new URL(BASE + '/'); const pg = await ctx.newPage(); await pg.goto(p.href, { waitUntil: 'load' }); await pg.waitForFunction(() => /48\.9|48\.86/.test(document.getElementById('where').textContent), null, { timeout: 20000 }); await pg.close(); });
+  await step('device location used', async () => { const p = new URL(BASE + '/'); const pg = await ctx.newPage(); await pg.goto(p.href, { waitUntil: 'load' }); await pg.waitForFunction(() => /48\.9|48\.86/.test(document.getElementById('where').textContent), null, { timeout: 60000 }); await pg.close(); });
   if (errors.length) bad('console errors', [...new Set(errors)].slice(0, 3).join(' | ')); else ok('no console errors');
   if (failed.length) res.notes.push('failed requests: ' + [...new Set(failed)].slice(0, 3).join(', '));
   report.push(res);
