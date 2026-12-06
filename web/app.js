@@ -1634,39 +1634,44 @@ async function loadWiki(ev) { // opt-in: asks Wikipedia's "on this day" service 
 function showYourDay(ev) {
   patch('birthday');
   const f = dayFacts(ev), recent = f.radius < nearestStarLy, sg = (x) => `${SIGN_GLYPH[x.k]} ${x.name}${x.edge ? ` (right on the border with ${x.edge})` : ''}`;
-  const sd = f.star ? `${S.name[f.star.i]} (${S.d50[f.star.i].toFixed(S.d50[f.star.i] < 100 ? 1 : 0)} light-years)` : null;
+  const near = !recent && f.star && f.star.df <= Math.max(0.6, 0.03 * f.ageYears), sn = f.star ? S.name[f.star.i] : '', sdist = f.star ? S.d50[f.star.i].toFixed(S.d50[f.star.i] < 100 ? 1 : 0) : '';
+  const lead = recent ? '' : `<p class="lead">Whatever was playing on the radio that day is still travelling. ${near ? `It is passing <b>${sn}</b> right now.` : `It is <b>${f.radius.toFixed(0)} light-years</b> out now.`}</p>`;
   const wiki = ev.wiki ? `<h3>On this date in history</h3>${ev.wiki.length ? '' : '<p class="explain muted">Nothing cheerful turned up for this date.</p>'}${ev.wiki.map((e) => `<p class="explain"><b>${e.year}</b> ${escHtml(e.text)}</p>`).join('')}<p class="muted fine">From Wikipedia (CC BY-SA 4.0), shown for the same month and day in the nearest years to yours. Only cheerful or curious events are kept: anything about killing, war or disaster is filtered out (an automatic filter, so a few odd ones may slip through or good ones be missed).</p>` : '<p><button class="linkbtn" id="bdWiki">Add what happened on this date (asks Wikipedia)</button></p>';
   selected = null; placeMarker();
-  $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>${recent ? 'This day' : 'Your day'}</h3><p class="where">${f.wd} ${f.date}</p>
-    <p class="explain">${f.days < 1 ? 'That is today.' : recent ? `That was <b>${fmtNum(f.days)}</b> days ago.` : `You are about <b>${fmtNum(f.days)}</b> days old.`} The Moon was <b>${f.phase}</b> (${f.illum}% lit, about ${f.moonAge.toFixed(0)} days into its cycle) and in <b>${sg(f.moonSign)}</b>. The Sun was in <b>${sg(f.sun)}</b> in the Western (tropical) zodiac, the sign system that astrology uses; the constellation the Sun was actually in differs by about one sign today.</p>
-    ${sd && !recent ? `<p class="explain">The light of <b>${sd}</b> that you can see tonight left that star at about the time you were born.</p>` : ''}
+  $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>${recent ? 'This day' : 'Your day'}</h3><p class="where">${f.wd} ${f.date}</p>${lead}
+    <p class="explain">${f.days < 1 ? 'That is today. ' : recent ? `That was <b>${fmtNum(f.days)}</b> days ago. ` : ''}The Moon was <b>${f.phase}</b> (${f.illum}% lit, about ${f.moonAge.toFixed(0)} days into its cycle) and in <b>${sg(f.moonSign)}</b>. The Sun was in <b>${sg(f.sun)}</b> in the Western (tropical) zodiac, the sign system that astrology uses; the constellation the Sun was actually in differs by about one sign today.</p>
+    ${near ? `<p class="explain">${sn} is ${sdist} light-years away, so the light you can see from it tonight left it around the year of that day.</p>` : f.star && !recent ? `<p class="explain">The nearest bright star to that distance is <b>${sn}</b>, ${sdist} light-years away.</p>` : ''}
     ${recent ? `<p class="explain">A signal sent from Earth then has gone <b>${fmtLightDist(f.radius)}</b>: it has not reached any star yet. The nearest, ${nearestStarName} (4.2 light-years), gets it around <b>${Math.round(nowYear() + nearestStarLy - f.radius)}</b>. Pick an earlier date, such as a birthday, to see how many stars its signal has passed.</p>` : `<p class="explain">A signal sent from Earth that day has gone <b>${f.radius.toFixed(0)}</b> light-years and passed <b>${fmtNum(f.st.all)}</b> stars, <b>${fmtNum(f.st.planetSys)}</b> with known planets (passed, not necessarily heard).</p>`}
     ${recent ? '' : wiki}${recent ? '' : '<p><button id="bdShare" class="shareBtn">Share this as a picture</button></p>'}
     <p class="muted fine">Moon and Sun positions from the Meeus series used elsewhere on this page (the Moon's sign is good to about half a degree). Astrology is not astronomy: the signs are a convention, not a measurement of anything about you.</p>`;
   $('info').classList.add('on'); $('info').querySelector('.close').onclick = () => $('info').classList.remove('on');
 }
+const cardFonts = () => Promise.race([Promise.all(['600 40px Fraunces', 'italic 400 32px Fraunces', '400 28px Nunito', '500 28px Nunito', '600 32px Nunito'].map((x) => document.fonts.load(x))), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}); // the picture is drawn on a canvas, which does not wait for web fonts by itself
 async function birthdayCard() {
   const ev = events.find((e) => e.id === 'birthday'); if (!ev || !ev.exact) return;
   const f = dayFacts(ev), W = 1080, Hh = 1440, st = f.st; if (f.radius < nearestStarLy) return;
+  await cardFonts();
   const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d');
   g.fillStyle = '#03050b'; g.fillRect(0, 0, W, Hh);
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let k = 0; k < 460; k++) { const x = rnd() * W, y = rnd() * Hh, r = rnd() * 1.6 + 0.3; g.fillStyle = `rgba(232,236,247,${0.25 + rnd() * 0.6})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-  const cx = W / 2, cy = 650, R = 290, gr = g.createRadialGradient(cx, cy, 20, cx, cy, R); gr.addColorStop(0, 'rgba(127,214,255,.05)'); gr.addColorStop(0.85, 'rgba(127,214,255,.22)'); gr.addColorStop(1, 'rgba(127,214,255,.55)');
+  const cx = W / 2, cy = 615, R = 265, gr = g.createRadialGradient(cx, cy, 20, cx, cy, R); gr.addColorStop(0, 'rgba(127,214,255,.05)'); gr.addColorStop(0.85, 'rgba(127,214,255,.22)'); gr.addColorStop(1, 'rgba(127,214,255,.55)');
   g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
   seed = 99; for (let k = 0; k < 130; k++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * R * 0.95; g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, rnd() * 2.2 + 0.8, 0, 7); g.fill(); }
   g.fillStyle = '#ffc978'; g.beginPath(); g.arc(cx, cy, 7, 0, 7); g.fill();
-  g.textAlign = 'center'; const serif = 'Fraunces, Georgia, serif', sans = 'Inter, system-ui, sans-serif';
+  g.textAlign = 'center'; const serif = 'Fraunces, Georgia, serif', sans = 'Nunito, system-ui, sans-serif';
   const wrap = (txt, y, maxW, lh, max) => { const words = txt.split(' '); let line = '', n = 0; for (const w of words) { if (g.measureText(line + w).width > maxW && line) { g.fillText(line.trim(), cx, y); y += lh; line = ''; if (++n >= max) return y; } line += w + ' '; } g.fillText(line.trim(), cx, y); return y + lh; };
   g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText('A SIGNAL SENT FROM EARTH ON', cx, 100);
   g.fillStyle = '#e8ecf7'; g.font = `600 62px ${serif}`; g.fillText(f.longDate, cx, 175);
   g.fillStyle = '#8d97b5'; g.font = `400 29px ${sans}`; g.fillText(`${f.wd} · Moon ${f.phase}, ${f.illum}% lit`, cx, 238);
   g.fillText(`Sun in ${f.sun.name} ${SIGN_GLYPH[f.sun.k]} · Moon in ${f.moonSign.name} ${SIGN_GLYPH[f.moonSign.k]}`, cx, 282);
-  g.fillStyle = '#7fd6ff'; g.font = `600 140px ${serif}`; g.fillText(fmtNum(st.all), cx, 1075);
-  g.fillStyle = '#e8ecf7'; g.font = `500 42px ${sans}`; g.fillText('stars passed so far', cx, 1130);
-  g.fillStyle = '#8d97b5'; g.font = `400 31px ${sans}`; g.fillText(`${f.radius.toFixed(0)} light-years out · ${fmtNum(st.planetSys)} stars with known planets`, cx, 1190);
-  let y = 1250; g.font = `400 27px ${sans}`;
-  if (f.star) y = wrap(`The light of ${S.name[f.star.i]} (${S.d50[f.star.i].toFixed(0)} light-years) left it when I was born.`, y, 880, 36, 2);
+  g.fillStyle = '#7fd6ff'; g.font = `600 140px ${serif}`; g.fillText(fmtNum(st.all), cx, 1030);
+  g.fillStyle = '#e8ecf7'; g.font = `500 42px ${sans}`; g.fillText('stars passed so far', cx, 1085);
+  g.fillStyle = '#8d97b5'; g.font = `400 31px ${sans}`; g.fillText(`${f.radius.toFixed(0)} light-years out · ${fmtNum(st.planetSys)} stars with known planets`, cx, 1140);
+  let y = 1205; g.font = `400 27px ${sans}`;
+  const nearC = f.star && f.star.df <= Math.max(0.6, 0.03 * f.ageYears);
+  g.fillStyle = '#e8ecf7'; g.font = `italic 400 32px ${serif}`;
+  y = wrap(`Whatever was playing on the radio that day is still travelling.${nearC ? ` It is passing ${S.name[f.star.i]} now.` : ''}`, y, 880, 42, 2);
   if (ev.wiki && ev.wiki[0]) { g.fillStyle = '#ffc978'; y = wrap(`${ev.wiki[0].year}, same date: ${ev.wiki[0].text}`, y + 4, 900, 34, 2); }
   g.fillStyle = '#8d97b5'; g.font = `400 24px ${sans}`; g.fillText('Passed, not necessarily heard.' + (ev.wiki ? '  On-this-day text: Wikipedia, CC BY-SA 4.0.' : ''), cx, 1352);
   g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + location.host, cx, 1405);
@@ -1737,9 +1742,10 @@ function msgBox(i) {
   box.addEventListener('click', async (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x' || e.target === box) box.remove(); else if (a === 'go') { await msgCard(i, ta.value.trim() || 'Hello from Earth.', year, lo, hi); box.remove(); } });
 }
 async function msgCard(i, text, year, lo, hi) {
+  await cardFonts();
   const W = 1080, Hh = 1350, c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d'); g.fillStyle = '#03050b'; g.fillRect(0, 0, W, Hh);
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 420; k++) { g.fillStyle = `rgba(232,236,247,${0.25 + rnd() * 0.6})`; g.beginPath(); g.arc(rnd() * W, rnd() * Hh, rnd() * 1.6 + 0.3, 0, 7); g.fill(); }
-  const serif = 'Fraunces, Georgia, serif', sans = 'Inter, system-ui, sans-serif', cx = W / 2; g.textAlign = 'center';
+  const serif = 'Fraunces, Georgia, serif', sans = 'Nunito, system-ui, sans-serif', cx = W / 2; g.textAlign = 'center';
   const wrap = (txt, y, maxW, lh) => { let line = ''; for (const w of txt.split(' ')) { if (g.measureText(line + w).width > maxW && line) { g.fillText(line.trim(), cx, y); y += lh; line = ''; } line += w + ' '; } g.fillText(line.trim(), cx, y); return y + lh; };
   g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText('A MESSAGE TO', cx, 130);
   g.fillStyle = '#e8ecf7'; g.font = `600 84px ${serif}`; g.fillText(S.name[i], cx, 235);
