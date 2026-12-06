@@ -5,6 +5,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- "Show me in the sky": from a star's page, from the star named on your day card, and before a message is sent, the sky turns smoothly to the star, a ring pulses on it and a note says how high it is and in which direction (or that it is below the horizon).
+- Planet cards show the planet's surface map on a slowly turning ball (Mars included).
+- Star pages and your day card have "Send it a message" near the top, and a star page links back to your day.
 - Message to a star: pick an occasion (just hello, birthday, anniversary, in memory, new baby, thank you, missing you) and tap one of three gentle lines to start from. It is plain text you can change; nothing is sent anywhere. The box now scrolls on short screens.
 - A message to a star is now a short film: the note folds into an envelope, flies along a line toward the star while a light-year counter climbs, and on arrival the words are printed on the star's surface. You can say who it is for, and the saved card carries their name. Skip or Escape jumps to the end; with reduced motion it shows the end straight away. Nothing is sent, and the film says so.
 - An occasional shooting star crosses the sky view (not with reduced motion).
@@ -14,6 +17,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - Regression suite (`npm test`): the astronomy and data checks, a place-and-time test that compares the Sun, Moon, planets and 18 bright stars with JPL Horizons and an independent calculation for six places and four moments, user-journey tests that recompute the facts on screen from the data files, device profiles for Chromium and WebKit, line coverage, and a GitHub Actions workflow that runs it on every pull request. Reference data comes from NASA Exoplanet Archive, JPL Horizons and USNO, saved under `tests/fixtures`. See `tests/README.md`.
 
 ### Fixed
+- The message film runs over the real sky: the envelope is made on screen, flies to the star's true place with the distance to go counting down to 0, opens on the star, and the words are printed on its surface. With reduced motion the end is shown at once, with a "Watch it travel" button.
+- Hovering a card no longer shows the name of a star behind it.
+- The "Your date" chip brings your day card back after you open a star; the picker stays under "Date & options".
+- Specks of starlight no longer show through the ground when looking down (the ground sphere sat too close in depth to the stars).
 - Jupiter and Saturn sit within about 0.05 degrees of JPL's positions (they were off by up to 0.14 and 0.21 degrees: their pull on each other was missing).
 - Three stars gain a planet from the NASA Exoplanet Archive (`pipeline/refresh_planets.py` brings the lists up to date without rebuilding the catalogue).
 - The "Your date" chip opens the date picker again after a date is set; the race readout says "1 light-year" instead of "1 light-years".

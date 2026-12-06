@@ -111,6 +111,43 @@ for (const pname of chosen) {
   await step('a year outside 1900 to 2100 is refused with a message', async () => { await openForm(page); await page.fill('#dtY', '1850'); await page.click('#dtGo'); await page.waitForTimeout(200); return /1900/.test(await page.innerText('#dtMsg')); });
   await step('a day that does not exist (31 February) is refused', async () => { await openForm(page); await page.fill('#dtY', '2000'); await page.selectOption('#dtM', '2'); await page.selectOption('#dtD', '31'); await page.click('#dtGo'); await page.waitForTimeout(200); return /does not exist/i.test(await page.innerText('#dtMsg')); });
 
+  // ---------- 5b. "Show me in the sky": the day card and the star page turn the sky to the star and say where it is
+  const upStar = () => page.evaluate(() => { const H = window.__heard; let best = -1; for (let i = 0; i < H.S.name.length; i++) { if (H.S.mag[i] < 1.6 && !/^\d/.test(H.S.name[i]) && H.sky.alt[i] > 0.45 && (best < 0 || H.S.mag[i] < H.S.mag[best])) best = i; } return best; });
+  const centreOff = (i) => page.evaluate((i) => { const H = window.__heard; H.frame(); const p = H.sky.stars.geometry.attributes.position.array; const v = new H.sky.cam.position.constructor(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]).project(H.sky.cam); return Math.hypot((v.x) * innerWidth / 2, (v.y) * innerHeight / 2) / Math.min(innerWidth, innerHeight); }, i);
+  await step('your day: the star it names can be shown in the sky from the card', async () => {
+    await setDay(page, 8, 2, 1993); const n = await page.locator('#info [data-sky]').count(); const msgs = await page.locator('#info [data-msg]').count();
+    return n >= 1 && msgs >= 1;
+  });
+  await step('"Show me in the sky" turns the sky to a star that is up, within sight of the middle of the screen, and says where it is', async () => {
+    const i = await upStar(); if (i < 0) throw new Error('no bright star is up in this test sky');
+    await page.evaluate((i) => { const H = window.__heard; H.showInfo(i); }, i); await page.waitForSelector('#info [data-sky]', { state: 'attached' }); await page.waitForTimeout(400);
+    await page.evaluate(() => { const H = window.__heard; H.look(200, 5); H.frame(); });
+    await page.evaluate(() => document.querySelector('#info [data-sky]').click()); await page.waitForSelector('.skynote', { timeout: 15000 }); await page.waitForTimeout(300);
+    const off = await centreOff(i), note = await page.innerText('.skynote'), name = await page.evaluate((i) => window.__heard.S.name[i], i), infoClosed = await page.evaluate(() => !document.getElementById('info').classList.contains('on'));
+    return off < 0.06 && note.includes(name) && /above your horizon/.test(note) && infoClosed;
+  });
+  // ---------- 5c. cards and tips: nothing shows through a card, planets have a picture, and the day card can always be reopened
+  await step('hovering a card does not show the name of a star behind it', async () => {
+    await page.evaluate(() => { const H = window.__heard; const lonV = +document.getElementById('lon').value || 0; H.setSkyDate(new Date(Date.UTC(2026, 11, 6, 0, 0) - lonV / 15 * 3600000)); H.frame(); }); await page.waitForTimeout(300);
+    const i = await upStar(); const pos = await page.evaluate((i) => { const H = window.__heard; const q = H.sky.stars.geometry.attributes.position.array; H.look(((Math.atan2(q[i * 3], -q[i * 3 + 2]) * 180 / Math.PI) + 360) % 360, Math.min(60, H.sky.alt[i] * 180 / Math.PI)); H.frame(); const p = H.sky.stars.geometry.attributes.position.array; const v = new H.sky.cam.position.constructor(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]).project(H.sky.cam); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }, i);
+    await page.evaluate(() => document.getElementById('info').classList.remove('on')); await page.mouse.move(pos.x - 40, pos.y - 40); await page.waitForTimeout(120); await page.mouse.move(pos.x, pos.y); await page.waitForTimeout(200);
+    const shown = await page.evaluate(() => document.querySelector('.tip').style.display === 'block');
+    await page.evaluate(() => { const el = document.createElement('div'); el.id = 'testcard'; el.className = 'glass'; el.style.cssText = 'position:fixed;inset:0;z-index:20;background:rgba(10,10,30,.8)'; document.body.appendChild(el); });
+    await page.waitForTimeout(100); await page.mouse.move(pos.x + 2, pos.y + 2); await page.waitForTimeout(200); const hidden = await page.evaluate(() => document.querySelector('.tip').style.display !== 'block'); await page.evaluate(() => document.getElementById('testcard').remove());
+    return shown && hidden;
+  });
+  await step('a planet card shows a picture of the planet (Mars included) from a map that exists', async () => {
+    const r = await page.evaluate(async () => { const H = window.__heard; const out = {}; for (const n of ['Mars', 'Jupiter', 'Venus']) { const q = (H.sky.planets.data || []).find((x) => x.name === n) || { name: n, alt: 0.5, distAU: 1.5, mag: 1, angArcsec: 5 }; H.showPlanet(q); const el = document.querySelector('#info .pball'); out[n] = !!el && /assets\/[a-z]+\.jpg/.test(el.style.cssText); } return out; });
+    const ok = await page.evaluate(async () => { const rs = await Promise.all(['mars', 'jupiter', 'venus'].map((n) => fetch(`assets/${n}.jpg`).then((r) => r.ok))); return rs.every(Boolean); });
+    return r.Mars && r.Jupiter && r.Venus && ok;
+  });
+  await step('the Your date chip brings the day card back after a star was opened, and the star page links back to it', async () => {
+    await setDay(page, 8, 2, 1993); const i = await upStar(); await page.evaluate((i) => window.__heard.showInfo(i), i); await page.waitForTimeout(300);
+    const link = await page.locator('#info [data-day]').count(); await page.evaluate(() => document.querySelector('#info [data-day]').click()); await page.waitForTimeout(200); const back1 = /your day/i.test(await page.innerText('#info'));
+    await page.evaluate(() => document.getElementById('info').classList.remove('on')); await page.evaluate(() => { document.querySelector('#events .chip[data-id=birthday]').click(); }); await page.waitForTimeout(300); const back2 = /your day/i.test(await page.innerText('#info'));
+    if (!(link === 1 && back1 && back2)) throw new Error(`link ${link} back1 ${back1} back2 ${back2}`); return true;
+  });
+
   // ---------- 5. the race: it moves forward, distance and counts only grow
   await step('the race plays forward and never counts backwards', async () => {
     if (await page.locator('#info.on').count()) await page.click('#info .close'); if (await page.evaluate(() => document.getElementById('settings').classList.contains('open'))) await page.click('#moreBtn'); await page.click('#raceBtn'); await page.waitForFunction(() => document.getElementById('raceY').textContent.trim() !== '', null, { timeout: 8000 }); const seen = []; for (let k = 0; k < 6; k++) { await page.waitForTimeout(450); seen.push(await page.evaluate(() => ({ y: +document.getElementById('raceY').textContent, s: document.getElementById('raceS').textContent }))); }
@@ -121,9 +158,9 @@ for (const pname of chosen) {
 
   // ---------- 6. message to a star: a short film (envelope, flight with a light-year counter, words printed on the star), then a keepsake that says nothing was sent
   const MSG = 'Hello from Earth, with love.';
-  const openMsg = async () => { await page.evaluate(() => { const H = window.__heard; H.showInfo(H.S.name.indexOf('Pollux')); }); await page.waitForTimeout(300); await page.waitForSelector('#msgOpen', { state: 'attached' }); await page.waitForTimeout(500); await page.evaluate(() => document.getElementById('msgOpen').click()); await page.waitForSelector('#msgBox'); await page.fill('#msgTo', 'Mum'); await page.fill('#msgBox textarea', MSG); };
+  const openMsg = async () => { await page.evaluate((i) => { window.__heard.showInfo(i); }, await upStar()); await page.waitForTimeout(300); await page.waitForSelector('#msgOpen', { state: 'attached' }); await page.waitForTimeout(500); await page.evaluate(() => document.getElementById('msgOpen').click()); await page.waitForSelector('#msgBox'); await page.fill('#msgTo', 'Mum'); await page.fill('#msgBox textarea', MSG); };
   await step('message to a star: choosing an occasion offers gentle wording that fills the box and can be edited', async () => {
-    await page.evaluate(() => { const H = window.__heard; H.showInfo(H.S.name.indexOf('Pollux')); }); await page.waitForSelector('#msgOpen', { state: 'attached' }); await page.waitForTimeout(500); await page.evaluate(() => document.getElementById('msgOpen').click()); await page.waitForSelector('#msgBox');
+    await page.evaluate((i) => { window.__heard.showInfo(i); }, await upStar()); await page.waitForSelector('#msgOpen', { state: 'attached' }); await page.waitForTimeout(500); await page.evaluate(() => document.getElementById('msgOpen').click()); await page.waitForSelector('#msgBox');
     const chips = await page.evaluate(() => [...document.querySelectorAll('#msgBox [data-o]')].map((b) => b.textContent));
     await page.evaluate(() => document.querySelector('#msgBox [data-o="3"]').click()); const sug = await page.evaluate(() => [...document.querySelectorAll('#msgSug button')].map((b) => b.textContent));
     await page.evaluate(() => document.querySelector('#msgSug button:nth-child(2)').click());
@@ -132,23 +169,27 @@ for (const pname of chosen) {
     await page.evaluate(() => document.querySelector('#msgBox [data-a=x]').click()); const closed = await page.evaluate(() => !document.getElementById('msgBox'));
     return chips.includes('In memory') && chips.length >= 6 && sug.length === 3 && st.v === sug[1] && +st.n === sug[1].length && st.on === 'true' && st.off === 'false' && edited.endsWith('Always.') && closed;
   });
-  await step('message to a star: the film runs through every phase, the counter climbs to the distance of the star, and the words are printed on it', async () => {
-    await page.evaluate(() => { window.__flightSpeed = 12; }); await openMsg(); await page.click('#msgBox [data-a=go]'); await page.waitForSelector('#flight');
+  await step('message to a star: the film runs over the real sky, the distance to go falls from the distance of the star to 0, and the words are printed on it', async () => {
+    await page.evaluate(() => { window.__flightSpeed = 12; }); await openMsg(); await page.click('#msgBox [data-a=go]'); await page.waitForSelector('#flight', { timeout: 20000 });
+    const onSky = await page.evaluate(() => document.getElementById('flight').dataset.sky === '1');
     const phases = [], lys = []; const t0 = Date.now();
-    while (Date.now() - t0 < 60000) { const r = await page.evaluate(() => { const f = document.getElementById('flight'); return f && { p: f.dataset.phase, ly: f.dataset.ly }; }); if (!r) break; if (phases[phases.length - 1] !== r.p) phases.push(r.p); lys.push(+(r.ly || '0').replace(/,/g, '')); if (r.p === 'done') break; await page.waitForTimeout(60); }
-    const want = await page.evaluate(() => { const H = window.__heard; return H.S.d50[H.S.name.indexOf('Pollux')]; });
+    while (Date.now() - t0 < 60000) { const r = await page.evaluate(() => { const f = document.getElementById('flight'); return f && { p: f.dataset.phase, ly: f.dataset.ly }; }); if (!r) break; if (phases[phases.length - 1] !== r.p) phases.push(r.p); if (r.ly) lys.push(+r.ly.replace(/,/g, '')); if (r.p === 'done') break; await page.waitForTimeout(60); }
+    const star = await page.evaluate(() => { const t = document.querySelector('#flight').getAttribute('aria-label'); return t.replace('Your message travelling to ', ''); });
+    const want = await page.evaluate((n) => { const H = window.__heard; return H.S.d50[H.S.name.indexOf(n)]; }, star);
     const order = ['fold', 'launch', 'travel', 'arrive', 'print', 'done'], seenInOrder = phases.every((p, i) => i === 0 || order.indexOf(p) > order.indexOf(phases[i - 1])) && phases.includes('travel') && phases[phases.length - 1] === 'done';
-    const mono = lys.every((v, i) => i === 0 || v >= lys[i - 1]), last = lys[lys.length - 1];
+    const falling = lys.every((v, i) => i === 0 || v <= lys[i - 1]), first = lys[0], last = lys[lys.length - 1];
     const end = await page.evaluate(() => { const e = document.querySelector('#flight .fl-end'); return { shown: !e.hidden, text: e.textContent, live: document.querySelector('#flight .fl-live').textContent }; });
     const ink = await page.evaluate(() => { const c = document.querySelector('#flight canvas'), g = c.getContext('2d'), w = c.width, h = c.height, d = g.getImageData(Math.round(w * 0.3), Math.round(h * 0.3), Math.round(w * 0.4), Math.round(h * 0.4)).data; let dark = 0, light = 0; for (let i = 0; i < d.length; i += 4) { const l = d[i] + d[i + 1] + d[i + 2]; if (l < 150) dark++; else if (l > 450) light++; } return { dark, light }; });
-    return seenInOrder && mono && Math.abs(last - Math.round(want * 10) / 10) < 0.051 && end.shown && end.text.includes('nothing was sent') && end.text.includes('Pollux') && end.text.includes('For Mum') && end.live.includes(MSG) && ink.dark > 400 && ink.light > 3000;
+    const parts = { onSky, seenInOrder, falling, last, first, want, shown: end.shown, honest: end.text.includes('nothing was sent'), named: end.text.includes(star), mum: end.text.includes('For Mum'), live: end.live.includes(MSG), dark: ink.dark, light: ink.light };
+    if (!(onSky && seenInOrder && falling && last === 0 && first <= want + 0.06 && parts.shown && parts.honest && parts.named && parts.mum && parts.live && ink.dark > 400 && ink.light > 3000)) throw new Error(JSON.stringify(parts)); return true;
   });
   await step('message to a star: Escape skips to the end, then closes the film and leaves the star page open', async () => {
     await page.keyboard.press('Escape'); await page.waitForTimeout(150); const gone = await page.evaluate(() => !document.getElementById('flight')); const info = await page.evaluate(() => document.getElementById('info').classList.contains('on'));
     await page.evaluate(() => { window.__flightSpeed = 1; }); await openMsg(); await page.click('#msgBox [data-a=go]'); await page.waitForSelector('#flight'); await page.waitForTimeout(400);
+    const startLy = await page.evaluate(() => { const f = document.getElementById('flight'), v = f.__api.seek(0) || f.dataset.ly, n = window.__heard.S.name.indexOf(f.getAttribute('aria-label').replace('Your message travelling to ', '')); return { v: f.dataset.ly, d: window.__heard.S.d50[n] }; }); const startOk = Math.abs(+startLy.v.replace(/,/g, '') - startLy.d) < Math.max(0.06, startLy.d * 0.006);
     await page.keyboard.press('Escape'); await page.waitForTimeout(150); const skipped = await page.evaluate(() => { const f = document.getElementById('flight'); return !!f && f.dataset.phase === 'done'; });
     await page.keyboard.press('Escape'); await page.waitForTimeout(150); const closed = await page.evaluate(() => !document.getElementById('flight'));
-    return gone && info && skipped && closed;
+    return gone && info && skipped && closed && startOk;
   });
   await step('message to a star: the keepsake card is made after the film and is a valid PNG', async () => {
     await page.evaluate(() => { window.__flightSpeed = 40; }); await openMsg(); await page.click('#msgBox [data-a=go]'); await page.waitForSelector('#flight[data-phase=done]', { timeout: 30000 });

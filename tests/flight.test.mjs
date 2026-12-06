@@ -1,12 +1,13 @@
 // The message-to-a-star film: timing, the light-year counter, text wrapping and where the envelope flies to.
-import { TIMES, ease, lyAt, fmtLy, schedule, phaseAt, printSeconds, wrapLines, aimPoint } from '../web/flight.js';
+import { TIMES, ease, lyToGo, fmtLy, schedule, phaseAt, printSeconds, wrapLines, aimPoint } from '../web/flight.js';
 let fail = 0, n = 0;
 const ok = (name, cond, extra = '') => { n++; if (!cond) fail++; console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${cond ? '' : ' ' + extra}`); };
 
 ok('easing starts at 0, ends at 1 and never goes backwards', ease(0) === 0 && ease(1) === 1 && Array.from({ length: 100 }, (_, k) => ease((k + 1) / 100) >= ease(k / 100)).every(Boolean));
-ok('the counter starts at 0 and ends exactly at the star\'s distance', lyAt(4.24, 0) === 0 && lyAt(4.24, 1) === 4.24 && lyAt(433, 1) === 433);
-ok('the counter never overshoots or goes below 0 outside the trip', lyAt(10, -3) === 0 && lyAt(10, 7) === 10);
-ok('the counter rises steadily through the trip', Array.from({ length: 60 }, (_, k) => lyAt(25, (k + 1) / 60) >= lyAt(25, k / 60)).every(Boolean));
+ok('the counter starts at the distance of the star and ends at exactly 0', lyToGo(4.24, 0) === 4.24 && lyToGo(4.24, 1) === 0 && lyToGo(433, 0) === 433);
+ok('the counter stays between 0 and the distance outside the trip', lyToGo(10, -3) === 10 && lyToGo(10, 7) === 0);
+ok('the counter falls steadily through the trip', Array.from({ length: 60 }, (_, k) => lyToGo(25, (k + 1) / 60) <= lyToGo(25, k / 60)).every(Boolean));
+ok('the counter and the distance covered always add up to the distance', [0, 0.2, 0.5, 0.83, 1].every((p) => Math.abs(lyToGo(40, p) + 40 * ease(p) - 40) < 1e-9));
 ok('the counter is read as a number to one decimal below 100 and whole above', fmtLy(4.2437) === '4.2' && fmtLy(0) === '0.0' && fmtLy(99.94) === '99.9' && fmtLy(433.4) === '433' && fmtLy(1234.5) === '1,235');
 const s = schedule(30);
 ok('phases come in order and add up', s.fold < s.launch && s.launch < s.travel && s.travel < s.arrive && s.arrive < s.print && s.print < s.done && Math.abs(s.travel - s.launch - TIMES.launch) < 1e-9 && Math.abs(s.arrive - s.travel - TIMES.travel) < 1e-9);
@@ -25,6 +26,10 @@ const b = aimPoint(W, H, { x: 505, y: 352 });
 ok('a star right at the centre is pushed out so the trip is visible', Math.hypot(b.x - c[0], b.y - c[1]) >= 0.26 * H - 1e-9);
 const d = aimPoint(W, H, { x: 3000, y: 350 });
 ok('a star off the edge is aimed at in its direction, inside the screen', !d.on && d.x > c[0] && Math.abs(d.y - c[1]) < 1e-6 && d.x < W);
+const ex = aimPoint(W, H, { x: 640, y: 330 }, true);
+ok('with the sky showing, the envelope flies to the very spot of a star on the screen, even close to the middle', ex.x === 640 && ex.y === 330 && ex.on);
+const ex2 = aimPoint(W, H, { x: 3000, y: 350 }, true);
+ok('an off-screen star is not aimed at exactly, even with the sky showing', ex2.x < W && !ex2.on);
 const e = aimPoint(W, H, null);
 ok('with no screen position the envelope flies up', e.y < c[1] && Math.abs(e.x - c[0]) < 1e-9);
 const f = aimPoint(W, H, { x: NaN, y: 0 });
