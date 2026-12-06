@@ -8,6 +8,11 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - "Sent that day": when your date matches a famous broadcast (the Beatles on Ed Sullivan, Our World, Apollo 8's Christmas Eve, Live Aid, the Arecibo message and others, 17 in all), your day names it, says how far its signal has gone, and links the source. `web/data/broadcasts.json` holds the list; each date was checked against its source.
 - Crew log: ten mission patches (first star, Moon, Sun, your birthday, the race, the transit hunt, visit streaks), kept on the device only.
 - docs/GAME-PLAN.md: the plan for a daily game and a shareable postcard.
+- Regression suite (`npm test`): the astronomy and data checks, a place-and-time test that compares the Sun, Moon, planets and 18 bright stars with JPL Horizons and an independent calculation for six places and four moments, user-journey tests that recompute the facts on screen from the data files, device profiles for Chromium and WebKit, line coverage, and a GitHub Actions workflow that runs it on every pull request. Reference data comes from NASA Exoplanet Archive, JPL Horizons and USNO, saved under `tests/fixtures`. See `tests/README.md`.
+
+### Fixed
+- On phones, picking a day in "Your date" no longer opens the "Your day" sheet over the picker before the month and year can be set: the button applies the date there.
+- Escape closes an open star or day panel (and the message box).
 
 ### Changed
 - "Your day" opens with a personal line instead of an age in days: whatever was playing on the radio that day is still travelling, and the bright star it is passing now when one sits near that distance. The share picture says the same.

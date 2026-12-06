@@ -792,6 +792,11 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { const k = WALK_KEYS[e.key.toLowerCase()]; if (k) sky.walk.keys.delete(k); });
 addEventListener('blur', () => sky.walk.keys.clear());
+addEventListener('keydown', (e) => { // Escape closes the message box first, then the open star or day panel
+  if (e.key !== 'Escape') return;
+  const box = document.getElementById('msgBox'); if (box) { box.remove(); return; }
+  const info = $('info'); if (info && info.classList.contains('on')) info.classList.remove('on');
+});
 function stepWalk(dt, fast) {
   const w = sky.walk, K = w.keys; if (!K.size) return;
   const f = (K.has('f') ? 1 : 0) - (K.has('b') ? 1 : 0), r = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0), v = (fast ? 7 : 2.2) * dt;
@@ -1094,8 +1099,10 @@ for (const ev of events) {
     else { skyDate = dt; skyLabel = label; updateSkyPositions(); updateWhere(); solarResetClock(dt.getTime()); globe.viewRA = null; if (view === 'solar') updateSolar(); msg.textContent = `UTC ${dt.toISOString().slice(0, 16).replace('T', ' ')}. A date in the future: the sky only, no signals counted.`; }
   }
   $('dtGo').addEventListener('click', apply);
-  for (const el of [D, M, H, Mi, Z]) el.addEventListener('change', apply);
-  Y.addEventListener('change', apply); Y.addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(); });
+  // On a phone the "Your day" sheet covers this picker, so applying after every single field would hide it before the month and year could be set: there the button applies the date.
+  const phoneLayout = matchMedia('(max-width: 720px), (max-height: 520px)'), live = () => { if (!phoneLayout.matches) apply(); };
+  for (const el of [D, M, H, Mi, Z]) el.addEventListener('change', live);
+  Y.addEventListener('change', live); Y.addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(); });
 }
 function select(ev) {
   active = ev;
