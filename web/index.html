@@ -59,6 +59,8 @@
   #toast { position: fixed; left: 50%; top: 80px; transform: translate(-50%, -12px); padding: 10px 16px; font-size: 13px; z-index: 40; opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; max-width: min(520px, calc(100vw - 24px)); text-align: center; color: var(--accent2); }
   #toast.on { opacity: 1; transform: translate(-50%, 0); }
   #flight { position: fixed; inset: 0; z-index: 40; background: #03050b; } #flight canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #info.on > .close { z-index: 3; } #info.on > :not(.close) { animation: infoIn .55s cubic-bezier(.2,.7,.2,1) backwards; } #info.on > :nth-child(3) { animation-delay: .05s; } #info.on > :nth-child(4) { animation-delay: .1s; } #info.on > :nth-child(5) { animation-delay: .15s; } #info.on > :nth-child(6) { animation-delay: .2s; } #info.on > :nth-child(n+7) { animation-delay: .25s; } @keyframes infoIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } } @media (prefers-reduced-motion: reduce) { #info.on > :not(.close) { animation-name: infoFade; } @keyframes infoFade { from { opacity: 0; } to { opacity: 1; } } }
+  #flight .fl-count { position: absolute; left: 0; right: 0; bottom: max(26px, 9vh); text-align: center; pointer-events: none; text-shadow: 0 2px 14px rgba(0,0,0,.8); } #flight .fl-num { font-family: Fraunces, Georgia, serif; font-weight: 400; font-size: clamp(40px, 9vw, 68px); line-height: 1; color: #e8ecf7; font-variant-numeric: tabular-nums; } #flight .fl-cap { margin-top: 6px; font-size: clamp(13px, 2.6vw, 16px); color: #c4cae0; letter-spacing: .02em; }
   body.flighting > *:not(#scene):not(#flight) { visibility: hidden !important; }
   #flight .fl-skip { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; font: inherit; font-size: 13px; color: var(--muted); background: rgba(13,13,30,.6); border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px; cursor: pointer; min-height: 40px; }
   #flight .fl-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -368,7 +370,7 @@
     </div>
   </details>
   <div id="skyNote" class="note" hidden>Catalogue positions turned by Earth's axis wobble; stars' own motion ignored (well under a degree per century).</div>
-  <button id="dailyBtn" class="linkbtn" title="One star a day, the same for everyone">Star of the day</button>
+  <button id="dailyBtn" class="linkbtn" title="One star a night, the one that stays up longest after dark where you are">Star of the day</button>
   <button id="huntBtn" class="linkbtn" title="Find the stars from which Earth can be seen crossing the Sun">Transit hunt</button>
   <button id="moreBtn" class="linkbtn" title="Pick another date and time, change place, display options" aria-expanded="false">Date &amp; options ▾</button>
   <label title="Show or hide the names of stars, planets, comets and constellations (stays on when you hide the controls)"><input type="checkbox" id="names" checked> Names</label>
