@@ -102,10 +102,10 @@ for (const t of TARGETS) {
   await step('help opens intro', async () => { await page.click('#helpBtn'); await page.waitForTimeout(400); const vis = await page.evaluate(() => !!document.querySelector('[role=dialog]')); await shot('intro'); await page.keyboard.press('Escape'); return vis; });
   await step('hide controls (eye): ? slides next to it and back', async () => {
     const pos = () => page.evaluate(() => { const h = document.getElementById('helpBtn').getBoundingClientRect(), e = document.getElementById('eye').getBoundingClientRect(); return { hx: h.left, ex: e.left, gap: Math.round(e.left - h.right) }; });
-    const settle = async () => { let last = await pos(), same = 0; for (let k = 0; k < 80 && same < 3; k++) { await page.waitForTimeout(150); const n = await pos(); same = n.hx === last.hx && n.ex === last.ex ? same + 1 : 0; last = n; } return last; }; // a slow machine finishes the slide late: wait until it stops moving
-    const before = await pos(); await page.click('#eye'); await settle();
+    const settle = async (ok) => { let last = await pos(), same = 0; for (let k = 0; k < 100; k++) { await page.waitForTimeout(150); const n = await pos(); same = n.hx === last.hx && n.ex === last.ex ? same + 1 : 0; last = n; if (ok(n) && same >= 3) break; } return last; }; // a slow machine starts and finishes the slide late: wait until the button is where it should end up, and has stopped
+    const before = await pos(); await page.click('#eye'); await settle((n) => n.hx > before.hx + 30);
     const hidden = await page.evaluate(() => document.body.classList.contains('ui-hidden')), mid = await pos();
-    await page.click('#eye'); await settle(); const after = await pos();
+    await page.click('#eye'); await settle((n) => Math.abs(n.hx - before.hx) < 2); const after = await pos();
     res.notes.push(`? slide ${Math.round(before.hx)}->${Math.round(mid.hx)}->${Math.round(after.hx)} (gap ${mid.gap}px)`);
     return hidden && mid.gap >= 0 && mid.gap <= 16 && Math.abs(after.hx - before.hx) < 2 && mid.hx > before.hx + 30;
   });
