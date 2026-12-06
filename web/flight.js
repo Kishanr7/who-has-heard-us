@@ -5,7 +5,7 @@
 export const TIMES = { fold: 1.9, launch: 0.8, travel: 6, arrive: 1.7, printMin: 1.2, printMax: 3.4 };
 export const clamp01 = (x) => Math.max(0, Math.min(1, x));
 export const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2); // ease in and out, cubic
-export const lyAt = (ly, p) => ly * ease(clamp01(p)); // light-years covered at progress p of the trip
+export const lyToGo = (ly, p) => ly * (1 - ease(clamp01(p))); // light-years still to go at progress p of the trip: the full distance at the start, 0 on arrival
 export const fmtLy = (x) => (x < 100 ? x.toFixed(1) : Math.round(x).toLocaleString('en-US'));
 export const printSeconds = (len) => Math.min(TIMES.printMax, Math.max(TIMES.printMin, len * 0.055));
 export function schedule(len) { // start time of each phase, and the total
@@ -23,7 +23,7 @@ export function wrapLines(measure, text, maxW) { // measure(str) -> width; break
   if (line) out.push(line); return out;
 }
 // Where the envelope flies to: the star's place on screen when it is far enough from the centre to show a journey, else a point in its direction.
-export function aimPoint(w, h, star) {
+export function aimPoint(w, h, star, exact = false) { // exact: the star is really on the screen (the sky is showing behind), so fly to the very spot
   const cx = w / 2, cy = h / 2, minD = 0.26 * Math.min(w, h), maxD = 0.42 * Math.min(w, h);
   let dx = 0, dy = -1, dist = maxD, on = false;
   if (star && isFinite(star.x) && isFinite(star.y)) {
@@ -31,6 +31,7 @@ export function aimPoint(w, h, star) {
     if (d > 1e-6) { dx /= d; dy /= d; } else { dx = 0; dy = -1; }
     on = star.x > 0 && star.x < w && star.y > 0 && star.y < h;
     dist = on ? Math.max(minD, Math.min(d, Math.min(w, h) * 0.46)) : maxD;
+    if (exact && on) return { x: star.x, y: star.y, angle: Math.atan2(dy, dx), on };
   }
   return { x: cx + dx * dist, y: cy + dy * dist, angle: Math.atan2(dy, dx), on };
 }
@@ -47,22 +48,22 @@ function grain() { // a tile of soft light and dark blobs: the churning surface 
 }
 
 export function playFlight(o) {
-  const { name, text, to = '', ly, year, target = null, onSave, onClose, reduceMotion = false } = o;
+  const { name, text, to = '', ly, year, target = null, onSave, onClose } = o; let reduceMotion = !!o.reduceMotion; const onSky = !!o.onSky && !!target; // onSky: the real sky is showing behind, and the envelope flies to the star's true place in it
   const lum = (o.rgb || [1, 0.86, 0.55]).reduce((a, b) => a + b, 0) / 3, rgb = (o.rgb || [1, 0.86, 0.55]).map((c) => clamp01(lum + (c - lum) * 2.1)); // the catalogue's colours are pale tints; the star here is drawn closer
   const prevFocus = document.activeElement, speed = +o.speed || +window.__flightSpeed || 1;
-  const root = document.createElement('div'); root.id = 'flight'; root.dataset.phase = 'fold'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', `Your message travelling to ${name}`);
+  const root = document.createElement('div'); root.id = 'flight'; root.dataset.phase = 'fold'; if (onSky) { root.dataset.sky = '1'; root.style.background = 'transparent'; } root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', `Your message travelling to ${name}`);
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   root.innerHTML = `<canvas></canvas><button class="fl-skip" type="button">Skip</button><div class="fl-live" aria-live="polite"></div>
-    <div class="fl-end" hidden><p class="fl-line">${to ? `For <b>${esc(to)}</b>, on ` : 'On '}<b>${esc(name)}</b>, ${fmtLy(ly)} light-years away. A real message sent today would get there around <b>${year}</b>.</p><p class="fl-fine">A keepsake: nothing was sent. Reached, not necessarily heard.</p><div class="fl-btns"><button type="button" class="go" data-a="save">Save the card</button><button type="button" data-a="close">Close</button></div></div>`;
-  document.body.appendChild(root);
+    <div class="fl-end" hidden><p class="fl-line">${to ? `For <b>${esc(to)}</b>, on ` : 'On '}<b>${esc(name)}</b>, ${fmtLy(ly)} light-years away. A real message sent today would get there around <b>${year}</b>.</p><p class="fl-fine">A keepsake: nothing was sent. Reached, not necessarily heard.</p><div class="fl-btns">${reduceMotion ? '<button type="button" data-a="replay">Watch it travel</button>' : ''}<button type="button" class="go" data-a="save">Save the card</button><button type="button" data-a="close">Close</button></div></div>`;
+  document.body.appendChild(root); document.body.classList.add('flighting'); // the page's own controls step aside while the film runs
   const cv = root.querySelector('canvas'), g = cv.getContext('2d'), live = root.querySelector('.fl-live'), end = root.querySelector('.fl-end'), skipBtn = root.querySelector('.fl-skip');
   let W = 0, H = 0, dpr = 1, t = 0, last = performance.now(), raf = 0, closed = false, lastPhase = '';
   const stars = [], sched = schedule(text.length), serif = 'Fraunces, Georgia, serif', sans = 'Nunito, system-ui, sans-serif';
   const size = () => { W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px'; if (lastPhase) draw(); };
   size(); addEventListener('resize', size);
   let s = 3; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 90; i++) stars.push({ x: rnd(), y: rnd(), z: 0.3 + rnd() * 0.9, tw: rnd() * 6 });
-  const surface = reduceMotion ? null : grain();
-  const say = { fold: 'Your message is being folded into an envelope.', launch: `The envelope is leaving Earth for ${name}.`, travel: `Travelling to ${name}, ${fmtLy(ly)} light-years away.`, arrive: `Arriving at ${name}.`, print: `Your message is being printed on the surface of ${name}.`, done: `Arrived at ${name}. Your message reads: ${text}` };
+  let surface = reduceMotion ? null : grain();
+  const say = { fold: 'Your message is being folded into an envelope.', launch: `The envelope is leaving Earth for ${name}.`, travel: `Travelling to ${name}, ${fmtLy(ly)} light-years away, with the distance to go counting down.`, arrive: `Arriving at ${name}.`, print: `Your message is being printed on the surface of ${name}.`, done: `Arrived at ${name}. Your message reads: ${text}` };
 
   function envelope(cx, cy, w, h, fold, seal, a) { // fold 0..1: the note slides in, then the flap closes
     const bodyTop = cy - h / 2, bx = cx - w / 2;
@@ -90,40 +91,43 @@ export function playFlight(o) {
   }
   function draw() {
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    const cx = W / 2, cy = H / 2, m = Math.min(W, H), ph = phaseAt(t, text.length), aim = aimPoint(W, H, target), tx = aim.x, ty = aim.y;
+    const cx = W / 2, cy = H / 2, m = Math.min(W, H), ph = phaseAt(t, text.length), aim = aimPoint(W, H, target, onSky), tx = aim.x, ty = aim.y;
+    const ox = cx, oy = onSky ? H * 0.74 : cy; // where the envelope is made and sets off from
     const pTravel = clamp01((t - sched.travel) / TIMES.travel), pe = ease(pTravel);
-    const heading = Math.atan2(ty - cy, tx - cx), arrive = ease(clamp01((t - sched.arrive) / TIMES.arrive));
+    const heading = Math.atan2(ty - oy, tx - ox), arrive = ease(clamp01((t - sched.arrive) / TIMES.arrive));
+    if (onSky) { g.fillStyle = `rgba(3,5,11,${arrive * 0.97})`; g.fillRect(0, 0, W, H); }
     // the sky behind: points that stream past while the envelope speeds up
-    const streak = (t >= sched.launch && t < sched.arrive) ? Math.sin(Math.PI * clamp01((t - sched.launch) / (TIMES.launch + TIMES.travel))) : 0, ux = Math.cos(heading), uy = Math.sin(heading);
-    for (const p of stars) {
+    const streak = (!onSky && t >= sched.launch && t < sched.arrive) ? Math.sin(Math.PI * clamp01((t - sched.launch) / (TIMES.launch + TIMES.travel))) : 0, ux = Math.cos(heading), uy = Math.sin(heading);
+    if (!onSky) for (const p of stars) {
       const flow = Math.max(0, t - sched.launch) * m * 0.08 * p.z, x = ((p.x * W - ux * flow) % W + W) % W, y = ((p.y * H - uy * flow) % H + H) % H, a = (0.25 + 0.35 * Math.sin(t * 1.3 + p.tw)) * (1 - arrive * 0.9);
       g.strokeStyle = `rgba(232,236,247,${Math.max(0.05, a)})`; g.lineWidth = p.z * 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x - ux * streak * 22 * p.z, y - uy * streak * 22 * p.z); g.stroke();
       if (streak < 0.05) { g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(x, y, p.z, 0, 7); g.fill(); }
     }
     if (t >= sched.launch) {
-      // the target star: a small point at first, growing and moving to the middle as we arrive
+      // the target star: with the real sky behind, a ring marks the true place until we arrive; otherwise a point that grows. It ends up large in the middle.
       const r0 = Math.max(3.5, m * 0.012) * (1 + 0.5 * pe), R = m * 0.34, sx = mix(tx, cx, arrive), sy = mix(ty, cy, arrive), r = mix(r0, R, arrive * arrive);
-      star(sx, sy, r, clamp01(arrive * 1.4), t);
-      if (arrive < 1) { g.fillStyle = `rgba(232,236,247,${0.85 * (1 - arrive)})`; g.font = `600 ${Math.round(m * 0.026)}px ${sans}`; g.textAlign = 'center'; g.fillText(name, sx, sy - r0 * 3.2 - 8); }
+      if (onSky && arrive === 0) { const pulse = (t * 0.9) % 1; g.strokeStyle = rgba(rgb, 0.9 * (1 - pulse)); g.lineWidth = 2; g.beginPath(); g.arc(tx, ty, 10 + pulse * 22, 0, 7); g.stroke(); g.strokeStyle = 'rgba(232,236,247,.75)'; g.lineWidth = 1.4; g.beginPath(); g.arc(tx, ty, 9, 0, 7); g.stroke(); }
+      else star(sx, sy, r, clamp01(arrive * 1.4), t);
+      if (arrive < 1) { g.fillStyle = `rgba(232,236,247,${0.9 * (1 - arrive)})`; g.font = `600 ${Math.round(m * 0.026)}px ${sans}`; g.textAlign = 'center'; g.fillText(name, sx, sy - (onSky ? 20 : r0 * 3.2) - 8); }
       // the line the envelope follows, and the envelope itself, small and pointing along it
-      const ex = mix(cx, tx, pe), ey = mix(cy, ty, pe), la = 1 - arrive;
-      const grd = g.createLinearGradient(cx, cy, tx, ty); grd.addColorStop(0, 'rgba(255,201,120,0)'); grd.addColorStop(0.5, 'rgba(255,201,120,.8)'); grd.addColorStop(1, rgba(rgb, 0.95));
-      g.save(); g.globalAlpha = la; g.strokeStyle = grd; g.lineWidth = 2.2; g.setLineDash([3, 8]); g.lineDashOffset = -t * 18; g.beginPath(); g.moveTo(cx, cy); g.lineTo(ex, ey); g.stroke(); g.restore();
-      if (la > 0.01) {
-        const q = ease(clamp01((t - sched.launch) / TIMES.launch)), ew = Math.min(m * 0.5, 300) * mix(1, 0.2, q), eh = ew * 0.64;
-        const gl = g.createRadialGradient(ex, ey, 0, ex, ey, ew * 1.6); gl.addColorStop(0, 'rgba(255,214,150,.45)'); gl.addColorStop(1, 'rgba(255,214,150,0)'); g.save(); g.globalAlpha = la * clamp01((t - sched.launch) / 0.4); g.fillStyle = gl; g.beginPath(); g.arc(ex, ey, ew * 1.6, 0, 7); g.fill(); g.restore();
-        g.save(); g.translate(ex, ey); g.rotate(q * (heading + Math.PI / 2)); g.translate(-ex, -ey); envelope(ex, ey, ew, eh, 1, 1, la); g.restore();
+      const ex = mix(ox, tx, pe), ey = mix(oy, ty, pe), la = 1 - arrive, q = ease(clamp01((t - sched.launch) / TIMES.launch)), openK = clamp01(arrive / 0.55); // openK: the envelope opens once it has arrived
+      const grd = g.createLinearGradient(ox, oy, tx, ty); grd.addColorStop(0, 'rgba(255,201,120,0)'); grd.addColorStop(0.5, 'rgba(255,201,120,.8)'); grd.addColorStop(1, rgba(rgb, 0.95));
+      g.save(); g.globalAlpha = onSky ? 1 - arrive : la; g.strokeStyle = grd; g.lineWidth = 2.2; g.setLineDash([3, 8]); g.lineDashOffset = -t * 18; g.beginPath(); g.moveTo(ox, oy); g.lineTo(ex, ey); g.stroke(); g.restore();
+      if (arrive < 0.97) {
+        const base = Math.min(m * 0.5, 300), ew = base * mix(1, mix(0.2, onSky ? 0.42 : 0.3, openK), q), eh = ew * 0.64, vis = openK < 0.85 ? 1 : 1 - (openK - 0.85) / 0.15;
+        const gl = g.createRadialGradient(ex, ey, 0, ex, ey, ew * 1.6); gl.addColorStop(0, 'rgba(255,214,150,.45)'); gl.addColorStop(1, 'rgba(255,214,150,0)'); g.save(); g.globalAlpha = vis * clamp01((t - sched.launch) / 0.4); g.fillStyle = gl; g.beginPath(); g.arc(ex, ey, ew * 1.6, 0, 7); g.fill(); g.restore();
+        g.save(); g.translate(ex, ey); g.rotate(q * (1 - openK) * (heading + Math.PI / 2)); g.translate(-ex, -ey); envelope(ex, ey, ew, eh, mix(1, 0.15, ease(openK)), 1 - openK, vis); g.restore(); // opening: the flap lifts and the note slides out
       }
     } else {
       const f = clamp01(t / sched.launch), w = Math.min(m * 0.62, 340), h = w * 0.64;
-      envelope(cx, cy, w, h, ease(f), clamp01((f - 0.88) / 0.12), 1);
-      if (f < 0.55) { g.fillStyle = `rgba(232,236,247,${0.9 * (1 - f / 0.55)})`; g.font = `500 ${Math.round(m * 0.026)}px ${sans}`; g.textAlign = 'center'; g.fillText('Folding your message…', cx, cy - h * 1.12); }
+      envelope(ox, oy, w, h, ease(f), clamp01((f - 0.88) / 0.12), 1);
+      if (f < 0.55) { g.fillStyle = `rgba(232,236,247,${0.9 * (1 - f / 0.55)})`; g.font = `500 ${Math.round(m * 0.026)}px ${sans}`; g.textAlign = 'center'; g.fillText('Folding your message…', ox, oy - h * 1.12); }
     }
-    // the counter, climbing as the envelope goes
-    if (t >= sched.travel && t < sched.arrive + 0.5) {
-      const a = 1 - clamp01((t - sched.arrive) / 0.5), now = lyAt(ly, pTravel);
-      g.save(); g.globalAlpha = a; g.textAlign = 'center'; g.fillStyle = '#e8ecf7'; g.font = `600 ${Math.round(Math.min(64, m * 0.11))}px ${serif}`; g.fillText(fmtLy(now), cx, H - Math.max(92, H * 0.17));
-      g.fillStyle = '#8d97b5'; g.font = `500 ${Math.round(Math.min(18, m * 0.034))}px ${sans}`; g.fillText(`light-years from Earth, on the way to ${name}`, cx, H - Math.max(92, H * 0.17) + 28); g.restore();
+    // the counter: the distance still to go, falling to zero as the envelope arrives
+    if (t >= sched.launch && t < sched.arrive + 0.5) {
+      const a = (1 - clamp01((t - sched.arrive) / 0.5)) * clamp01((t - sched.launch) / 0.5), now = lyToGo(ly, pTravel), by = onSky ? H * 0.9 : H - Math.max(92, H * 0.17);
+      g.save(); g.globalAlpha = a; g.textAlign = 'center'; g.fillStyle = '#e8ecf7'; g.font = `600 ${Math.round(Math.min(64, m * 0.11))}px ${serif}`; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 8; g.fillText(fmtLy(now), cx, by);
+      g.fillStyle = '#c4cae0'; g.font = `500 ${Math.round(Math.min(18, m * 0.034))}px ${sans}`; g.fillText(`light-years to go to ${name}`, cx, by + 28); g.restore();
     }
     // the words, printed on the star
     if (t >= sched.print) {
@@ -140,16 +144,16 @@ export function playFlight(o) {
   function setPhase(ph) { if (ph === lastPhase) return; lastPhase = ph; root.dataset.phase = ph; live.textContent = say[ph] || ''; if (ph === 'done') { end.hidden = false; skipBtn.hidden = true; end.querySelector('.go').focus(); } }
   function tick(now) {
     if (closed) return; const dt = Math.min(0.1, (now - last) / 1000) * speed; last = now; t = Math.min(sched.done, t + dt);
-    setPhase(phaseAt(t, text.length)); root.dataset.ly = fmtLy(lyAt(ly, (t - sched.travel) / TIMES.travel)); draw();
+    setPhase(phaseAt(t, text.length)); root.dataset.ly = fmtLy(lyToGo(ly, (t - sched.travel) / TIMES.travel)); draw();
     if (t < sched.done) raf = requestAnimationFrame(tick);
   }
-  function skip() { if (t < sched.done) { t = sched.done; cancelAnimationFrame(raf); setPhase('done'); root.dataset.ly = fmtLy(ly); draw(); } }
-  function close() { if (closed) return; closed = true; cancelAnimationFrame(raf); removeEventListener('resize', size); removeEventListener('keydown', key, true); root.remove(); if (prevFocus && prevFocus.focus) { try { prevFocus.focus(); } catch (e) { /* the element is gone */ } } if (onClose) onClose(); }
+  function skip() { if (t < sched.done) { t = sched.done; cancelAnimationFrame(raf); setPhase('done'); root.dataset.ly = fmtLy(0); draw(); } }
+  function close() { if (closed) return; closed = true; cancelAnimationFrame(raf); removeEventListener('resize', size); removeEventListener('keydown', key, true); root.remove(); document.body.classList.remove('flighting'); if (prevFocus && prevFocus.focus) { try { prevFocus.focus(); } catch (e) { /* the element is gone */ } } if (onClose) onClose(); }
   function key(e) { if (e.key !== 'Escape') return; e.stopPropagation(); e.preventDefault(); if (t < sched.done) skip(); else close(); }
   addEventListener('keydown', key, true);
-  root.addEventListener('click', (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'close') close(); else if (a === 'save') { if (onSave) onSave(); } else if (e.target === skipBtn || (e.target === cv && t < sched.done)) skip(); });
+  root.addEventListener('click', (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'close') close(); else if (a === 'save') { if (onSave) onSave(); } else if (a === 'replay') { reduceMotion = false; surface = surface || grain(); t = 0; last = performance.now(); lastPhase = ''; end.hidden = true; skipBtn.hidden = false; root.querySelector('[data-a=replay]').remove(); skipBtn.focus(); raf = requestAnimationFrame((n) => { last = n; tick(n); }); } else if (e.target === skipBtn || (e.target === cv && t < sched.done)) skip(); });
   skipBtn.focus();
-  if (reduceMotion) { t = sched.done; setPhase('done'); root.dataset.ly = fmtLy(ly); draw(); } else raf = requestAnimationFrame((n) => { last = n; tick(n); });
-  function seek(sec) { cancelAnimationFrame(raf); t = clamp01(sec / sched.done) * sched.done; setPhase(phaseAt(t, text.length)); root.dataset.ly = fmtLy(lyAt(ly, (t - sched.travel) / TIMES.travel)); draw(); } // jump to a moment and hold there (used by the tests)
+  if (reduceMotion) { t = sched.done; setPhase('done'); root.dataset.ly = fmtLy(0); draw(); } else raf = requestAnimationFrame((n) => { last = n; tick(n); });
+  function seek(sec) { cancelAnimationFrame(raf); t = clamp01(sec / sched.done) * sched.done; setPhase(phaseAt(t, text.length)); root.dataset.ly = fmtLy(lyToGo(ly, (t - sched.travel) / TIMES.travel)); draw(); } // jump to a moment and hold there (used by the tests)
   const api = { skip, close, seek, root, get t() { return t; } }; root.__api = api; return api;
 }
