@@ -9,3 +9,9 @@ results.json
 node_modules/
 .DS_Store
 Thumbs.db
+
+# test output
+coverage-raw/
+uat-out/
+e2e-out/
+sizes-out/

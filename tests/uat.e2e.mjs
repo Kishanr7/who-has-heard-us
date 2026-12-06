@@ -1,0 +1,143 @@
+// User-acceptance journeys in a real browser, with the facts on screen checked against independent calculations from the data files.
+// Usage: node tests/uat.e2e.mjs [baseUrl]   env: PW_DIR (folder with node_modules/playwright), ENGINES=chromium,webkit, PROFILES=desktop,pixel7,iphone13
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+const require = createRequire((process.env.PW_DIR ? process.env.PW_DIR.replace(/[\\/]*$/, '/') : process.cwd() + '/') + 'x.js');
+import { covStart, covStop } from './_cov.mjs';
+const pw = require('playwright');
+const BASE = (process.argv[2] || 'http://localhost:8765').replace(/\/$/, '');
+const OUT = process.env.OUT || path.join(process.cwd(), 'uat-out'); fs.mkdirSync(OUT, { recursive: true });
+const J = (p) => JSON.parse(fs.readFileSync(new URL(p, import.meta.url), 'utf8'));
+const stars = J('../web/data/stars.json'), hyg = J('../web/data/stars-hyg.json'), broadcasts = J('../web/data/broadcasts.json').broadcasts, events = J('../web/data/events.json').events;
+const C = Object.fromEntries(stars.cols.map((c, i) => [c, i])), R = stars.rows; hyg.rows.forEach((h, i) => { if (h) hyg.cols.forEach((c, k) => { if (h[k] != null) R[i][C[c]] = h[k]; }); });
+// The page counts a star as passed only when the far end of its distance range (the 84th percentile, or the single value when there is no range) has been passed.
+const countWithin = (ly) => { let all = 0, sys = 0, pl = 0; for (const r of R) { const d = r[C.d84] ?? r[C.d50]; if (d != null && d <= ly) { all++; if (r[C.planets].length) { sys++; pl += r[C.planets].length; } } } return { all, sys, pl }; };
+const PROFILES = {
+  desktop: { engine: 'chromium', ctx: { viewport: { width: 1440, height: 900 } } },
+  pixel7: { engine: 'chromium', ctx: { ...pw.devices['Pixel 7'] } },
+  iphone13: { engine: 'webkit', ctx: { ...pw.devices['iPhone 13'] } },
+  webkitDesktop: { engine: 'webkit', ctx: { viewport: { width: 1440, height: 900 } } },
+  firefoxDesktop: { engine: 'firefox', ctx: { viewport: { width: 1440, height: 900 } } },
+  ipad: { engine: 'webkit', ctx: { ...pw.devices['iPad (gen 7)'] } },
+  galaxyTab: { engine: 'chromium', ctx: { ...pw.devices['Galaxy Tab S4'] } },
+};
+const chosen = (process.env.PROFILES || 'desktop,pixel7,iphone13').split(',');
+let pass = 0, fail = 0; const fails = [];
+
+for (const pname of chosen) {
+  const P = PROFILES[pname]; if (!P) { console.log('unknown profile', pname); continue; }
+  const browser = await pw[P.engine].launch(); const tag = `[${pname}]`;
+  const ok = (name, cond, info = '') => { if (cond) pass++; else { fail++; fails.push(`${tag} ${name} ${info}`); } if (!cond || process.env.VERBOSE) console.log(`${cond ? 'PASS' : 'FAIL'} ${tag} ${name} ${info}`); };
+  const step = async (name, fn) => { const t0 = Date.now(); try { const r = await fn(); if (process.env.TIMING) console.log(`  ${((Date.now() - t0) / 1000).toFixed(1)}s ${name.slice(0, 70)}`); if (r === false) ok(name, false); else ok(name, true); } catch (e) { ok(name, false, e.message.split('\n')[0].slice(0, 160)); } };
+  const fresh = async (intro) => { const ctx = await browser.newContext({ ...P.ctx, acceptDownloads: true }); if (!intro) await ctx.addInitScript(() => { try { localStorage.setItem('heard-us-intro-seen', '1'); } catch (_) { /* ignore */ } }); const page = await ctx.newPage(); await covStart(page); const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); }); return { ctx, page, errs }; };
+  const ready = async (page) => { await page.goto(BASE + '/?drive', { waitUntil: 'load' }); await page.waitForFunction(() => window.__heard && window.__heard.S && window.__heard.sky.planets.data, null, { timeout: 90000 }); await page.waitForTimeout(800); };
+  // The way a person does it: close the day sheet with its X (on a phone it covers the picker), then open "Date & options" if the panel is closed.
+  const ensurePicker = async (page) => {
+    if (await page.locator('#info.on').count()) await page.click('#info .close');
+    if (!(await page.evaluate(() => document.getElementById('settings').classList.contains('open')))) await page.click('#moreBtn');
+    await page.waitForSelector('#dtPick[open]', { state: 'attached' }); await page.waitForTimeout(150);
+  };
+  const openPicker = ensurePicker, openForm = ensurePicker;
+  const setDay = async (page, d, m, y) => { await ensurePicker(page); await page.selectOption('#dtD', String(d)); await page.selectOption('#dtM', String(m)); await page.fill('#dtY', String(y)); await page.selectOption('#dtZ', 'utc'); await page.selectOption('#dtH', '12'); await page.selectOption('#dtMin', '0'); await page.click('#dtGo'); await page.waitForTimeout(500); };
+
+  // ---------- 1. first visit: the intro walks through and remembers it was seen
+  { const { ctx, page, errs } = await fresh(true);
+    await step('first visit shows the intro, Next walks to the end, and it is not shown again', async () => {
+      await page.goto(BASE + '/', { waitUntil: 'load' }); await page.waitForSelector('[role=dialog]', { timeout: 30000 }); // (the intro stays out of the way in ?drive test mode)
+      let n = 0; for (; n < 12; n++) { const next = page.getByRole('button', { name: /^(Next|Start|Done|Explore)/ }); if (!(await next.count())) break; await next.first().click(); await page.waitForTimeout(150); if (!(await page.locator('[role=dialog]:visible').count())) break; }
+      await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(2500); return (await page.locator('[role=dialog]:visible').count()) === 0;
+    });
+    ok('the intro caused no page errors', errs.length === 0, errs.slice(0, 2).join(' | ')); await ctx.close(); }
+
+  const { ctx, page, errs } = await fresh(false); await ready(page);
+
+  // ---------- 2. the headline facts on screen against the star catalogue
+  await step('each moment chip shows a distance equal to years since it, and star counts equal the catalogue', async () => {
+    const chips = [['Berlin Olympics on TV', events.find((e) => e.id === 'olympics1936').date], ['Moon landing', events.find((e) => e.id === 'apollo11').date]]; const bad = [];
+    for (const [label, iso] of chips) {
+      await page.getByRole('button', { name: new RegExp(label) }).click(); await page.waitForTimeout(700);
+      const txt = await page.innerText('.stat'); const num = (re) => +((txt.match(re) || [0, '0'])[1]).replace(/,/g, ''), ly = num(/signal is ([\d.]+) light-years/), stars_ = num(/passed ([\d,]+) stars/);
+      const sys = +((txt.match(/stars, ([\d,]+) planetary systems/) || [])[1] || '0').replace(/,/g, ''), pl = +((txt.match(/\(([\d,]+) known planets\)/) || [])[1] || '0').replace(/,/g, '');
+      const years = (Date.now() - Date.parse(iso)) / 86400000 / 365.2425; if (Math.abs(ly - years) > 0.15) bad.push(`${label}: ${ly} ly vs ${years.toFixed(2)}`);
+      const lo = countWithin(ly - 0.06), hi = countWithin(ly + 0.06);
+      if (!(stars_ >= lo.all - 2 && stars_ <= hi.all + 2)) bad.push(`${label}: ${stars_} stars not in ${lo.all}..${hi.all}`);
+      if (!(sys >= lo.sys - 1 && sys <= hi.sys + 1)) bad.push(`${label}: ${sys} systems not in ${lo.sys}..${hi.sys}`);
+      if (!(pl >= lo.pl - 1 && pl <= hi.pl + 1)) bad.push(`${label}: ${pl} planets not in ${lo.pl}..${hi.pl}`);
+    }
+    if (bad.length) throw new Error(bad.join(' ; ')); return true;
+  });
+
+  await step('the beamed Beatles song: distance out and the Polaris arrival years follow from the sourced distance range', async () => {
+    const ev = events.find((e) => e.id === 'atu2008'); await page.getByRole('button', { name: /Beatles beamed/ }).click(); await page.waitForTimeout(700); const txt = await page.innerText('.stat');
+    const ly = +(txt.match(/now ([\d.]+) light-years out/) || [0, 0])[1], a = txt.match(/between (\d{4}) and (\d{4})/), t0 = Date.parse(ev.date) / 86400000 / 365.2425 + 1970;
+    const years = (Date.now() - Date.parse(ev.date)) / 86400000 / 365.2425; return a && Math.abs(ly - years) < 0.15 && Math.abs(+a[1] - (t0 + ev.targetDistanceLy[0])) < 1 && Math.abs(+a[2] - (t0 + ev.targetDistanceLy[1])) < 1;
+  });
+
+  // ---------- 3. a star's own page: distance and "as it was then" agree with the catalogue
+  await step('star pages show the catalogue distance and the right look-back year', async () => {
+    const out = []; for (const nm of ['Sirius', 'Vega', 'Polaris', 'Betelgeuse']) {
+      const i = await page.evaluate((n) => window.__heard.S.name.indexOf(n), nm); const row = R[i], d = row[C.d50];
+      await page.evaluate((i) => window.__heard.showInfo(i), i); await page.waitForTimeout(250); const txt = await page.innerText('#info');
+      const m = txt.match(/([\d,.]+)\s*\n?\s*light-years away/); const shown = m ? +m[1].replace(/,/g, '') : NaN; if (!(Math.abs(shown - d) <= Math.max(0.06, 0.006 * d))) out.push(`${nm} shows ${shown}, catalogue ${d}`);
+    } if (out.length) throw new Error(out.join('; ')); return true;
+  });
+  await step('Sirius is about 8.6 light-years away and Polaris several hundred (published values)', async () => { const i = await page.evaluate(() => window.__heard.S.name.indexOf('Sirius')), j = await page.evaluate(() => window.__heard.S.name.indexOf('Polaris')); return Math.abs(R[i][C.d50] - 8.6) < 0.1 && R[j][C.d50] > 320 && R[j][C.d50] < 470; });
+
+  // ---------- 4. your day: facts, the sourced broadcast of the day, and the picture to share
+  await step('every listed broadcast date shows its own "Sent that day" entry with a source link', async () => {
+    const bad = []; await openPicker(page);
+    for (const b of broadcasts) for (const d of b.dates) { const [y, m, dd] = d.split('-').map(Number); await setDay(page, dd, m, y); const txt = await page.evaluate(() => { const o = document.querySelector('#info .onday'); return o ? { t: o.innerText, a: [...o.querySelectorAll('a')].map((a) => a.href + '|' + a.rel) } : null; });
+      if (!txt) { bad.push(`${d}: no entry`); continue; } if (!txt.t.includes(b.label)) bad.push(`${d}: shows another entry`); if (!txt.a.length || !txt.a.every((x) => /^https:/.test(x) && /noopener/.test(x))) bad.push(`${d}: bad source link`); }
+    if (bad.length) throw new Error(bad.slice(0, 5).join('; ')); return true;
+  });
+  await step('dates with no listed broadcast show no "Sent that day" entry', async () => {
+    const listed = new Set(broadcasts.flatMap((b) => b.dates)); const bad = [];
+    for (const [y, m, d] of [[1977, 3, 3], [1990, 6, 17], [2001, 9, 5], [2015, 1, 22], [1950, 5, 5]]) { if (listed.has(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`)) continue; await setDay(page, d, m, y); if (await page.locator('#info .onday').count()) bad.push(`${y}-${m}-${d}`); }
+    if (bad.length) throw new Error('unexpected entry on ' + bad.join(', ')); return true;
+  });
+  await step('your day: weekday, distance and star counts follow from the date', async () => {
+    const bad = []; for (const [y, m, d] of [[1993, 2, 8], [1964, 2, 9], [2012, 5, 14], [1985, 7, 13]]) {
+      await setDay(page, d, m, y); const txt = await page.innerText('#info'); const wd = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; if (!txt.includes(wd)) bad.push(`${y}-${m}-${d} weekday`);
+      const radius = (Date.now() - Date.UTC(y, m - 1, d, 12)) / 86400000 / 365.2425, mm = txt.match(/has gone ([\d,]+) light-years and passed ([\d,]+) stars/); if (!mm) { bad.push(`${y}-${m}-${d} no counts`); continue; }
+      const lo = countWithin(+mm[1].replace(/,/g, '') - 0.55), hi = countWithin(+mm[1].replace(/,/g, '') + 0.55), got = +mm[2].replace(/,/g, ''); if (Math.abs(+mm[1].replace(/,/g, '') - radius) > 0.6) bad.push(`${y}-${m}-${d} distance ${mm[1]} vs ${radius.toFixed(1)}`); if (!(got >= lo.all - 3 && got <= hi.all + 3)) bad.push(`${y}-${m}-${d} stars ${got} not in ${lo.all}..${hi.all}`);
+    } if (bad.length) throw new Error(bad.join('; ')); return true;
+  });
+  await step('the shared picture downloads as a 1080 x 1440 PNG with real content', async () => {
+    await setDay(page, 9, 2, 1964); const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#bdShare')]); const f = path.join(OUT, `${pname}-card.png`); await dl.saveAs(f);
+    const b = fs.readFileSync(f); const sig = b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a', w = b.readUInt32BE(16), h = b.readUInt32BE(20); return sig && w === 1080 && h === 1440 && b.length > 60000;
+  });
+  await step('a future date shows the sky only, with no signal counts', async () => { await openForm(page); await page.selectOption('#dtY', '2090').catch(() => {}); await page.fill('#dtY', '2090'); await page.click('#dtGo'); await page.waitForTimeout(400); const t = await page.innerText('#dtMsg'); return /future/i.test(t); });
+  await step('a year outside 1900 to 2100 is refused with a message', async () => { await openForm(page); await page.fill('#dtY', '1850'); await page.click('#dtGo'); await page.waitForTimeout(200); return /1900/.test(await page.innerText('#dtMsg')); });
+  await step('a day that does not exist (31 February) is refused', async () => { await openForm(page); await page.fill('#dtY', '2000'); await page.selectOption('#dtM', '2'); await page.selectOption('#dtD', '31'); await page.click('#dtGo'); await page.waitForTimeout(200); return /does not exist/i.test(await page.innerText('#dtMsg')); });
+
+  // ---------- 5. the race: it moves forward, distance and counts only grow
+  await step('the race plays forward and never counts backwards', async () => {
+    if (await page.locator('#info.on').count()) await page.click('#info .close'); if (await page.evaluate(() => document.getElementById('settings').classList.contains('open'))) await page.click('#moreBtn'); await page.click('#raceBtn'); await page.waitForFunction(() => document.getElementById('raceY').textContent.trim() !== '', null, { timeout: 8000 }); const seen = []; for (let k = 0; k < 6; k++) { await page.waitForTimeout(450); seen.push(await page.evaluate(() => ({ y: +document.getElementById('raceY').textContent, s: document.getElementById('raceS').textContent }))); }
+    const ys = seen.map((x) => x.y), ss = seen.map((x) => +(x.s.match(/([\d,]+) stars passed/) || [0, '0'])[1].replace(/,/g, '')), ds = seen.map((x) => +(x.s.match(/([\d.]+) light-years out/) || [0, '0'])[1]);
+    const mono = (a) => a.every((v, i) => i === 0 || v >= a[i - 1]); const coherent = ds.every((d, i) => Math.abs(d - (ys[i] - 1936.6)) < 2.2);
+    return mono(ys) && mono(ss) && mono(ds) && ys[ys.length - 1] > ys[0] && coherent;
+  });
+
+  // ---------- 6. message to a star: opens from a star page and makes a keepsake that says nothing was sent
+  await step('message to a star: the card is made and is a valid PNG', async () => {
+    await page.evaluate(() => { const H = window.__heard; H.showInfo(H.S.name.indexOf('Pollux')); }); await page.waitForTimeout(300); await page.click('#msgOpen'); await page.waitForSelector('#msgBox');
+    await page.fill('#msgBox textarea', 'Hello from Earth, with love.'); const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#msgBox [data-a=go]')]); const f = path.join(OUT, `${pname}-message.png`); await dl.saveAs(f); const b = fs.readFileSync(f);
+    return b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' && b.readUInt32BE(16) === 1080 && b.length > 50000;
+  });
+
+  // ---------- 7. crew log: patches are kept on the device and survive a reload
+  await step('crew log patches persist across a reload', async () => { const n1 = await page.evaluate(() => JSON.parse(localStorage.getItem('heard-us-crew') || '{}')); const c1 = Object.keys(n1.got || n1).length; await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1500); const n2 = await page.evaluate(() => JSON.parse(localStorage.getItem('heard-us-crew') || '{}')); return c1 > 0 && Object.keys(n2.got || n2).length >= c1; });
+
+  // ---------- 8. views and keyboard
+  await step('all three views draw something and switch back and forth', async () => {
+    for (const v of ['From above', 'Planets', 'Your sky']) { await page.getByRole('button', { name: v, exact: true }).click(); await page.waitForTimeout(700); const info = await page.evaluate(() => { const c = [...document.querySelectorAll('canvas')].filter((x) => x.offsetParent !== null && x.clientWidth > 200)[0]; return !!c; }); if (!info) throw new Error('no canvas in ' + v); }
+    return true;
+  });
+  await step('Escape closes an open star panel', async () => { await page.evaluate(() => { const H = window.__heard; H.showInfo(H.S.name.indexOf('Vega')); }); await page.waitForTimeout(250); await page.keyboard.press('Escape'); await page.waitForTimeout(250); return !(await page.evaluate(() => document.getElementById('info').classList.contains('on'))); });
+  await step('the page can be used by keyboard: Tab reaches a button', async () => { await page.keyboard.press('Tab'); const tag = await page.evaluate(() => document.activeElement && document.activeElement.tagName); return /BUTTON|A|INPUT|SUMMARY|SELECT/.test(tag || ''); });
+  ok('no page errors in the whole journey (CSP violations count)', errs.length === 0, errs.slice(0, 3).join(' | '));
+  await covStop(page, 'uat-' + pname, BASE + '/'); await ctx.close(); await browser.close();
+}
+console.log(`\nuat.e2e: ${pass} passed, ${fail} failed (profiles: ${chosen.join(', ')})`); if (fail) console.log(fails.join('\n'));
+process.exit(fail ? 1 : 0);

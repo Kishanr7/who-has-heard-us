@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 const require = createRequire((process.env.PW_DIR ? process.env.PW_DIR.replace(/[\\/]*$/, '/') : process.cwd() + '/') + 'x.js');
+import { covStart, covStop } from './_cov.mjs';
 const { chromium, firefox, webkit, devices } = require('playwright');
 const BASE = (process.argv[2] || 'http://localhost:8765').replace(/\/$/, '');
 const OUT = process.argv[3] || path.join(process.cwd(), 'e2e-out');
@@ -33,7 +34,7 @@ for (const t of TARGETS) {
   try { browser = await t.engine.launch(); } catch (e) { res.fail.push('launch: ' + e.message.split('\n')[0]); report.push(res); continue; }
   const ctx = await browser.newContext({ ...t.dev, geolocation: { latitude: 48.86, longitude: 2.35 }, permissions: ['geolocation'] });
   await ctx.addInitScript(() => { try { localStorage.setItem('heard-us-intro-seen', '1'); } catch (_) { /* ignore */ } setInterval(() => document.body && document.body.classList.remove('ui-idle'), 250); });
-  const page = await ctx.newPage();
+  const page = await ctx.newPage(); await covStart(page);
   if (/localhost|127\.0\.0\.1/.test(BASE) && CSP) await ctx.route(BASE + '/**', async (route) => { // the live site sends this policy; the local server does not, so add it
     if (route.request().resourceType() !== 'document') return route.continue();
     const resp = await route.fetch(); await route.fulfill({ response: resp, headers: { ...resp.headers(), 'content-security-policy': CSP } });
@@ -111,6 +112,7 @@ for (const t of TARGETS) {
   if (errors.length) bad('console errors', [...new Set(errors)].slice(0, 3).join(' | ')); else ok('no console errors');
   if (failed.length) res.notes.push('failed requests: ' + [...new Set(failed)].slice(0, 3).join(', '));
   report.push(res);
+  await covStop(page, 'ui-' + t.name, BASE + '/');
   await browser.close();
 }
 for (const r of report) {

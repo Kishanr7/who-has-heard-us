@@ -1,0 +1,40 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  unit:
+    name: data and astronomy checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node tests/run-all.mjs --unit
+
+  browsers:
+    name: browser tests (${{ matrix.engine }})
+    runs-on: ubuntu-latest
+    needs: unit
+    continue-on-error: ${{ matrix.engine == 'firefox' }}   # Firefox's headless WebGL on CI is less steady: it reports, but does not block a merge
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: chromium, suites: "geo,uat,ui", profiles: "desktop,pixel7", only: "pixel7-chrome,windows-chrome,laptop-chrome-1280,phone-landscape,galaxy-s9-chrome" }
+          - { engine: webkit, suites: "uat,ui", profiles: "webkitDesktop,iphone13", only: "iphone13-safari,iphone-se-safari,ipad-safari,mac-safari" }
+          - { engine: firefox, suites: "uat,ui", profiles: "firefoxDesktop", only: "windows-firefox" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install --no-save playwright@1.61.1
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: node tests/run-all.mjs
+        env:
+          SUITES: ${{ matrix.suites }}
+          PROFILES: ${{ matrix.profiles }}
+          ONLY: ${{ matrix.only }}
