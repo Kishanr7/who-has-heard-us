@@ -883,10 +883,16 @@ const shellMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   uniforms: { uCol: { value: new THREE.Color('#7fd6ff') } },
   vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
-  fragmentShader: `uniform vec3 uCol; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 2.5); gl_FragColor = vec4(uCol * 0.8, 0.015 + f*0.32); }`,
+  fragmentShader: `uniform vec3 uCol; varying vec3 vN; varying vec3 vV; void main(){ float e = 1.0 - abs(dot(vN, vV)); float f = pow(e, 2.5); gl_FragColor = vec4(uCol * 0.8 + vec3(0.25) * pow(e, 8.0), 0.008 + f * 0.26 + pow(e, 10.0) * 0.3); }`, // thin in the middle, bright at the limb: a hollow shell, not a disc
 });
 const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), shellMat);
 space.scene.add(shell);
+// Radio ripples: three faint wavefronts that keep leaving Earth and run out to the edge of the signal, so the bubble reads as something spreading (still with reduced motion).
+const ripples = [0, 1, 2].map(() => { const m = new THREE.Mesh(shell.geometry, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uCol: shellMat.uniforms.uCol, uA: { value: 0 } }, vertexShader: shellMat.vertexShader, fragmentShader: 'uniform vec3 uCol; uniform float uA; varying vec3 vN; varying vec3 vV; void main(){ float e = 1.0 - abs(dot(vN, vV)); gl_FragColor = vec4(uCol, uA * pow(e, 5.0)); }' })); m.visible = false; space.scene.add(m); return m; });
+function spreadRipples() {
+  const t = performance.now() / 5200;
+  ripples.forEach((m, k) => { const f = (t + k / 3) % 1; m.visible = shell.visible && !reduceMotion; if (m.visible) { m.scale.setScalar(Math.max(0.001, shell.scale.x * (0.06 + 0.94 * f))); m.material.uniforms.uA.value = 0.5 * Math.sin(Math.PI * f); } });
+}
 // beamed message: a line toward the target with a pulse
 const beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]), new THREE.LineBasicMaterial({ color: 0xffc978 }));
 const beamHead = makePoints(1, starFrag);
@@ -2106,7 +2112,7 @@ function frame() {
       if (spaceYear >= end) { playing = false; $('play').textContent = 'Play'; if (race.on) raceDone(); }
       refresh(); if (race.on || race.hudUntil) raceHud();
     } else if (race.hudUntil) raceHud();
-    space.controls.update();
+    space.controls.update(); spreadRipples();
     if (NO_BLOOM) renderer.render(space.scene, space.cam); else space.composer.render();
   } else if (view === 'solar') {
     solar.controls.update();
