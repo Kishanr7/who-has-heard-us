@@ -1,0 +1,11 @@
+import { OCCASIONS, MAX_MESSAGE } from '../web/occasions.js';
+let fail = 0, n = 0; const ok = (name, c, x = '') => { n++; if (!c) fail++; console.log(`${c ? 'PASS' : 'FAIL'} ${name}${c ? '' : ' ' + x}`); };
+ok('ids and labels are unique and not empty', new Set(OCCASIONS.map((o) => o.id)).size === OCCASIONS.length && new Set(OCCASIONS.map((o) => o.label)).size === OCCASIONS.length && OCCASIONS.every((o) => o.id && o.label));
+ok('every occasion offers at least three lines', OCCASIONS.every((o) => o.lines.length >= 3));
+const all = OCCASIONS.flatMap((o) => o.lines);
+ok(`every line fits the ${MAX_MESSAGE}-character limit`, all.every((l) => l.length > 0 && l.length <= MAX_MESSAGE), all.filter((l) => l.length > MAX_MESSAGE).join('|'));
+ok('lines are plain text (no markup or quotes that break the card)', all.every((l) => !/[<>"]/.test(l)));
+ok('no line repeats', new Set(all).size === all.length);
+ok('the first occasion is the plain hello', OCCASIONS[0].id === 'hello');
+ok('no line claims the star is a person or that a reply will come', all.every((l) => !/\b(reply|answer back|you are (that|this) star)\b/i.test(l)));
+console.log(`occasions: ${n - fail} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

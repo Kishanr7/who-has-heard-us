@@ -122,6 +122,16 @@ for (const pname of chosen) {
   // ---------- 6. message to a star: a short film (envelope, flight with a light-year counter, words printed on the star), then a keepsake that says nothing was sent
   const MSG = 'Hello from Earth, with love.';
   const openMsg = async () => { await page.evaluate(() => { const H = window.__heard; H.showInfo(H.S.name.indexOf('Pollux')); }); await page.waitForTimeout(300); await page.waitForSelector('#msgOpen', { state: 'attached' }); await page.waitForTimeout(500); await page.evaluate(() => document.getElementById('msgOpen').click()); await page.waitForSelector('#msgBox'); await page.fill('#msgTo', 'Mum'); await page.fill('#msgBox textarea', MSG); };
+  await step('message to a star: choosing an occasion offers gentle wording that fills the box and can be edited', async () => {
+    await page.evaluate(() => { const H = window.__heard; H.showInfo(H.S.name.indexOf('Pollux')); }); await page.waitForSelector('#msgOpen', { state: 'attached' }); await page.waitForTimeout(500); await page.evaluate(() => document.getElementById('msgOpen').click()); await page.waitForSelector('#msgBox');
+    const chips = await page.evaluate(() => [...document.querySelectorAll('#msgBox [data-o]')].map((b) => b.textContent));
+    await page.evaluate(() => document.querySelector('#msgBox [data-o="3"]').click()); const sug = await page.evaluate(() => [...document.querySelectorAll('#msgSug button')].map((b) => b.textContent));
+    await page.evaluate(() => document.querySelector('#msgSug button:nth-child(2)').click());
+    const st = await page.evaluate(() => ({ v: document.querySelector('#msgBox textarea').value, n: document.getElementById('msgN').textContent, on: document.querySelector('#msgBox [data-o="3"]').getAttribute('aria-pressed'), off: document.querySelector('#msgBox [data-o="0"]').getAttribute('aria-pressed') }));
+    await page.fill('#msgBox textarea', st.v + ' Always.'); const edited = await page.inputValue('#msgBox textarea');
+    await page.evaluate(() => document.querySelector('#msgBox [data-a=x]').click()); const closed = await page.evaluate(() => !document.getElementById('msgBox'));
+    return chips.includes('In memory') && chips.length >= 6 && sug.length === 3 && st.v === sug[1] && +st.n === sug[1].length && st.on === 'true' && st.off === 'false' && edited.endsWith('Always.') && closed;
+  });
   await step('message to a star: the film runs through every phase, the counter climbs to the distance of the star, and the words are printed on it', async () => {
     await page.evaluate(() => { window.__flightSpeed = 12; }); await openMsg(); await page.click('#msgBox [data-a=go]'); await page.waitForSelector('#flight');
     const phases = [], lys = []; const t0 = Date.now();
