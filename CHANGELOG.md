@@ -7,7 +7,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ### Added
 - Star of the day is now the named star that stays up longest in tonight's dark evening hours where you are (the Sun at least 6 degrees below the horizon, the star at least 15 degrees up, at most 7 hours from dusk), a different one every night and never the same within six months. The card gives exact times to look, with where it rises, how high it gets and where it sets; a star that is below the horizon says when it comes up. Times use your clock where it fits the place and the Sun's time there otherwise. `web/nightwatch.js`, checked in `tests/nightwatch.test.mjs` against the US Naval Observatory's published twilight times for four places, closed-form rise and set times, and a replay of 800 nights at five latitudes.
 - A message for a date: the day card offers Birthday, Anniversary, In memory, New baby and Something else, each with three short lines that carry the date.
-- Cards open with a gentle fade in, and the counts on your day card (distance, stars passed, stars with planets) count up.
+- Cards open with a gentle fade in, and the numbers count up: the distance on a star page, and the distance and star counts on your day card.
 - "Show me in the sky": from a star's page, from the star named on your day card, and before a message is sent, the sky turns smoothly to the star, a ring pulses on it and a note says how high it is and in which direction (or that it is below the horizon).
 - Planet cards show the planet's surface map on a slowly turning ball (Mars included).
 - Star pages and your day card have "Send it a message" near the top, and a star page links back to your day.

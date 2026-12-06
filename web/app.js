@@ -1308,7 +1308,7 @@ function showInfo(i) {
     ${starFigure(i)}
     ${type ? `<p class="type">${type}</p>` : ''}
     <div>${tags.join('')}</div>
-    <div class="dist"><span class="big">${dTxt}</span> <span>light-years away</span></div>
+    <div class="dist"><span class="big" data-to="${d}" data-dec="${d < 20 ? 2 : d < 100 ? 1 : 0}">${dTxt}</span> <span>light-years away</span></div>
     <p class="explain">A light-year is how far light travels in a year. Light from ${isCatalogue(i) ? 'this star' : S.name[i]} takes ${dTxt} years to reach us, so ${skyDate ? 'that night you would see' : 'tonight you see'} it as it was in <b>${seasonOf(skyYear() - d)}</b>.</p>
     <p class="explain">That is about <b>${fmtBig(d * KM_PER_LY)} km</b>. Voyager 1, the fastest spacecraft leaving the Solar System, would need about <b>${fmtBig(d * VOYAGER_YEARS_PER_LY)} years</b> to get there.</p>
     <p class="explain muted">${err != null ? `Measured by the ${src} to within ± ${fmtErr(err)}.` : `Distance from the ${src}; less precise than Gaia, so arrival dates are approximate.`}</p>
@@ -1319,7 +1319,7 @@ function showInfo(i) {
     ${hearHtml(d)}
     ${S.planets[i].length ? `<h3>Known planets</h3><p class="explain">${S.planets[i].slice(0, 8).join(', ')}${S.planets[i].length > 8 ? '…' : ''}</p>` : ''}
     ${S.etz[i] ? `<p class="explain muted">This star sits in Earth's transit zone: from there, Earth passes in front of the Sun once a year, so astronomers there could spot our planet the way we spot theirs.</p>` : ''}`;
-  $('info').classList.add('on');
+  $('info').classList.add('on'); countUp($('info'));
   $('info').querySelector('.close').onclick = () => { $('info').classList.remove('on'); selected = null; placeMarker(); };
 }
 
@@ -1666,7 +1666,7 @@ function showYourDay(ev) {
 // Numbers in a card that count up from zero when it opens (a short, quiet flourish; the final text is the real value and is what a screen reader reads).
 function countUp(root) {
   if (DRIVE) return;
-  root.querySelectorAll('[data-to]').forEach((el) => { const to = +el.dataset.to, fin = el.textContent, t0 = performance.now(), D = 900; el.setAttribute('aria-label', fin); const step = (now) => { const k = Math.min(1, (now - t0) / D), v = to * (1 - Math.pow(1 - k, 3)); el.textContent = k < 1 ? Math.round(v).toLocaleString('en-US') : fin; if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); });
+  root.querySelectorAll('[data-to]').forEach((el) => { const to = +el.dataset.to, fin = el.textContent, t0 = performance.now(), D = 900; el.setAttribute('aria-label', fin); const step = (now) => { const k = Math.min(1, (now - t0) / D), v = to * (1 - Math.pow(1 - k, 3)); const dec = +el.dataset.dec || 0; el.textContent = k < 1 ? (dec ? v.toFixed(dec) : Math.round(v).toLocaleString('en-US')) : fin; if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); });
 }
 const cardFonts = () => Promise.race([Promise.all(['600 40px Fraunces', 'italic 400 32px Fraunces', '400 28px Nunito', '500 28px Nunito', '600 32px Nunito'].map((x) => document.fonts.load(x))), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}); // the picture is drawn on a canvas, which does not wait for web fonts by itself
 async function birthdayCard() {
