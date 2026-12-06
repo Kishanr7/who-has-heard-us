@@ -221,6 +221,31 @@ for (const pname of chosen) {
   });
   await step('Escape closes an open star panel', async () => { await page.evaluate(() => { const H = window.__heard; H.showInfo(H.S.name.indexOf('Vega')); }); await page.waitForTimeout(250); await page.keyboard.press('Escape'); await page.waitForTimeout(250); return !(await page.evaluate(() => document.getElementById('info').classList.contains('on'))); });
   await step('the page can be used by keyboard: Tab reaches a button', async () => { await page.keyboard.press('Tab'); const tag = await page.evaluate(() => document.activeElement && document.activeElement.tagName); return /BUTTON|A|INPUT|SUMMARY|SELECT/.test(tag || ''); });
+  // ---------- 9. a message sent as a link, and the star of the day as a reason to come back
+  const side = async (hash = '', at = 0) => { const c = await browser.newContext({ ...P.ctx }); await c.addInitScript(() => { try { navigator.share = undefined; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; } }, configurable: true }); } catch (_) { /* ignore */ } }); const q = await c.newPage(), bad = []; q.on('pageerror', (e) => bad.push(e.message)); if (at) await q.clock.setFixedTime(at); await q.goto(BASE + '/?drive' + hash, { waitUntil: 'load' }); await q.waitForFunction(() => window.__heard && window.__heard.sky.planets.data, null, { timeout: 90000 }); await q.waitForTimeout(600); return { c, q, bad }; };
+  await step('a shared link plays the same message for the person who opens it, then tidies the address', async () => {
+    const m = { v: 1, s: 'Sirius', t: 'Hello <b>you</b>', n: 'Sam' }, payload = Buffer.from(JSON.stringify(m)).toString('base64url');
+    const { c, q, bad } = await side('#m=' + payload); const welcome = await q.innerText('#msgBox'); await q.evaluate(() => document.querySelector('#msgBox .go').click()); await q.waitForSelector('#flight', { timeout: 20000 });
+    const label = await q.getAttribute('#flight', 'aria-label'); await q.evaluate(() => document.getElementById('flight').__api.skip()); await q.waitForTimeout(500);
+    const end = await q.innerText('#flight .fl-end'), live = await q.evaluate(() => document.querySelector('#flight .fl-live').textContent), injected = await q.evaluate(() => !!document.querySelector('#flight .fl-end b b'));
+    await q.evaluate(() => document.querySelector('#flight [data-a=close]').click()); const hash = await q.evaluate(() => location.hash); await c.close();
+    const good = /For Sam/.test(welcome) && /Sirius/.test(welcome) && /Sirius/.test(label) && /inside a link/.test(end) && /Send one of your own/.test(end) && !/Save the card/.test(end) && !injected && hash === '' && bad.length === 0;
+    if (!good) throw new Error(JSON.stringify({ welcome, label, end, live, hash, bad })); return true;
+  });
+  await step('Share a link makes an address that carries the star and the words', async () => {
+    const { c, q } = await side(); await q.evaluate(() => { const H = window.__heard; return H.shareMessage(H.S.name.indexOf('Vega'), 'See you', 'Lee'); }); const url = await q.evaluate(() => window.__copied); await c.close();
+    const o = JSON.parse(Buffer.from(url.split('#m=')[1], 'base64url').toString()); return o.s === 'Vega' && o.t === 'See you' && o.n === 'Lee';
+  });
+  await step('looking at the star of the day while it is up earns a patch, and the share line names the star', async () => {
+    const first = await side(); const mid = await first.q.evaluate(() => { const w = window.__heard.dailyPick().win; return Math.round((w.start + w.end) / 2); }); await first.c.close();
+    const { c, q, bad } = await side('', mid); await q.evaluate(() => window.__heard.showDaily()); await q.waitForTimeout(500);
+    const name = await q.evaluate(() => window.__heard.S.name[window.__heard.dailyPick().i]), curve = await q.evaluate(() => !!document.querySelector('#info .nightcurve .ln'));
+    await q.evaluate(() => document.getElementById('dailyShare').click()); await q.waitForTimeout(300); const line = await q.evaluate(() => window.__copied);
+    await q.evaluate(() => document.querySelector('#info [data-sky]').click()); await q.waitForFunction(() => /"look1"/.test(localStorage.getItem('heard-us-crew') || ''), null, { timeout: 20000 }).catch(() => {});
+    const crew = await q.evaluate(() => JSON.parse(localStorage.getItem('heard-us-crew') || '{}')); await c.close();
+    const good = curve && line.includes(name) && /^(Tonight|Tomorrow night)/.test(line) && !!(crew.got && crew.got.look1) && (crew.looks || []).length === 1 && bad.length === 0;
+    if (!good) throw new Error(JSON.stringify({ name, curve, line, crew, bad })); return true;
+  });
   ok('no page errors in the whole journey (CSP violations count)', errs.length === 0, errs.slice(0, 3).join(' | '));
   await covStop(page, 'uat-' + pname, BASE + '/'); await ctx.close(); await browser.close();
 }

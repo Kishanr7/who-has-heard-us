@@ -29,16 +29,14 @@ The question "which stars has our signal reached?" is a *guessing game* hiding i
 - Why it fits: uses data we have, teaches the real idea in one tap, and "reached, not necessarily heard" is the caption.
 
 ### Game 2: Postcard to a star (the screenshot moment) (done, in a different form)
-- Built as a short 3D film rather than a link: you write a message (with gentle wording for a birthday, an anniversary, a memory or a new baby, which can carry a date), and an envelope made on the ground where you stand rises past the Earth and flies to the star through the real star field. The words are written on the star, and you can save the card. Nothing is sent, and the film says so. Open: a link that carries the message to one person.
-- Type a short message, pick a star. A link (message inside the URL, no server) opens a page where your message **travels at light speed**, with "arrives at Tau Ceti in 11.9 years, on 2038".
-- Why: personal, sendable to one person, emotional, needs no backend.
+- Built as a short 3D film rather than a link: you write a message (with gentle wording for a birthday, an anniversary, a memory or a new baby, which can carry a date), and an envelope made on the ground where you stand rises past the Earth and flies to the star through the real star field. The words are written on the star, and you can save the card. Nothing is sent, and the film says so. A link carries the message to one person, who sees the same film.
 
 ### Game 3: Listening Post (the base layer, later)
 - The "space base" becomes a place you grow: your antenna, built from patches and daily wins, widens the cone of sky you can "listen" to. Idle progress while the tab is closed, a daily bonus, rare "possible signals" that are always, honestly, noise.
 - Why last: it is the retention layer, and it only works once people are already arriving.
 
 ### Star of the day (done)
-- One named star each night, chosen for how long it stays up after dark where you are, never repeated within six months, with exact times to look and where it rises and sets. It is the reason to come back tomorrow that does not need a score. Open: a streak or a patch for looking at it, and a share line.
+- One named star each night, chosen for how long it stays up after dark where you are, never repeated within six months, with exact times to look and where it rises and sets. It is the reason to come back tomorrow that does not need a score. Looking at it earns patches and a streak, and a "Tonight: ..." line can be sent to a friend.
 
 ## Distribution (this decides more than the code)
 - A 10-second screen recording of the signal spreading (the Race) for TikTok/Shorts/Reels. It is already the best visual we have.

@@ -1783,7 +1783,7 @@ function altAzNow(i, ms) { const e = eqOfDate(S.ra[i], S.dec[i], ms); return alt
 // The star's height through tonight's dark hours, drawn as a small curve: the stretch above MIN_ALT is shaded, so "when to look" can be seen at a glance.
 function nightCurve(i, win) {
   const W = 300, H = 74, e = eqOfDate(S.ra[i], S.dec[i], (win.start + win.end) / 2), pts = []; let nowX = null;
-  const x = (t) => 6 + ((t - win.start) / (win.end - win.start)) * (W - 12), y = (a) => H - 14 - (Math.max(0, Math.min(90, a)) / 90) * (H - 22);
+  const x = (t) => 6 + ((t - win.start) / (win.end - win.start)) * (W - 12), top = Math.max(30, ...[0, 0.25, 0.5, 0.75, 1].map((f) => altAz(e, win.start + f * (win.end - win.start), lat, lon).alt + 4)), y = (a) => H - 14 - (Math.max(0, Math.min(top, a)) / top) * (H - 22); // scaled to how high this star gets, so the rise and fall can be seen
   for (let t = win.start; t <= win.end + 1; t += 10 * 60000) pts.push([x(Math.min(t, win.end)), y(altAz(e, t, lat, lon).alt), altAz(e, t, lat, lon).alt]);
   const now = Date.now(); if (now >= win.start && now <= win.end) nowX = x(now);
   const line = pts.map((q, k) => (k ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' '), up = pts.filter((q) => q[2] >= MIN_ALT);
@@ -1879,8 +1879,8 @@ async function msgCard(i, text, year, lo, hi, to = '') {
   g.font = `italic 400 ${fs}px ${serif}`; g.fillStyle = ink; const y0 = sy - ((lines.length - 1) * fs * 1.28) / 2 + fs * 0.3; lines.forEach((ln, k) => g.fillText(ln, cx, y0 + k * fs * 1.28));
   g.fillStyle = '#8d97b5'; g.font = `400 30px ${sans}`; g.fillText('would arrive around', cx, 1012);
   g.fillStyle = '#7fd6ff'; g.font = `400 140px ${serif}`; g.fillText(String(year), cx, 1150);
-  g.fillStyle = '#8d97b5'; g.font = `400 24px ${sans}`; g.fillText(`(between ${lo} and ${hi}, given the uncertainty in the distance)`, cx, 1200);
-  g.fillText('A keepsake: nothing was sent. Passed, not necessarily heard.', cx, 1250);
+  g.fillStyle = '#8d97b5'; g.font = `400 24px ${sans}`; if (hi > lo) g.fillText(`(between ${lo} and ${hi}, given the uncertainty in the distance)`, cx, 1200);
+  g.fillText('A keepsake: nothing was sent. Reached, not necessarily heard.', cx, 1250);
   g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + location.host, cx, 1295);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png')), file = new File([blob], 'message-to-a-star.png', { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Who has heard us?', text: `A message to ${S.name[i]} would arrive around ${year}.` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
