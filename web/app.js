@@ -11,8 +11,11 @@ import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
 import { renderBall } from './starball.js';
 import { playFlight } from './flight3d.js';
+import { wrapLines } from './flight.js';
 import { OCCASIONS, datedOccasions } from './occasions.js';
-import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, compass as compassOf, eqOfDate, altAz, MIN_ALT } from './nightwatch.js';
+import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, compass as compassOf, eqOfDate, altAz, tonightLine, MIN_ALT } from './nightwatch.js';
+import { encodeMessage, shareUrl, decodeMessage } from './share.js';
+import { lookStreak } from './looks.js';
 import { phaseTime, phaseDisc, elongation } from './moonphase.js';
 import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
 import { lookFromOrientation } from './orient.js';
@@ -1735,6 +1738,7 @@ async function showInSky(i) {
   const a = azAlt(i), up = a.alt > 0, y0 = yaw, p0 = pitch, ty = a.az * DEG, tp = (up ? Math.max(6, Math.min(70, a.alt)) : 6) * DEG;
   const dy = ((ty - y0) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI, id = ++skyFly, T = reduceMotion ? 1 : Math.min(2200, 700 + Math.abs(dy) * 520), t0 = performance.now();
   await new Promise((res) => { const step = () => { if (id !== skyFly) return res(); const k = Math.min(1, (performance.now() - t0) / T), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; yaw = y0 + dy * e; pitch = p0 + (tp - p0) * e; applySkyCam(); placeMarker(); if (k < 1) requestAnimationFrame(step); else res(); }; step(); });
+  if (!skyDate && up && a.alt >= MIN_ALT && i === dailyPick().i) patch('look', nightOf(Date.now(), lon)); // you turned the sky to tonight's star while it is really up
   const dir = COMPASS8[Math.round(a.az / 45) % 8];
   skyNote(up ? `${S.name[i]} is ${Math.round(a.alt)}° above your horizon, toward the ${dir}${skyDate ? ' (on that night)' : ''}.` : `${S.name[i]} is below your horizon ${skyDate ? 'on that night' : 'right now'}, toward the ${dir}. ${skyDate ? 'Try another time of night to see it.' : whenToLook(i)}`);
   if (up && !reduceMotion) { const p = starOnScreen(i); if (p) { const r = document.createElement('div'); r.className = 'skyping'; r.style.left = p.x + 'px'; r.style.top = p.y + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 3400); } }
@@ -1776,16 +1780,32 @@ function whenToLook(i, ms = Date.now()) { // exact times, from the real position
   return `Look for it at ${clockWord(nl.start, ms)}: it comes up in the ${compassOf(nl.startAz)}, is highest around ${fmtClock(nl.peak, lon)} (${hi}), and is gone by ${fmtClock(nl.end, lon)}.`;
 }
 function altAzNow(i, ms) { const e = eqOfDate(S.ra[i], S.dec[i], ms); return altAz(e, ms, lat, lon); }
+// The star's height through tonight's dark hours, drawn as a small curve: the stretch above MIN_ALT is shaded, so "when to look" can be seen at a glance.
+function nightCurve(i, win) {
+  const W = 300, H = 74, e = eqOfDate(S.ra[i], S.dec[i], (win.start + win.end) / 2), pts = []; let nowX = null;
+  const x = (t) => 6 + ((t - win.start) / (win.end - win.start)) * (W - 12), y = (a) => H - 14 - (Math.max(0, Math.min(90, a)) / 90) * (H - 22);
+  for (let t = win.start; t <= win.end + 1; t += 10 * 60000) pts.push([x(Math.min(t, win.end)), y(altAz(e, t, lat, lon).alt), altAz(e, t, lat, lon).alt]);
+  const now = Date.now(); if (now >= win.start && now <= win.end) nowX = x(now);
+  const line = pts.map((q, k) => (k ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' '), up = pts.filter((q) => q[2] >= MIN_ALT);
+  const shade = up.length > 1 ? 'M' + up[0][0].toFixed(1) + ' ' + y(MIN_ALT).toFixed(1) + ' ' + up.map((q) => 'L' + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ') + ' L' + up[up.length - 1][0].toFixed(1) + ' ' + y(MIN_ALT).toFixed(1) + ' Z' : '';
+  return `<svg class="nightcurve" viewBox="0 0 ${W} ${H}" role="img" aria-label="How high ${escHtml(S.name[i])} climbs tonight, from ${fmtClock(win.start, lon)} to ${fmtClock(win.end, lon)}"><line x1="6" x2="${W - 6}" y1="${y(MIN_ALT).toFixed(1)}" y2="${y(MIN_ALT).toFixed(1)}" class="hz"/>${shade ? `<path d="${shade}" class="up"/>` : ''}<path d="${line}" class="ln" pathLength="1"/>${nowX != null ? `<line x1="${nowX.toFixed(1)}" x2="${nowX.toFixed(1)}" y1="6" y2="${H - 14}" class="now"/>` : ''}<text x="6" y="${H - 2}">${fmtClock(win.start, lon)}</text><text x="${W - 6}" y="${H - 2}" text-anchor="end">${fmtClock(win.end, lon)}</text></svg>`;
+}
+const crewLooks = () => { try { return JSON.parse(localStorage.getItem('heard-us-crew')).looks || []; } catch (_) { return []; } };
+async function shareTonight(i) { // one line a friend can use: when and where to look, with the link
+  const nl = nextLook(S.ra[i], S.dec[i], lat, lon, Date.now(), 40), text = tonightLine(S.name[i], nl, lon, Date.now()) + ' Who has heard us?', url = location.origin + location.pathname;
+  if (navigator.share) { try { await navigator.share({ title: 'Star of the day', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text + ' ' + url); toast('Copied: ' + text); } catch (_) { window.prompt('Copy this and send it:', text + ' ' + url); }
+}
 function showDaily() {
   const pick = dailyPick(), i = pick.i, d = S.d50[i], now = nowYear(), reachedUpTo = now - d; // broadcasts aired up to this year have passed the star
   showInfo(i);
   const last = [...BROADCASTS].reverse().find((b) => b[0] <= reachedUpTo), next = BROADCASTS.find((b) => b[0] > reachedUpTo);
   const story = `<h3>Star of the day</h3><p class="explain"><b>${S.name[i]}</b>, ${d.toFixed(d < 20 ? 1 : 0)} light-years away. ${reachedUpTo >= BROADCASTS[0][0] ? `Broadcasts sent up to the year <b>${Math.floor(reachedUpTo)}</b> have passed it.` : 'No TV broadcast has reached it yet, because the first one left Earth in 1936.'} ${last ? `The most recent on our short list is ${last[1]} (${Math.floor(last[0])}), which passed it in ${Math.floor(last[0] + d)}.` : 'Nothing on our short list has got there yet.'} ${next ? `${next[1][0].toUpperCase() + next[1].slice(1)} (${Math.floor(next[0])}) arrives in ${Math.floor(next[0] + d)}.` : ''}${S.planets[i].length ? ` It has ${S.planets[i].length === 1 ? 'a known planet' : S.planets[i].length + ' known planets'}.` : ''}${S.etz[i] ? ' From there, Earth can be seen crossing the Sun.' : ''}</p>`;
   const why = pick.win.polar === 'day' ? 'The sky does not get properly dark where you are at this time of year, so this is simply the star that is highest around midnight.' : `Picked from the named stars for being up longest after dark tonight where you are: ${Math.floor(pick.minutes / 60)} h ${pick.minutes % 60 ? (pick.minutes % 60) + ' min' : ''} above ${MIN_ALT}°, between ${fmtClock(pick.win.start, lon)} and ${fmtClock(pick.win.end, lon)}. A different star every night, and none comes round again within six months.`;
-  const info = $('info'), close = info.querySelector('.close'); close.insertAdjacentHTML('afterend', story + `<p class="explain look"><b>When to look.</b> ${escHtml(whenToLook(i))} <span class="muted">${escHtml(why)}</span></p>`);
+  const info = $('info'), close = info.querySelector('.close'); close.insertAdjacentHTML('afterend', story + `<p class="explain look"><b>When to look.</b> ${escHtml(whenToLook(i))} <span class="muted">${escHtml(why)}</span></p>${pick.win.polar === 'day' ? '' : nightCurve(i, pick.win)}<p class="explain" id="lookLine">${(() => { const run = lookStreak(crewLooks(), nightOf(Date.now(), lon)); return run >= 2 ? `You have looked for the star of the day ${run} nights in a row. Look again tonight to keep it going.` : run === 1 ? 'You looked for the star of the day last night. Look again tonight to start a streak.' : 'Turn the sky to it while it is up and tonight counts as a look: it earns a patch in the crew log.'; })()}</p><p><button class="linkbtn" id="dailyShare" data-share="${i}">Send tonight's star to a friend</button></p>`);
   if (view === 'sky') { const a = azAlt(i); if (a.alt > 0) { yaw = a.az * DEG; pitch = Math.max(5, Math.min(70, a.alt)) * DEG; applySkyCam(); } }
 }
-document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') showDaily(); });
+document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') showDaily(); else if (e.target && e.target.dataset && e.target.dataset.share != null) shareTonight(+e.target.dataset.share); });
 
 // ---------- a message to a star: a keepsake card only. NOTHING is transmitted; the card says when a real message sent today would arrive ----------
 function msgBox(i, occId = null, dateText = '') {
@@ -1793,7 +1813,7 @@ function msgBox(i, occId = null, dateText = '') {
   const d = S.d50[i], year = Math.floor(nowYear() + d), lo = Math.floor(nowYear() + (S.d16[i] || d)), hi = Math.ceil(nowYear() + (S.d84[i] || d));
   const box = document.createElement('div'); box.id = 'msgBox';
   box.innerHTML = `<div class="card glass" role="dialog" aria-modal="true" aria-label="Message to a star"><h2>A message to ${escHtml(S.name[i])}</h2>
-    <p>Write a few words and watch them travel to the star. Nothing is transmitted: at the end you can save a card (a picture) saying when a real radio message sent today would get there, <b>around ${year}</b>.</p>
+    <p>Write a few words and watch them travel to the star. Nothing is transmitted: at the end you can save a card (a picture) saying when a real radio message sent today would get there, <b>around ${year}</b>. You can also share a link that plays your message for someone else: the words travel inside the link itself, not to any server.</p>
     <div class="occ" role="group" aria-label="What is it for?">${OCC.map((o, k) => `<button type="button" data-o="${k}" aria-pressed="${k === first}">${o.label}</button>`).join('')}</div><div class="sug" id="msgSug"></div><input id="msgTo" maxlength="24" placeholder="For (a name, if you like)" aria-label="Who the message is for" autocomplete="off"><textarea maxlength="140" rows="3" placeholder="Hello from Earth…" aria-label="Your message"></textarea><div class="muted fine"><span id="msgN">0</span>/140</div>
     <div class="row"><button data-a="x">Cancel</button><button class="go" data-a="go">Send it on its way</button></div></div>`;
   document.body.appendChild(box); const ta = box.querySelector('textarea'); ta.focus();
@@ -1810,11 +1830,38 @@ function starOnScreen(i) { // where a star is on the screen now (even when it is
   else return null;
   const flip = p.z > 1 ? -1 : 1; return { x: innerWidth / 2 + flip * p.x * innerWidth / 2, y: innerHeight / 2 - flip * p.y * innerHeight / 2 };
 }
-async function startFlight(i, text, to, year, lo, hi) {
+async function startFlight(i, text, to, year, lo, hi, received = false) {
   await cardFonts();
   const T = S.teff[i], rgb = T > 0 ? tempToRGB(T) : [1, 0.93, 0.8], pos = [], col = [], mag = []; // the real star field, so the trip passes the same stars the sky shows
   for (let k = 0; k < N; k++) if (S.vis[k]) { pos.push(...unitVec(S.ra[k], S.dec[k])); col.push(S.rgb[k * 3], S.rgb[k * 3 + 1], S.rgb[k * 3 + 2]); mag.push(S.mag[k]); }
-  playFlight({ name: S.name[i], text, to, ly: S.d50[i], year, rgb, field: { pos: new Float32Array(pos), col: new Float32Array(col), mag: new Float32Array(mag) }, aim: unitVec(S.ra[i], S.dec[i]), reduceMotion, onSave: () => msgCard(i, text, year, lo, hi, to) });
+  playFlight({ name: S.name[i], text, to, ly: S.d50[i], year, rgb, field: { pos: new Float32Array(pos), col: new Float32Array(col), mag: new Float32Array(mag) }, aim: unitVec(S.ra[i], S.dec[i]), reduceMotion, received, onSave: () => msgCard(i, text, year, lo, hi, to), onLink: () => shareMessage(i, text, to), onReply: () => { document.querySelector('#flight [data-a=close]')?.click(); msgBox(i); }, onClose: () => { if (received && decodeMessage(location.hash)) history.replaceState(null, '', location.pathname + location.search); } });
+}
+// Share a message as a link (share.js): the browser's own share sheet where there is one, otherwise the clipboard.
+async function shareMessage(i, text, to) {
+  const url = shareUrl(location.href, { star: S.name[i], text, to }), title = 'Who has heard us?', say = `A message to ${S.name[i]}${to ? ', for ' + to : ''}`;
+  if (navigator.share) { try { await navigator.share({ title, text: say, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(url); toast('Link copied. Whoever opens it sees your message travel to ' + S.name[i] + '.'); } catch (_) { window.prompt('Copy this link and send it:', url); }
+}
+// Opening such a link: a short welcome, then the same film.
+function openShared() {
+  const m = decodeMessage(location.hash); if (!m) return false;
+  const i = S.name.indexOf(m.star); if (i < 0) { toast('That message is for a star this sky does not know.'); return true; }
+  const d = S.d50[i], year = Math.floor(nowYear() + d), lo = Math.floor(nowYear() + (S.d16[i] || d)), hi = Math.ceil(nowYear() + (S.d84[i] || d)), box = document.createElement('div'); box.id = 'msgBox';
+  box.innerHTML = `<div class="card glass" role="dialog" aria-modal="true" aria-label="A message for you"><h2>${m.to ? 'For ' + escHtml(m.to) : 'A message for you'}</h2><p>Someone wrote to <b>${escHtml(S.name[i])}</b>, ${d.toFixed(d < 20 ? 1 : 0)} light-years away, and sent it to you as a link. Watch it travel.</p><div class="row"><button data-a="x">Not now</button><button class="go" data-a="go">Open it</button></div></div>`;
+  document.body.appendChild(box); box.querySelector('.go').focus();
+  box.addEventListener('click', async (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x' || e.target === box) box.remove(); else if (a === 'go') { box.remove(); await startFlight(i, m.text, m.to, year, lo, hi, true); } });
+  return true;
+}
+// A star on the keepsake card: a glowing ball with fine, bright granulation and a soft rim (the film's star, painted in 2D).
+function drawStarDisc(g, cx, cy, R, rgb) {
+  const c = (k, a = 1) => `rgba(${Math.round(255 * Math.min(1, rgb[0] * k))},${Math.round(255 * Math.min(1, rgb[1] * k))},${Math.round(255 * Math.min(1, rgb[2] * k))},${a})`;
+  const halo = g.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 1.7); halo.addColorStop(0, c(1, 0.34)); halo.addColorStop(1, c(1, 0)); g.fillStyle = halo; g.beginPath(); g.arc(cx, cy, R * 1.7, 0, 7); g.fill();
+  g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 7); g.clip();
+  const body = g.createRadialGradient(cx - R * 0.15, cy - R * 0.2, R * 0.1, cx, cy, R); body.addColorStop(0, c(1.12)); body.addColorStop(0.7, c(0.95)); body.addColorStop(1, c(0.62)); g.fillStyle = body; g.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 2600; k++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * R, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d, r = 5 + rnd() * 16; g.fillStyle = rnd() < 0.5 ? `rgba(255,255,255,${0.04 + rnd() * 0.05})` : c(0.7, 0.05 + rnd() * 0.05); g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  const rim = g.createRadialGradient(cx, cy, R * 0.82, cx, cy, R); rim.addColorStop(0, c(0.6, 0)); rim.addColorStop(1, c(0.5, 0.35)); g.fillStyle = rim; g.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  g.restore();
 }
 async function msgCard(i, text, year, lo, hi, to = '') {
   await cardFonts();
@@ -1822,14 +1869,18 @@ async function msgCard(i, text, year, lo, hi, to = '') {
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 420; k++) { g.fillStyle = `rgba(232,236,247,${0.25 + rnd() * 0.6})`; g.beginPath(); g.arc(rnd() * W, rnd() * Hh, rnd() * 1.6 + 0.3, 0, 7); g.fill(); }
   const serif = 'Fraunces, Georgia, serif', sans = 'Nunito, system-ui, sans-serif', cx = W / 2; g.textAlign = 'center';
   const wrap = (txt, y, maxW, lh) => { let line = ''; for (const w of txt.split(' ')) { if (g.measureText(line + w).width > maxW && line) { g.fillText(line.trim(), cx, y); y += lh; line = ''; } line += w + ' '; } g.fillText(line.trim(), cx, y); return y + lh; };
-  g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText(to ? `A MESSAGE FOR ${to.toUpperCase()}, TO` : 'A MESSAGE TO', cx, 130);
-  g.fillStyle = '#e8ecf7'; g.font = `400 84px ${serif}`; g.fillText(S.name[i], cx, 235);
-  g.fillStyle = '#8d97b5'; g.font = `400 32px ${sans}`; g.fillText(`${S.d50[i].toFixed(S.d50[i] < 100 ? 1 : 0)} light-years away`, cx, 295);
-  g.fillStyle = '#e8ecf7'; g.font = `italic 400 54px ${serif}`; wrap(text, 520, 860, 76);
-  g.fillStyle = '#8d97b5'; g.font = `400 32px ${sans}`; g.fillText('would arrive around', cx, 930);
-  g.fillStyle = '#7fd6ff'; g.font = `400 170px ${serif}`; g.fillText(String(year), cx, 1090);
-  g.fillStyle = '#8d97b5'; g.font = `400 26px ${sans}`; g.fillText(`(between ${lo} and ${hi}, given the uncertainty in the distance)`, cx, 1145);
-  g.fillText('A keepsake: nothing was sent. Passed, not necessarily heard.', cx, 1230);
+  g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText(to ? `A MESSAGE FOR ${to.toUpperCase()}, TO` : 'A MESSAGE TO', cx, 105);
+  g.fillStyle = '#e8ecf7'; g.font = `400 78px ${serif}`; g.fillText(S.name[i], cx, 195);
+  g.fillStyle = '#8d97b5'; g.font = `400 30px ${sans}`; g.fillText(`${S.d50[i].toFixed(S.d50[i] < 100 ? 1 : 0)} light-years away`, cx, 247);
+  // the star itself, with the words written on it as the film ends
+  const T = S.teff[i], c0 = T > 0 ? tempToRGB(T) : [1, 0.93, 0.8], lum = (c0[0] + c0[1] + c0[2]) / 3, rgb = c0.map((v) => Math.max(0, Math.min(1, lum + (v - lum) * 2.1))), R = 285, sy = 600;
+  drawStarDisc(g, cx, sy, R, rgb);
+  const ink = '#1c0e04'; let fs = 62, lines = []; for (; fs >= 28; fs -= 2) { g.font = `italic 400 ${fs}px ${serif}`; lines = wrapLines((x) => g.measureText(x).width, text, R * 1.22); if (lines.length * fs * 1.28 <= R * 1.2) break; }
+  g.font = `italic 400 ${fs}px ${serif}`; g.fillStyle = ink; const y0 = sy - ((lines.length - 1) * fs * 1.28) / 2 + fs * 0.3; lines.forEach((ln, k) => g.fillText(ln, cx, y0 + k * fs * 1.28));
+  g.fillStyle = '#8d97b5'; g.font = `400 30px ${sans}`; g.fillText('would arrive around', cx, 1012);
+  g.fillStyle = '#7fd6ff'; g.font = `400 140px ${serif}`; g.fillText(String(year), cx, 1150);
+  g.fillStyle = '#8d97b5'; g.font = `400 24px ${sans}`; g.fillText(`(between ${lo} and ${hi}, given the uncertainty in the distance)`, cx, 1200);
+  g.fillText('A keepsake: nothing was sent. Passed, not necessarily heard.', cx, 1250);
   g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + location.host, cx, 1295);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png')), file = new File([blob], 'message-to-a-star.png', { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Who has heard us?', text: `A message to ${S.name[i]} would arrive around ${year}.` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
@@ -2034,5 +2085,6 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { dailyPick, whenToLook, dailyPool, showDaily, showBody, showPlanet, showYourDay, coast, setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { openShared, shareMessage, shareTonight, msgCard, dailyPick, whenToLook, dailyPool, showDaily, showBody, showPlanet, showYourDay, coast, setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();
+openShared(); // a link that carries a message to a star plays it here
