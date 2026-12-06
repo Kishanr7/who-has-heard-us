@@ -246,6 +246,15 @@ for (const pname of chosen) {
     const good = curve && line.includes(name) && /^(Tonight|Tomorrow night)/.test(line) && !!(crew.got && crew.got.look1) && (crew.looks || []).length === 1 && bad.length === 0;
     if (!good) throw new Error(JSON.stringify({ name, curve, line, crew, bad })); return true;
   });
+  await step('Planets view: solid globes, and flying to a planet brings it to the middle, large, with its card', async () => {
+    const { c, q, bad } = await side(); await q.evaluate(() => window.__heard.setView('solar')); await q.waitForTimeout(1500);
+    const small = await q.evaluate(() => window.__heard.orrery().globes.Saturn.px);
+    await q.evaluate(() => window.__heard.solarFocus('Saturn')); await q.waitForTimeout(3500);
+    const r = await q.evaluate(() => { const H = window.__heard, g = H.orrery().globes.Saturn, v = g.tilt.position.clone().project(H.solar.cam); return { px: g.px, off: Math.hypot(v.x, v.y), title: document.querySelector('#info h3')?.textContent, picked: H.orrery().pick((v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2), mapped: H.orrery().globes.Jupiter.uni.uHas.value }; });
+    await q.evaluate(() => window.__heard.solarFocus(null)); const closed = await q.evaluate(() => !document.getElementById('info').classList.contains('on')); await c.close();
+    const good = r.px > small * 3 && r.off < 0.15 && r.title === 'Saturn' && r.picked === 'Saturn' && r.mapped === 1 && closed && bad.length === 0;
+    if (!good) throw new Error(JSON.stringify({ small, r, closed, bad })); return true;
+  });
   ok('no page errors in the whole journey (CSP violations count)', errs.length === 0, errs.slice(0, 3).join(' | '));
   await covStop(page, 'uat-' + pname, BASE + '/'); await ctx.close(); await browser.close();
 }

@@ -11,6 +11,7 @@ import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
 import { renderBall } from './starball.js';
 import { playFlight } from './flight3d.js';
+import { makeOrrery, earthTexture } from './orrery.js';
 import { wrapLines } from './flight.js';
 import { OCCASIONS, datedOccasions } from './occasions.js';
 import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, compass as compassOf, eqOfDate, altAz, tonightLine, MIN_ALT } from './nightwatch.js';
@@ -883,7 +884,7 @@ space.scene.add(beam, beamHead);
 // =====================================================================
 const solar = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.01, 4000), labels: [], earth: null };
 solar.scene.background = new THREE.Color('#03050b');
-solar.cam.position.set(0, 62, 22);
+solar.cam.position.set(0, 44, 46); // low enough that the orbits read as a disc in space, not as circles on a page
 solar.controls = new OrbitControls(solar.cam, renderer.domElement);
 solar.controls.enableDamping = true; solar.controls.minDistance = 0.4; solar.controls.maxDistance = 200; solar.controls.enabled = false;
 const PLANET_COL = { Mercury: 0xb5b1a8, Venus: 0xe8cf9a, Earth: 0x6fa8ff, Mars: 0xd8774f, Jupiter: 0xd9b48a, Saturn: 0xe3d3a1, Uranus: 0x9fd6e0, Neptune: 0x6f8cff };
@@ -891,7 +892,7 @@ const ecl = (p) => new THREE.Vector3(p[0], p[2], -p[1]); // ecliptic x,y,z (AU) 
 {
   const eg = solar.scene;
   const sunDot = makePoints(1, starFrag); const a = sunDot.geometry.attributes; a.size.array[0] = 18 * DPR; a.alpha.array[0] = 1; a.color.array.set([1, 0.93, 0.7]);
-  eg.add(sunDot);
+  eg.add(sunDot); solar.sunDot = sunDot;
   solar.dots = makePoints(PLANET_NAMES.length, starFrag);
   const da = solar.dots.geometry.attributes;
   PLANET_NAMES.forEach((n, k) => { const c = new THREE.Color(PLANET_COL[n]); da.color.array.set([c.r, c.g, c.b], k * 3); da.size.array[k] = (n === 'Earth' ? 14 : 10) * DPR; da.alpha.array[k] = 1; });
@@ -911,6 +912,30 @@ function solarSetRate(r) { solarResetClock(solarNow()); solar.clock.rate = r; do
 const fmtUTC = (ms) => new Date(ms).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
 const fmtLT = (m) => m < 90 ? `${m < 10 ? m.toFixed(1) : Math.round(m)} minutes` : `${(m / 60).toFixed(1)} hours`;
 let solarOrbitJd = null;
+// The globes, the Sun and the stars of the Planets view (orrery.js), built the first time the view is used.
+function orrery() {
+  if (solar.orrery) return solar.orrery;
+  const eps = 23.4393 * DEG, ce = Math.cos(eps), se = Math.sin(eps), sp = [], sc = [];
+  for (let i = 0; i < N; i++) if (S.vis[i]) { const u = unitVec(S.ra[i], S.dec[i]), y = u[1] * ce + u[2] * se, z = -u[1] * se + u[2] * ce, v = ecl([u[0], y, z]), b = Math.max(0.18, Math.min(1, (6.6 - S.mag[i]) / 5)); sp.push(v.x, v.y, v.z); sc.push(S.rgb[i * 3] * b, S.rgb[i * 3 + 1] * b, S.rgb[i * 3 + 2] * b); }
+  solar.orrery = makeOrrery({ scene: solar.scene, camera: solar.cam, controls: solar.controls, names: PLANET_NAMES, maps: GLOBE_MAPS, stars: { pos: new Float32Array(sp), col: new Float32Array(sc) }, reduceMotion });
+  solar.dots.visible = false; solar.sunDot.visible = false; solar.orbits.forEach((l) => { l.visible = false; });
+  fetch('data/coast.json').then((r) => r.json()).then((d) => { const u = solar.orrery.globes.Earth.uni; u.uMap.value = earthTexture(d); u.uHas.value = 1; }).catch(() => {});
+  return solar.orrery;
+}
+// Tap a globe to fly to it (its card opens); tap empty space to come back.
+{
+  let down = null;
+  renderer.domElement.addEventListener('pointerdown', (e) => { down = view === 'solar' ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (!down || view !== 'solar' || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || performance.now() - down.t > 700) { down = null; return; }
+    down = null; solarFocus(orrery().pick(e.clientX, e.clientY));
+  });
+}
+function solarFocus(name) {
+  const o = orrery(); if (!name && !o.focused) return; o.flyTo(name);
+  if (!name) { $('info').classList.remove('on'); return; }
+  if (name === 'Sun') showBody('sun'); else { const q = sky.planets.data && sky.planets.data.find((x) => x.name === name); if (q) showPlanet(q); else $('info').classList.remove('on'); }
+}
 function updateSolar(full = true) { // positions every frame; orbit lines and the text a few times a second (orbits shift only ~0.003 AU per century)
   const ms = solarNow(), jd = julianDate(new Date(ms)), P = planetPositions(jd);
   const pos = solar.dots.geometry.attributes.position.array;
@@ -918,10 +943,11 @@ function updateSolar(full = true) { // positions every frame; orbit lines and th
   const redraw = solarOrbitJd == null || Math.abs(jd - solarOrbitJd) > 3650;
   PLANET_NAMES.forEach((n, k) => {
     const v = ecl(P[n].xyz); pos.set([v.x, v.y, v.z], k * 3); solar.pos[n] = v;
-    if (redraw) solar.orbits[k].geometry.setFromPoints(P[n].orbit(240).map(ecl));
+    if (redraw) { const op = P[n].orbit(240).map(ecl); solar.orbits[k].geometry.setFromPoints(op); orrery().setOrbit(n, op); }
   });
   if (redraw) solarOrbitJd = jd;
   solar.dots.geometry.attributes.position.needsUpdate = true;
+  orrery().update(solar.pos);
   // the signal ring: a circle of radius c * (time since sent), centred where Earth was, in the ecliptic plane
   const sg = solar.signal, ring = solar.signalRing;
   if (sg) {
@@ -1988,7 +2014,7 @@ function drawLabels() {
     }
   } else if (view === 'solar') {
     v3.set(0, 0, 0).project(solar.cam); if (onScreen()) put(sx(), sy(), 'Sun', 'home');
-    for (const n of PLANET_NAMES) { v3.copy(solar.pos[n]).project(solar.cam); if (onScreen()) put(sx(), sy(), n, n === 'Earth' ? 'reached' : ''); }
+    for (const n of PLANET_NAMES) { v3.copy(solar.pos[n]).project(solar.cam); const r = solar.orrery ? solar.orrery.globes[n].px : 0, f = solar.orrery && solar.orrery.focused === n; if (onScreen()) put(sx() + (f ? 0 : Math.max(0, r - 4)), sy() + (f ? r + 14 : 0), n, n === 'Earth' ? 'reached' : ''); } // beside the globe, or under the one in focus
     for (const r of solar.rings) { v3.copy(r.v).project(solar.cam); if (onScreen()) put(sx(), sy(), `${r.h} light-hour${r.h > 1 ? 's' : ''}`, 'ring'); }
   } else {
     v3.set(0, 0, 0).project(space.cam);
@@ -2085,6 +2111,6 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { openShared, shareMessage, shareTonight, msgCard, dailyPick, whenToLook, dailyPool, showDaily, showBody, showPlanet, showYourDay, coast, setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { solarFocus, orrery, openShared, shareMessage, shareTonight, msgCard, dailyPick, whenToLook, dailyPool, showDaily, showBody, showPlanet, showYourDay, coast, setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();
 openShared(); // a link that carries a message to a star plays it here
