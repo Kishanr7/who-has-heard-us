@@ -11,6 +11,7 @@ import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
 import { renderBall } from './starball.js';
 import { playFlight } from './flight.js';
+import { OCCASIONS } from './occasions.js';
 import { phaseTime, phaseDisc, elongation } from './moonphase.js';
 import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
 import { lookFromOrientation } from './orient.js';
@@ -1751,10 +1752,13 @@ function msgBox(i) {
   const box = document.createElement('div'); box.id = 'msgBox';
   box.innerHTML = `<div class="card glass" role="dialog" aria-modal="true" aria-label="Message to a star"><h2>A message to ${escHtml(S.name[i])}</h2>
     <p>Write a few words and watch them travel to the star. Nothing is transmitted: at the end you can save a card (a picture) saying when a real radio message sent today would get there, <b>around ${year}</b>.</p>
-    <input id="msgTo" maxlength="24" placeholder="For (a name, if you like)" aria-label="Who the message is for" autocomplete="off"><textarea maxlength="140" rows="3" placeholder="Hello from Earth…" aria-label="Your message"></textarea><div class="muted fine"><span id="msgN">0</span>/140</div>
+    <div class="occ" role="group" aria-label="What is it for?">${OCCASIONS.map((o, k) => `<button type="button" data-o="${k}" aria-pressed="${k === 0}">${o.label}</button>`).join('')}</div><div class="sug" id="msgSug"></div><input id="msgTo" maxlength="24" placeholder="For (a name, if you like)" aria-label="Who the message is for" autocomplete="off"><textarea maxlength="140" rows="3" placeholder="Hello from Earth…" aria-label="Your message"></textarea><div class="muted fine"><span id="msgN">0</span>/140</div>
     <div class="row"><button data-a="x">Cancel</button><button class="go" data-a="go">Send it on its way</button></div></div>`;
   document.body.appendChild(box); const ta = box.querySelector('textarea'); ta.focus();
-  ta.addEventListener('input', () => { box.querySelector('#msgN').textContent = ta.value.length; });
+  const count = () => { box.querySelector('#msgN').textContent = ta.value.length; }, sug = box.querySelector('#msgSug');
+  const showOcc = (k) => { box.querySelectorAll('[data-o]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.o === k)); sug.innerHTML = OCCASIONS[k].lines.map((l, j) => `<button type="button" data-s="${k}:${j}">${escHtml(l)}</button>`).join(''); };
+  showOcc(0); ta.addEventListener('input', count);
+  box.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-o],[data-s]'); if (!b) return; if (b.dataset.o != null) showOcc(+b.dataset.o); else { const [k, j] = b.dataset.s.split(':').map(Number); ta.value = OCCASIONS[k].lines[j]; count(); ta.focus(); } });
   box.addEventListener('click', async (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x' || e.target === box) box.remove(); else if (a === 'go') { const text = ta.value.trim() || 'Hello from Earth.', to = box.querySelector('#msgTo').value.trim(); box.remove(); await startFlight(i, text, to, year, lo, hi); } });
 }
 function starOnScreen(i) { // where a star is on the screen now (even when it is off the edge), or null

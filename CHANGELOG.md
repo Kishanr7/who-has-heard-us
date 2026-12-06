@@ -5,6 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Message to a star: pick an occasion (just hello, birthday, anniversary, in memory, new baby, thank you, missing you) and tap one of three gentle lines to start from. It is plain text you can change; nothing is sent anywhere. The box now scrolls on short screens.
 - A message to a star is now a short film: the note folds into an envelope, flies along a line toward the star while a light-year counter climbs, and on arrival the words are printed on the star's surface. You can say who it is for, and the saved card carries their name. Skip or Escape jumps to the end; with reduced motion it shows the end straight away. Nothing is sent, and the film says so.
 - An occasional shooting star crosses the sky view (not with reduced motion).
 - "Sent that day": when your date matches a famous broadcast (the Beatles on Ed Sullivan, Our World, Apollo 8's Christmas Eve, Live Aid, the Arecibo message and others, 17 in all), your day names it, says how far its signal has gone, and links the source. `web/data/broadcasts.json` holds the list; each date was checked against its source.
