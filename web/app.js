@@ -1934,6 +1934,16 @@ async function msgCard(i, text, year, lo, hi, to = '') {
 }
 document.addEventListener('click', (e) => { if (e.target && e.target.id === 'msgOpen' && selected != null) msgBox(selected); });
 
+// ---------- arriving: the view starts low on the horizon and lifts into the stars (not in test mode, not with reduced motion; any touch takes over) ----------
+setTimeout(() => {
+  if (DRIVE || reduceMotion || view !== 'sky' || /^#m=/.test(location.hash)) return;
+  const to = pitch, from = 2 * DEG, T = 3600; let t0 = null, stop = false;
+  const end = () => { stop = true; for (const ev of ['pointerdown', 'wheel', 'keydown']) removeEventListener(ev, end, true); };
+  for (const ev of ['pointerdown', 'wheel', 'keydown']) addEventListener(ev, end, true);
+  const step = (now) => { if (stop || view !== 'sky') return end(); if (t0 === null) t0 = now; const k = Math.min(1, (now - t0) / T), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; pitch = from + (to - from) * e; applySkyCam(); if (k < 1) requestAnimationFrame(step); else end(); };
+  pitch = from; applySkyCam(); requestAnimationFrame(step);
+}, 0);
+
 // ---------- an occasional shooting star across the sky view (never in test mode, never with reduced motion) ----------
 setTimeout(() => { if (DRIVE || reduceMotion) return; // after the module has finished loading, when DRIVE exists
   const meteor = () => {

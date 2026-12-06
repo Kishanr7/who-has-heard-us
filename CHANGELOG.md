@@ -5,6 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- On opening, the view lifts from the horizon into the stars (any touch takes over; not with reduced motion). Panels have a soft depth, and buttons answer the pointer and the finger.
 - From above: the signal is a hollow shell of light, bright at its edge, with radio ripples that keep leaving Earth and running out to it (not with reduced motion).
 - Star of the day is now the named star that stays up longest in tonight's dark evening hours where you are (the Sun at least 6 degrees below the horizon, the star at least 15 degrees up, at most 7 hours from dusk), a different one every night and never the same within six months. The card gives exact times to look, with where it rises, how high it gets and where it sets; a star that is below the horizon says when it comes up. Times use your clock where it fits the place and the Sun's time there otherwise. `web/nightwatch.js`, checked in `tests/nightwatch.test.mjs` against the US Naval Observatory's published twilight times for four places, closed-form rise and set times, and a replay of 800 nights at five latitudes.
 - A message for a date: the day card offers Birthday, Anniversary, In memory, New baby and Something else, each with three short lines that carry the date.
