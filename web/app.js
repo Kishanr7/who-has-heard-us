@@ -10,6 +10,7 @@ import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg, airmass
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
 import { renderBall } from './starball.js';
+import { playFlight } from './flight.js';
 import { phaseTime, phaseDisc, elongation } from './moonphase.js';
 import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
 import { lookFromOrientation } from './orient.js';
@@ -794,6 +795,7 @@ addEventListener('keyup', (e) => { const k = WALK_KEYS[e.key.toLowerCase()]; if 
 addEventListener('blur', () => sky.walk.keys.clear());
 addEventListener('keydown', (e) => { // Escape closes the message box first, then the open star or day panel
   if (e.key !== 'Escape') return;
+  if (document.getElementById('flight')) return; // the film handles its own Escape
   const box = document.getElementById('msgBox'); if (box) { box.remove(); return; }
   const info = $('info'); if (info && info.classList.contains('on')) info.classList.remove('on');
 });
@@ -1059,7 +1061,7 @@ for (const ev of events) {
   if (ev.id === 'birthday') {
     b.textContent = 'Your date';   // opens the date and time picker in the settings box (native selects inside a button misbehave on some browsers)
   }
-  b.addEventListener('click', () => { if (ev.t != null) { select(ev); setSkyMoment(ev); } else { $('settings').classList.add('open'); const dp = $('dtPick'); dp.open = true; dp.scrollIntoView?.({ block: 'nearest' }); $('dtD').focus(); } });
+  b.addEventListener('click', () => { if (ev.t != null && ev.id !== 'birthday') { select(ev); setSkyMoment(ev); } else { $('settings').classList.add('open'); const dp = $('dtPick'); dp.open = true; dp.scrollIntoView?.({ block: 'nearest' }); $('dtD').focus(); } });
   evBar.appendChild(b);
 }
 // ---------- date and time picker ----------
@@ -1673,10 +1675,10 @@ async function birthdayCard() {
   g.textAlign = 'center'; const serif = 'Fraunces, Georgia, serif', sans = 'Nunito, system-ui, sans-serif';
   const wrap = (txt, y, maxW, lh, max) => { const words = txt.split(' '); let line = '', n = 0; for (const w of words) { if (g.measureText(line + w).width > maxW && line) { g.fillText(line.trim(), cx, y); y += lh; line = ''; if (++n >= max) return y; } line += w + ' '; } g.fillText(line.trim(), cx, y); return y + lh; };
   g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText('A SIGNAL SENT FROM EARTH ON', cx, 100);
-  g.fillStyle = '#e8ecf7'; g.font = `600 62px ${serif}`; g.fillText(f.longDate, cx, 175);
+  g.fillStyle = '#e8ecf7'; g.font = `500 62px ${serif}`; g.fillText(f.longDate, cx, 175);
   g.fillStyle = '#8d97b5'; g.font = `400 29px ${sans}`; g.fillText(`${f.wd} · Moon ${f.phase}, ${f.illum}% lit`, cx, 238);
   g.fillText(`Sun in ${f.sun.name} ${SIGN_GLYPH[f.sun.k]} · Moon in ${f.moonSign.name} ${SIGN_GLYPH[f.moonSign.k]}`, cx, 282);
-  g.fillStyle = '#7fd6ff'; g.font = `600 140px ${serif}`; g.fillText(fmtNum(st.all), cx, 1030);
+  g.fillStyle = '#7fd6ff'; g.font = `500 140px ${serif}`; g.fillText(fmtNum(st.all), cx, 1030);
   g.fillStyle = '#e8ecf7'; g.font = `500 42px ${sans}`; g.fillText('stars passed so far', cx, 1085);
   g.fillStyle = '#8d97b5'; g.font = `400 31px ${sans}`; g.fillText(`${f.radius.toFixed(0)} light-years out · ${fmtNum(st.planetSys)} stars with known planets`, cx, 1140);
   let y = 1205; g.font = `400 27px ${sans}`;
@@ -1748,25 +1750,37 @@ function msgBox(i) {
   const d = S.d50[i], year = Math.floor(nowYear() + d), lo = Math.floor(nowYear() + (S.d16[i] || d)), hi = Math.ceil(nowYear() + (S.d84[i] || d));
   const box = document.createElement('div'); box.id = 'msgBox';
   box.innerHTML = `<div class="card glass" role="dialog" aria-modal="true" aria-label="Message to a star"><h2>A message to ${escHtml(S.name[i])}</h2>
-    <p>Write a few words. Nothing is sent: this makes a card (a picture) saying when a real radio message sent today would get there, <b>around ${year}</b>.</p>
-    <textarea maxlength="140" rows="3" placeholder="Hello from Earth…" aria-label="Your message"></textarea><div class="muted fine"><span id="msgN">0</span>/140</div>
-    <div class="row"><button data-a="x">Cancel</button><button class="go" data-a="go">Make the card</button></div></div>`;
+    <p>Write a few words and watch them travel to the star. Nothing is transmitted: at the end you can save a card (a picture) saying when a real radio message sent today would get there, <b>around ${year}</b>.</p>
+    <input id="msgTo" maxlength="24" placeholder="For (a name, if you like)" aria-label="Who the message is for" autocomplete="off"><textarea maxlength="140" rows="3" placeholder="Hello from Earth…" aria-label="Your message"></textarea><div class="muted fine"><span id="msgN">0</span>/140</div>
+    <div class="row"><button data-a="x">Cancel</button><button class="go" data-a="go">Send it on its way</button></div></div>`;
   document.body.appendChild(box); const ta = box.querySelector('textarea'); ta.focus();
   ta.addEventListener('input', () => { box.querySelector('#msgN').textContent = ta.value.length; });
-  box.addEventListener('click', async (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x' || e.target === box) box.remove(); else if (a === 'go') { await msgCard(i, ta.value.trim() || 'Hello from Earth.', year, lo, hi); box.remove(); } });
+  box.addEventListener('click', async (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x' || e.target === box) box.remove(); else if (a === 'go') { const text = ta.value.trim() || 'Hello from Earth.', to = box.querySelector('#msgTo').value.trim(); box.remove(); await startFlight(i, text, to, year, lo, hi); } });
 }
-async function msgCard(i, text, year, lo, hi) {
+function starOnScreen(i) { // where a star is on the screen now (even when it is off the edge), or null
+  const p = new THREE.Vector3();
+  if (view === 'sky') p.set(...sky.stars.geometry.attributes.position.array.slice(i * 3, i * 3 + 3)).project(sky.cam);
+  else if (view === 'space') { const k = space.idx.indexOf(i); if (k < 0) return null; p.set(space.xyz[k * 3], space.xyz[k * 3 + 1], space.xyz[k * 3 + 2]).project(space.cam); }
+  else return null;
+  const flip = p.z > 1 ? -1 : 1; return { x: innerWidth / 2 + flip * p.x * innerWidth / 2, y: innerHeight / 2 - flip * p.y * innerHeight / 2 };
+}
+async function startFlight(i, text, to, year, lo, hi) {
+  await cardFonts();
+  const T = S.teff[i], rgb = T > 0 ? tempToRGB(T) : [1, 0.93, 0.8];
+  playFlight({ name: S.name[i], text, to, ly: S.d50[i], year, rgb, target: starOnScreen(i), reduceMotion, onSave: () => msgCard(i, text, year, lo, hi, to) });
+}
+async function msgCard(i, text, year, lo, hi, to = '') {
   await cardFonts();
   const W = 1080, Hh = 1350, c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d'); g.fillStyle = '#03050b'; g.fillRect(0, 0, W, Hh);
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 420; k++) { g.fillStyle = `rgba(232,236,247,${0.25 + rnd() * 0.6})`; g.beginPath(); g.arc(rnd() * W, rnd() * Hh, rnd() * 1.6 + 0.3, 0, 7); g.fill(); }
   const serif = 'Fraunces, Georgia, serif', sans = 'Nunito, system-ui, sans-serif', cx = W / 2; g.textAlign = 'center';
   const wrap = (txt, y, maxW, lh) => { let line = ''; for (const w of txt.split(' ')) { if (g.measureText(line + w).width > maxW && line) { g.fillText(line.trim(), cx, y); y += lh; line = ''; } line += w + ' '; } g.fillText(line.trim(), cx, y); return y + lh; };
-  g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText('A MESSAGE TO', cx, 130);
-  g.fillStyle = '#e8ecf7'; g.font = `600 84px ${serif}`; g.fillText(S.name[i], cx, 235);
+  g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText(to ? `A MESSAGE FOR ${to.toUpperCase()}, TO` : 'A MESSAGE TO', cx, 130);
+  g.fillStyle = '#e8ecf7'; g.font = `400 84px ${serif}`; g.fillText(S.name[i], cx, 235);
   g.fillStyle = '#8d97b5'; g.font = `400 32px ${sans}`; g.fillText(`${S.d50[i].toFixed(S.d50[i] < 100 ? 1 : 0)} light-years away`, cx, 295);
-  g.fillStyle = '#ffc978'; g.font = `600 56px ${serif}`; g.fillStyle = '#e8ecf7'; wrap(`“${text}”`, 520, 860, 76);
+  g.fillStyle = '#e8ecf7'; g.font = `italic 400 54px ${serif}`; wrap(text, 520, 860, 76);
   g.fillStyle = '#8d97b5'; g.font = `400 32px ${sans}`; g.fillText('would arrive around', cx, 930);
-  g.fillStyle = '#7fd6ff'; g.font = `600 170px ${serif}`; g.fillText(String(year), cx, 1090);
+  g.fillStyle = '#7fd6ff'; g.font = `400 170px ${serif}`; g.fillText(String(year), cx, 1090);
   g.fillStyle = '#8d97b5'; g.font = `400 26px ${sans}`; g.fillText(`(between ${lo} and ${hi}, given the uncertainty in the distance)`, cx, 1145);
   g.fillText('A keepsake: nothing was sent. Passed, not necessarily heard.', cx, 1230);
   g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + location.host, cx, 1295);
@@ -1775,6 +1789,17 @@ async function msgCard(i, text, year, lo, hi) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 document.addEventListener('click', (e) => { if (e.target && e.target.id === 'msgOpen' && selected != null) msgBox(selected); });
+
+// ---------- an occasional shooting star across the sky view (never in test mode, never with reduced motion) ----------
+setTimeout(() => { if (DRIVE || reduceMotion) return; // after the module has finished loading, when DRIVE exists
+  const meteor = () => {
+    setTimeout(meteor, 45000 + Math.random() * 60000);
+    if (view !== 'sky' || document.hidden || document.getElementById('flight') || document.getElementById('msgBox')) return;
+    const m = document.createElement('div'), a = (Math.random() * 40 + 15) * DEG, len = 140 + Math.random() * 120, x = innerWidth * (0.15 + Math.random() * 0.6), y = innerHeight * (0.08 + Math.random() * 0.3);
+    m.className = 'meteor'; m.style.cssText = `left:${x}px;top:${y}px;width:${len}px;--dx:${Math.cos(a) * len * 2}px;--dy:${Math.sin(a) * len * 2}px;transform:rotate(${a}rad)`; document.body.appendChild(m); setTimeout(() => m.remove(), 1400);
+  };
+  setTimeout(meteor, 20000 + Math.random() * 30000);
+}, 0);
 
 // ---------- the race: the signal spreading from the first TV broadcast to today ----------
 const RACE_YEARS_PER_S = 7;
@@ -1793,7 +1818,7 @@ function raceHud() {
   while (race.on && race.k < race.list.length && race.list[race.k].t <= spaceYear) { const m = race.list[race.k++]; if (m.big || nowT - race.capAt > 700) { $('raceC').textContent = m.text; race.capAt = nowT; } }
   if (nowT - race.capAt > 2600 && race.on) $('raceC').textContent = '';
   $('raceY').textContent = r.year >= nowYear() - 0.05 ? 'Today' : Math.floor(r.year);
-  $('raceS').innerHTML = `<b>${r.radius.toFixed(0)}</b> light-years out · <b>${fmtNum(r.st.all)}</b> stars passed · <b>${fmtNum(r.st.planetSys)}</b> with planets`;
+  $('raceS').innerHTML = `<b>${r.radius.toFixed(0)}</b> ${r.radius.toFixed(0) === '1' ? 'light-year' : 'light-years'} out · <b>${fmtNum(r.st.all)}</b> stars passed · <b>${fmtNum(r.st.planetSys)}</b> with planets`;
 }
 function raceStop() { document.body.classList.remove('racing'); if (!race.on) return; race.on = false; race.hudUntil = performance.now() + 2500; $('raceBtn').textContent = '↻ Watch it spread again'; }
 function raceDone() { patch('race'); document.body.classList.remove('racing'); race.on = false; race.hudUntil = performance.now() + 9000; $('raceC').textContent = `That is how far the signal has got. Everything inside it has been passed, not necessarily heard.`; $('raceBtn').textContent = '↻ Watch it spread again'; }
@@ -1924,6 +1949,7 @@ function adaptTick() {
   }
 }
 function frame() {
+  if (document.getElementById('flight')) { clock.getDelta(); if (!DRIVE) requestAnimationFrame(frame); return; } // the message film covers the sky: do not draw it
   if (FPS) fpsTick();
   if (!(PR_FIXED > 0)) adaptTick();
   fitToWindow();
