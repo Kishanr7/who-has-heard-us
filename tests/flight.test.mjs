@@ -1,0 +1,32 @@
+// The message-to-a-star film: timing, the light-year counter, text wrapping and where the envelope flies to.
+import { TIMES, ease, lyAt, fmtLy, schedule, phaseAt, printSeconds, wrapLines, aimPoint } from '../web/flight.js';
+let fail = 0, n = 0;
+const ok = (name, cond, extra = '') => { n++; if (!cond) fail++; console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${cond ? '' : ' ' + extra}`); };
+
+ok('easing starts at 0, ends at 1 and never goes backwards', ease(0) === 0 && ease(1) === 1 && Array.from({ length: 100 }, (_, k) => ease((k + 1) / 100) >= ease(k / 100)).every(Boolean));
+ok('the counter starts at 0 and ends exactly at the star\'s distance', lyAt(4.24, 0) === 0 && lyAt(4.24, 1) === 4.24 && lyAt(433, 1) === 433);
+ok('the counter never overshoots or goes below 0 outside the trip', lyAt(10, -3) === 0 && lyAt(10, 7) === 10);
+ok('the counter rises steadily through the trip', Array.from({ length: 60 }, (_, k) => lyAt(25, (k + 1) / 60) >= lyAt(25, k / 60)).every(Boolean));
+ok('the counter is read as a number to one decimal below 100 and whole above', fmtLy(4.2437) === '4.2' && fmtLy(0) === '0.0' && fmtLy(99.94) === '99.9' && fmtLy(433.4) === '433' && fmtLy(1234.5) === '1,235');
+const s = schedule(30);
+ok('phases come in order and add up', s.fold < s.launch && s.launch < s.travel && s.travel < s.arrive && s.arrive < s.print && s.print < s.done && Math.abs(s.travel - s.launch - TIMES.launch) < 1e-9 && Math.abs(s.arrive - s.travel - TIMES.travel) < 1e-9);
+ok('a longer message prints for longer, within the limits', printSeconds(5) === TIMES.printMin && printSeconds(140) === TIMES.printMax && printSeconds(40) > printSeconds(25));
+ok('the whole film lasts between 11 and 14 seconds', schedule(1).done > 11 && schedule(140).done < 14, `(${schedule(1).done}, ${schedule(140).done})`);
+ok('the phase names follow the clock', ['fold', 'launch', 'travel', 'arrive', 'print', 'done'].every((p) => phaseAt(s[p] + 1e-6, 30) === p) && phaseAt(-1, 30) === 'fold' && phaseAt(1e6, 30) === 'done');
+const meas = (str) => str.length * 10;
+ok('wrapping keeps every line within the width', wrapLines(meas, 'Hello from Earth, with love and a very long wish for you', 150).every((l) => meas(l) <= 150));
+ok('wrapping loses nothing', wrapLines(meas, 'Hello from Earth, with love', 100).join(' ') === 'Hello from Earth, with love');
+ok('a word wider than a line is split instead of overflowing', wrapLines(meas, 'Supercalifragilistic ok', 80).every((l) => meas(l) <= 80) && wrapLines(meas, 'Supercalifragilistic ok', 80).join('').replace(/ /g, '') === 'Supercalifragilisticok');
+ok('wrapping an empty message gives no lines', wrapLines(meas, '   ', 100).length === 0);
+const W = 1000, H = 700, c = [W / 2, H / 2];
+const a = aimPoint(W, H, { x: 800, y: 200 });
+ok('a star on the screen is aimed at in its own direction, within the screen', a.on && Math.atan2(200 - c[1], 800 - c[0]) - a.angle < 1e-9 && a.x > 0 && a.x < W && a.y > 0 && a.y < H);
+const b = aimPoint(W, H, { x: 505, y: 352 });
+ok('a star right at the centre is pushed out so the trip is visible', Math.hypot(b.x - c[0], b.y - c[1]) >= 0.26 * H - 1e-9);
+const d = aimPoint(W, H, { x: 3000, y: 350 });
+ok('a star off the edge is aimed at in its direction, inside the screen', !d.on && d.x > c[0] && Math.abs(d.y - c[1]) < 1e-6 && d.x < W);
+const e = aimPoint(W, H, null);
+ok('with no screen position the envelope flies up', e.y < c[1] && Math.abs(e.x - c[0]) < 1e-9);
+const f = aimPoint(W, H, { x: NaN, y: 0 });
+ok('a broken position is treated as no position', f.y < c[1]);
+console.log(`flight: ${n - fail} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

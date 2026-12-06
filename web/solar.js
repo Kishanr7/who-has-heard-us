@@ -72,10 +72,24 @@ const ELEMENTS = {
   Neptune: [30.06992276, 0.00026291, 0.00859048, 0.00005105, 1.77004347, 0.00035372, -55.12002969, 218.45945325, 44.96476227, -0.32241464, 131.78422574, -0.00508664],
 };
 export const PLANET_NAMES = Object.keys(ELEMENTS);
+// Jupiter and Saturn pull on each other (the "great inequality", period about 883 years), which the 1800-2050 elements above leave out and which
+// shows as up to 0.14 deg (Jupiter) and 0.21 deg (Saturn) of longitude error against JPL's DE441. These are least-squares corrections to the mean longitude
+// in degrees, fitted to monthly DE441 positions over 1800-2050 (largest remaining error 0.04 deg, see tests/geo.e2e.mjs). Order: constant, per century,
+// then sin and cos of each argument: 2J-5S, J (x1, x2), S (x1, x2), J-S (x1, x2), J-2S, 2J-6S, with J and S the mean longitudes of the two planets.
+const LONG_FIT = {
+  Jupiter: [-0.0143838, 0.162499, -0.299327, -0.0166871, 0.000468278, 0.00131185, 0.000752319, -0.00044815, 0.00464881, -0.00218915, -0.0179378, 0.00893852, -0.0205528, 0.000207656, 0.0546948, -0.000901687, 0.0340102, -0.00582505, -0.0024529, 0.000733322],
+  Saturn: [0.0527295, -0.358077, 0.698625, 0.0393707, 0.00115123, 0.000843041, -0.000943013, 0.0002758, 0.0110121, -0.0128367, -0.00896425, 0.00436653, 0.00302825, 0.00904335, -0.00880688, 0.000468481, -0.104653, 0.0248821, -0.00143199, 0.00797191],
+};
+function longFit(name, T) { // degrees to add to the mean longitude; the constant and linear parts stop growing outside the fitted years
+  const c = LONG_FIT[name]; if (!c) return 0;
+  const Tc = Math.max(-2, Math.min(0.5, T)), J = (34.39644051 + 3034.74612775 * T) * DEG, S = (49.95424423 + 1222.49362201 * T) * DEG;
+  const A = [[2 * J - 5 * S, 1], [J, 1], [J, 2], [S, 1], [S, 2], [J - S, 1], [J - S, 2], [J - 2 * S, 1], [2 * J - 6 * S, 1]];
+  let d = c[0] + c[1] * Tc, i = 2; for (const [a, k] of A) { d += c[i++] * Math.sin(k * a) + c[i++] * Math.cos(k * a); } return d;
+}
 export const LIGHT_AU_MIN = 8.316746; // light travel time for 1 AU in minutes (1 AU / c, IAU 2012 AU, c exact)
 function orbitState(name, T, nu) { // nu: true anomaly if given, else from time; returns elements + position
   const k = ELEMENTS[name], el = (i) => k[i] + k[i + 1] * T;
-  const a = el(0), e = el(2), I = el(4) * DEG, L = el(6), wbar = el(8), node = el(10) * DEG;
+  const a = el(0), e = el(2), I = el(4) * DEG, L = el(6) + longFit(name, T), wbar = el(8), node = el(10) * DEG;
   const w = (wbar - el(10)) * DEG;
   let M = norm(L - wbar) ; M = (M > 180 ? M - 360 : M) * DEG;
   let E = M + e * Math.sin(M);

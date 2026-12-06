@@ -5,12 +5,17 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- A message to a star is now a short film: the note folds into an envelope, flies along a line toward the star while a light-year counter climbs, and on arrival the words are printed on the star's surface. You can say who it is for, and the saved card carries their name. Skip or Escape jumps to the end; with reduced motion it shows the end straight away. Nothing is sent, and the film says so.
+- An occasional shooting star crosses the sky view (not with reduced motion).
 - "Sent that day": when your date matches a famous broadcast (the Beatles on Ed Sullivan, Our World, Apollo 8's Christmas Eve, Live Aid, the Arecibo message and others, 17 in all), your day names it, says how far its signal has gone, and links the source. `web/data/broadcasts.json` holds the list; each date was checked against its source.
 - Crew log: ten mission patches (first star, Moon, Sun, your birthday, the race, the transit hunt, visit streaks), kept on the device only.
 - docs/GAME-PLAN.md: the plan for a daily game and a shareable postcard.
 - Regression suite (`npm test`): the astronomy and data checks, a place-and-time test that compares the Sun, Moon, planets and 18 bright stars with JPL Horizons and an independent calculation for six places and four moments, user-journey tests that recompute the facts on screen from the data files, device profiles for Chromium and WebKit, line coverage, and a GitHub Actions workflow that runs it on every pull request. Reference data comes from NASA Exoplanet Archive, JPL Horizons and USNO, saved under `tests/fixtures`. See `tests/README.md`.
 
 ### Fixed
+- Jupiter and Saturn sit within about 0.05 degrees of JPL's positions (they were off by up to 0.14 and 0.21 degrees: their pull on each other was missing).
+- Three stars gain a planet from the NASA Exoplanet Archive (`pipeline/refresh_planets.py` brings the lists up to date without rebuilding the catalogue).
+- The "Your date" chip opens the date picker again after a date is set; the race readout says "1 light-year" instead of "1 light-years".
 - On phones, picking a day in "Your date" no longer opens the "Your day" sheet over the picker before the month and year can be set: the button applies the date there.
 - Escape closes an open star or day panel (and the message box).
 

@@ -119,4 +119,19 @@ const ok = (n, c) => { if (!c) fail++; console.log(`${c ? 'PASS' : 'FAIL'} ${n}`
   const c = cometsInSky([halley], 2446467.4)[0]; ok('Halley 1986 perihelion distance and sky position finite', Math.abs(c.rAU - 0.5857) < 1e-6 && isFinite(c.ra) && isFinite(c.dec) && c.mag > 0 && c.mag < 15);
 }
 
+
+// Jupiter and Saturn, heliocentric longitude and distance against JPL Horizons (DE441), 61 dates each across 1800-2050.
+{
+  const { readFileSync } = await import('node:fs'), { planetPositions } = await import('../web/solar.js');
+  const ref = JSON.parse(readFileSync(new URL('./fixtures/jupsat.json', import.meta.url), 'utf8')).rows;
+  for (const [name, tolLon, tolR] of [['Jupiter', 0.05, 0.01], ['Saturn', 0.06, 0.02]]) {
+    let worstL = 0, worstR = 0;
+    for (const [jd, x, y, z] of ref[name]) {
+      const m = planetPositions(jd)[name].xyz; let dl = Math.atan2(y, x) - Math.atan2(m[1], m[0]); dl = Math.atan2(Math.sin(dl), Math.cos(dl));
+      worstL = Math.max(worstL, Math.abs(dl) / DEG); worstR = Math.max(worstR, Math.abs(Math.hypot(x, y, z) / 149597870.7 - Math.hypot(...m)));
+    }
+    check(`${name} heliocentric longitude, worst of 61 dates (deg)`, worstL, 0, tolLon);
+    check(`${name} distance from the Sun, worst of 61 dates (AU)`, worstR, 0, tolR);
+  }
+}
 process.exit(fail ? 1 : 0);

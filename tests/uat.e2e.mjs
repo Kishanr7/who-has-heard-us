@@ -119,11 +119,32 @@ for (const pname of chosen) {
     return mono(ys) && mono(ss) && mono(ds) && ys[ys.length - 1] > ys[0] && coherent;
   });
 
-  // ---------- 6. message to a star: opens from a star page and makes a keepsake that says nothing was sent
-  await step('message to a star: the card is made and is a valid PNG', async () => {
-    await page.evaluate(() => { const H = window.__heard; H.showInfo(H.S.name.indexOf('Pollux')); }); await page.waitForTimeout(300); await page.click('#msgOpen'); await page.waitForSelector('#msgBox');
-    await page.fill('#msgBox textarea', 'Hello from Earth, with love.'); const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#msgBox [data-a=go]')]); const f = path.join(OUT, `${pname}-message.png`); await dl.saveAs(f); const b = fs.readFileSync(f);
-    return b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' && b.readUInt32BE(16) === 1080 && b.length > 50000;
+  // ---------- 6. message to a star: a short film (envelope, flight with a light-year counter, words printed on the star), then a keepsake that says nothing was sent
+  const MSG = 'Hello from Earth, with love.';
+  const openMsg = async () => { await page.evaluate(() => { const H = window.__heard; H.showInfo(H.S.name.indexOf('Pollux')); }); await page.waitForTimeout(300); await page.waitForSelector('#msgOpen', { state: 'attached' }); await page.waitForTimeout(500); await page.evaluate(() => document.getElementById('msgOpen').click()); await page.waitForSelector('#msgBox'); await page.fill('#msgTo', 'Mum'); await page.fill('#msgBox textarea', MSG); };
+  await step('message to a star: the film runs through every phase, the counter climbs to the distance of the star, and the words are printed on it', async () => {
+    await page.evaluate(() => { window.__flightSpeed = 12; }); await openMsg(); await page.click('#msgBox [data-a=go]'); await page.waitForSelector('#flight');
+    const phases = [], lys = []; const t0 = Date.now();
+    while (Date.now() - t0 < 60000) { const r = await page.evaluate(() => { const f = document.getElementById('flight'); return f && { p: f.dataset.phase, ly: f.dataset.ly }; }); if (!r) break; if (phases[phases.length - 1] !== r.p) phases.push(r.p); lys.push(+(r.ly || '0').replace(/,/g, '')); if (r.p === 'done') break; await page.waitForTimeout(60); }
+    const want = await page.evaluate(() => { const H = window.__heard; return H.S.d50[H.S.name.indexOf('Pollux')]; });
+    const order = ['fold', 'launch', 'travel', 'arrive', 'print', 'done'], seenInOrder = phases.every((p, i) => i === 0 || order.indexOf(p) > order.indexOf(phases[i - 1])) && phases.includes('travel') && phases[phases.length - 1] === 'done';
+    const mono = lys.every((v, i) => i === 0 || v >= lys[i - 1]), last = lys[lys.length - 1];
+    const end = await page.evaluate(() => { const e = document.querySelector('#flight .fl-end'); return { shown: !e.hidden, text: e.textContent, live: document.querySelector('#flight .fl-live').textContent }; });
+    const ink = await page.evaluate(() => { const c = document.querySelector('#flight canvas'), g = c.getContext('2d'), w = c.width, h = c.height, d = g.getImageData(Math.round(w * 0.3), Math.round(h * 0.3), Math.round(w * 0.4), Math.round(h * 0.4)).data; let dark = 0, light = 0; for (let i = 0; i < d.length; i += 4) { const l = d[i] + d[i + 1] + d[i + 2]; if (l < 150) dark++; else if (l > 450) light++; } return { dark, light }; });
+    return seenInOrder && mono && Math.abs(last - Math.round(want * 10) / 10) < 0.051 && end.shown && end.text.includes('nothing was sent') && end.text.includes('Pollux') && end.text.includes('For Mum') && end.live.includes(MSG) && ink.dark > 400 && ink.light > 3000;
+  });
+  await step('message to a star: Escape skips to the end, then closes the film and leaves the star page open', async () => {
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150); const gone = await page.evaluate(() => !document.getElementById('flight')); const info = await page.evaluate(() => document.getElementById('info').classList.contains('on'));
+    await page.evaluate(() => { window.__flightSpeed = 1; }); await openMsg(); await page.click('#msgBox [data-a=go]'); await page.waitForSelector('#flight'); await page.waitForTimeout(400);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150); const skipped = await page.evaluate(() => { const f = document.getElementById('flight'); return !!f && f.dataset.phase === 'done'; });
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150); const closed = await page.evaluate(() => !document.getElementById('flight'));
+    return gone && info && skipped && closed;
+  });
+  await step('message to a star: the keepsake card is made after the film and is a valid PNG', async () => {
+    await page.evaluate(() => { window.__flightSpeed = 40; }); await openMsg(); await page.click('#msgBox [data-a=go]'); await page.waitForSelector('#flight[data-phase=done]', { timeout: 30000 });
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#flight [data-a=save]')]); const f = path.join(OUT, `${pname}-message.png`); await dl.saveAs(f); const b = fs.readFileSync(f);
+    await page.click('#flight [data-a=close]'); const closed = await page.evaluate(() => !document.getElementById('flight'));
+    return b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' && b.readUInt32BE(16) === 1080 && b.length > 50000 && closed;
   });
 
   // ---------- 7. crew log: patches are kept on the device and survive a reload

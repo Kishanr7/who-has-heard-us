@@ -49,8 +49,8 @@ const bodyAltAz = () => page.evaluate(() => { const H = window.__heard, o = { Su
 // ---- Sun, Moon and planets against JPL Horizons
 const groups = new Map(); for (const r of hor) { const k = r.place + '|' + r.time; (groups.get(k) || groups.set(k, []).get(k)).push(r); }
 // Tolerances are what each method can honestly deliver: Sun, Mercury, Venus and Mars from the Meeus and Standish series are good to a few arcminutes; the Moon series is truncated;
-// Jupiter and Saturn from Standish's mean elements drift by up to about 0.16 deg over 1950-2050 (measured against Horizons; the great inequality is not modelled).
-const TOL = { Sun: 0.05, Moon: 0.3, Mercury: 0.05, Venus: 0.05, Mars: 0.05, Jupiter: 0.15, Saturn: 0.2 }; let bodyChecks = 0, worstBody = { d: 0 }; const perBody = {};
+// Jupiter and Saturn: Standish's mean elements plus a fitted correction for their mutual pull (web/solar.js), worst case about 0.05 deg against Horizons.
+const TOL = { Sun: 0.05, Moon: 0.3, Mercury: 0.05, Venus: 0.05, Mars: 0.05, Jupiter: 0.06, Saturn: 0.08 }; let bodyChecks = 0, worstBody = { d: 0 }; const perBody = {};
 for (const [k, rows] of groups) {
   const r0 = rows[0]; await setPlace(r0.lat, r0.lon); await setTime(r0.time); await page.waitForTimeout(60);
   const got = await bodyAltAz();
