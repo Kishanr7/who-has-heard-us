@@ -5,6 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- "Sent that day": when your date matches a famous broadcast (the Beatles on Ed Sullivan, Our World, Apollo 8's Christmas Eve, Live Aid, the Arecibo message and others, 17 in all), your day names it, says how far its signal has gone, and links the source. `web/data/broadcasts.json` holds the list; each date was checked against its source.
 - Crew log: ten mission patches (first star, Moon, Sun, your birthday, the race, the transit hunt, visit streaks), kept on the device only.
 - docs/GAME-PLAN.md: the plan for a daily game and a shareable postcard.
 

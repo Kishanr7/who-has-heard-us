@@ -46,12 +46,13 @@ function fmtWhen(t, width) {
 const fmtNum = (n) => n.toLocaleString('en-US');
 
 // ---------- load data ----------
-const [starsJson, hygJson, eventsJson, conJson, manifest] = await Promise.all([
+const [starsJson, hygJson, eventsJson, conJson, manifest, broadcastsJson] = await Promise.all([
   fetch('data/stars.json').then((r) => r.json()),
   fetch('data/stars-hyg.json').then((r) => r.json()), // HYG-derived values, kept in their own CC BY-SA file
   fetch('data/events.json').then((r) => r.json()),
   fetch('data/constellations.json').then((r) => r.json()),
   fetch('data/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : { layers: [], glow: false, build: '0' })),
+  fetch('data/broadcasts.json').then((r) => (r.ok ? r.json() : { broadcasts: [] })).catch(() => ({ broadcasts: [] })), // famous broadcasts by calendar day, each with its source
 ]);
 const C = Object.fromEntries(starsJson.cols.map((c, i) => [c, i]));
 const R = starsJson.rows;
@@ -1612,11 +1613,12 @@ const nearestStarLy = 4.25, nearestStarName = 'Proxima Centauri'; // the nearest
 const fmtLightDist = (ly) => { const days = ly * 365.25; return days < 1 ? `${Math.max(1, Math.round(days * 24))} light-hours` : days < 60 ? `${days.toFixed(0)} light-days` : `${ly.toFixed(2)} light-years`; };
 const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function signOf(lon) { const k = Math.floor(lon / 30) % 12, into = lon - Math.floor(lon / 30) * 30; return { k, name: SIGNS[k], edge: into < 0.5 ? SIGNS[(k + 11) % 12] : into > 29.5 ? SIGNS[(k + 1) % 12] : null }; }
+const broadcastOn = (ymd) => { const k = `${ymd[0]}-${String(ymd[1]).padStart(2, '0')}-${String(ymd[2]).padStart(2, '0')}`; return broadcastsJson.broadcasts.find((b) => b.dates.includes(k)) || null; }; // a famous broadcast made on this calendar day, if one is listed
 function dayFacts(ev) {
   const jd = ev.exact.getTime() / 86400000 + 2440587.5, sun = sunPosition(jd), moon = moonPosition(jd), st = computeStats(ev, nowYear());
   const ageYears = (Date.now() - ev.exact.getTime()) / (365.25 * 86400000);
   let star = null; // the naked-eye star whose light, reaching us now, left it about when you were born (distance in light-years = your age in years)
-  if (ageYears > 4.5) for (let i = 0; i < N; i++) { if (!S.vis[i] || /^(HIP|Gaia|Gl |GJ)/.test(S.name[i]) || !(S.d50[i] > 0)) continue; const df = Math.abs(S.d50[i] - ageYears); if (!star || df < star.df) star = { i, df }; }
+  if (ageYears > 4.5) { let plain = null; for (let i = 0; i < N; i++) { if (!S.vis[i] || /^(HIP|Gaia|Gl |GJ)/.test(S.name[i]) || !(S.d50[i] > 0)) continue; const df = Math.abs(S.d50[i] - ageYears); if (!star || df < star.df) star = { i, df }; if (!/^\d/.test(S.name[i]) && (!plain || df < plain.df)) plain = { i, df }; } if (plain && plain.df <= Math.max(0.6, 0.03 * ageYears)) star = plain; } // prefer a star with a proper or Bayer name over a bare catalogue number such as "1 Centauri" when both fit
   const [y, m, d] = ev.ymd, wd = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   const el = ((moon.lon - sun.lon) % 360 + 360) % 360;
   return { wd, date: `${d} ${MONTHS[m - 1]} ${y}`, longDate: ev.exact.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), days: Math.floor((Date.now() - ev.exact.getTime()) / 86400000), sun: signOf(sun.lon), moonSign: signOf(moon.lon),
@@ -1635,10 +1637,12 @@ function showYourDay(ev) {
   patch('birthday');
   const f = dayFacts(ev), recent = f.radius < nearestStarLy, sg = (x) => `${SIGN_GLYPH[x.k]} ${x.name}${x.edge ? ` (right on the border with ${x.edge})` : ''}`;
   const near = !recent && f.star && f.star.df <= Math.max(0.6, 0.03 * f.ageYears), sn = f.star ? S.name[f.star.i] : '', sdist = f.star ? S.d50[f.star.i].toFixed(S.d50[f.star.i] < 100 ? 1 : 0) : '';
+  const bc = broadcastOn(ev.ymd);
+  const onday = bc ? `<div class="onday"><h3>Sent that day</h3><p class="explain"><b>${escHtml(bc.label)}.</b> ${escHtml(bc.blurb)} Its signal is now <b>${recent ? fmtLightDist(f.radius) : `${f.radius.toFixed(0)} light-years`}</b> from Earth.</p><p class="muted fine">${bc.sources.map((u) => `<a href="${escHtml(u)}" target="_blank" rel="noopener noreferrer">source</a>`).join(' · ')}</p></div>` : '';
   const lead = recent ? '' : `<p class="lead">Whatever was playing on the radio that day is still travelling. ${near ? `It is passing <b>${sn}</b> right now.` : `It is <b>${f.radius.toFixed(0)} light-years</b> out now.`}</p>`;
   const wiki = ev.wiki ? `<h3>On this date in history</h3>${ev.wiki.length ? '' : '<p class="explain muted">Nothing cheerful turned up for this date.</p>'}${ev.wiki.map((e) => `<p class="explain"><b>${e.year}</b> ${escHtml(e.text)}</p>`).join('')}<p class="muted fine">From Wikipedia (CC BY-SA 4.0), shown for the same month and day in the nearest years to yours. Only cheerful or curious events are kept: anything about killing, war or disaster is filtered out (an automatic filter, so a few odd ones may slip through or good ones be missed).</p>` : '<p><button class="linkbtn" id="bdWiki">Add what happened on this date (asks Wikipedia)</button></p>';
   selected = null; placeMarker();
-  $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>${recent ? 'This day' : 'Your day'}</h3><p class="where">${f.wd} ${f.date}</p>${lead}
+  $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>${recent ? 'This day' : 'Your day'}</h3><p class="where">${f.wd} ${f.date}</p>${lead}${onday}
     <p class="explain">${f.days < 1 ? 'That is today. ' : recent ? `That was <b>${fmtNum(f.days)}</b> days ago. ` : ''}The Moon was <b>${f.phase}</b> (${f.illum}% lit, about ${f.moonAge.toFixed(0)} days into its cycle) and in <b>${sg(f.moonSign)}</b>. The Sun was in <b>${sg(f.sun)}</b> in the Western (tropical) zodiac, the sign system that astrology uses; the constellation the Sun was actually in differs by about one sign today.</p>
     ${near ? `<p class="explain">${sn} is ${sdist} light-years away, so the light you can see from it tonight left it around the year of that day.</p>` : f.star && !recent ? `<p class="explain">The nearest bright star to that distance is <b>${sn}</b>, ${sdist} light-years away.</p>` : ''}
     ${recent ? `<p class="explain">A signal sent from Earth then has gone <b>${fmtLightDist(f.radius)}</b>: it has not reached any star yet. The nearest, ${nearestStarName} (4.2 light-years), gets it around <b>${Math.round(nowYear() + nearestStarLy - f.radius)}</b>. Pick an earlier date, such as a birthday, to see how many stars its signal has passed.</p>` : `<p class="explain">A signal sent from Earth that day has gone <b>${f.radius.toFixed(0)}</b> light-years and passed <b>${fmtNum(f.st.all)}</b> stars, <b>${fmtNum(f.st.planetSys)}</b> with known planets (passed, not necessarily heard).</p>`}
@@ -1672,7 +1676,10 @@ async function birthdayCard() {
   const nearC = f.star && f.star.df <= Math.max(0.6, 0.03 * f.ageYears);
   g.fillStyle = '#e8ecf7'; g.font = `italic 400 32px ${serif}`;
   y = wrap(`Whatever was playing on the radio that day is still travelling.${nearC ? ` It is passing ${S.name[f.star.i]} now.` : ''}`, y, 880, 42, 2);
-  if (ev.wiki && ev.wiki[0]) { g.fillStyle = '#ffc978'; y = wrap(`${ev.wiki[0].year}, same date: ${ev.wiki[0].text}`, y + 4, 900, 34, 2); }
+  const bcc = broadcastOn(ev.ymd);
+  g.fillStyle = '#ffc978'; g.font = `400 27px ${sans}`;
+  if (bcc) y = wrap(`Sent that day: ${bcc.label}.`, y + 4, 900, 34, 2);
+  else if (ev.wiki && ev.wiki[0]) y = wrap(`${ev.wiki[0].year}, same date: ${ev.wiki[0].text}`, y + 4, 900, 34, 2);
   g.fillStyle = '#8d97b5'; g.font = `400 24px ${sans}`; g.fillText('Passed, not necessarily heard.' + (ev.wiki ? '  On-this-day text: Wikipedia, CC BY-SA 4.0.' : ''), cx, 1352);
   g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + location.host, cx, 1405);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png')), file = new File([blob], 'my-birthday-signal.png', { type: 'image/png' });

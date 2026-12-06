@@ -1,0 +1,124 @@
+{
+  "note": "Famous broadcasts and deliberate transmissions, with the calendar day (local to where they were made; a second day is listed when the broadcast crossed midnight UTC). Only things that actually went out as radio, television or a radio message are listed, and every entry has a source. Everything else on that day is ordinary radio and TV that nobody wrote about. Dates were checked against the linked pages.",
+  "broadcasts": [
+    {
+      "id": "kdka1920",
+      "dates": ["1920-11-02"],
+      "label": "KDKA broadcasts the election results",
+      "blurb": "KDKA in Pittsburgh broadcast the Harding-Cox presidential election results on the evening of 2 November 1920.",
+      "sources": ["https://en.wikipedia.org/wiki/KDKA_(AM)"]
+    },
+    {
+      "id": "bbc1922",
+      "dates": ["1922-11-14"],
+      "label": "The BBC begins broadcasting",
+      "blurb": "2LO in London was transferred to the new British Broadcasting Company and began broadcasting on the medium wave, with the first news bulletin.",
+      "sources": ["https://en.wikipedia.org/wiki/British_Broadcasting_Company"]
+    },
+    {
+      "id": "olympics1936",
+      "dates": ["1936-08-01"],
+      "label": "Berlin Olympics on TV",
+      "blurb": "Berlin's television station broadcast the opening of the Olympic Games live, which the German Federal Archives call the first live-broadcast event in television history.",
+      "sources": ["https://www.bundesarchiv.de/themen-entdecken/online-entdecken/themenbeitraege/die-olympischen-sommerspiele-1936-in-rundfunk-fernsehen-und-film/"]
+    },
+    {
+      "id": "coronation1953",
+      "dates": ["1953-06-02"],
+      "label": "The coronation of Elizabeth II on TV",
+      "blurb": "The first British coronation to be fully televised. Cameras had not been allowed inside the abbey for her parents' coronation in 1937.",
+      "sources": ["https://en.wikipedia.org/wiki/Coronation_of_Elizabeth_II"]
+    },
+    {
+      "id": "elvis1956",
+      "dates": ["1956-09-09"],
+      "label": "Elvis on The Ed Sullivan Show",
+      "blurb": "Elvis Presley's first appearance on the show was seen by about 60 million viewers, a record 82.6 percent of the American television audience.",
+      "sources": ["https://en.wikipedia.org/wiki/Elvis_Presley"]
+    },
+    {
+      "id": "sputnik1957",
+      "dates": ["1957-10-04"],
+      "label": "Sputnik 1 beeps on the radio",
+      "blurb": "The first artificial satellite was launched and its radio transmitter, on 20.005 and 40.002 MHz, sent its signal back to Earth for about three weeks.",
+      "sources": ["https://en.wikipedia.org/wiki/Sputnik_1"]
+    },
+    {
+      "id": "telstar1962",
+      "dates": ["1962-07-11"],
+      "label": "Telstar's first television pictures",
+      "blurb": "The first (non-public) test pictures, a flag outside the Andover earth station, crossed the Atlantic by satellite to Pleumeur-Bodou in France.",
+      "sources": ["https://en.wikipedia.org/wiki/Telstar"]
+    },
+    {
+      "id": "beatles1964",
+      "dates": ["1964-02-09"],
+      "label": "The Beatles on The Ed Sullivan Show",
+      "blurb": "Their first American television appearance was seen by over 73 million viewers and is regarded as the start of Beatlemania in the United States.",
+      "sources": ["https://en.wikipedia.org/wiki/The_Beatles_on_The_Ed_Sullivan_Show"]
+    },
+    {
+      "id": "ourworld1967",
+      "dates": ["1967-06-25"],
+      "label": "Our World, the first live global TV show",
+      "blurb": "The first live multinational satellite television production, linking broadcasters in fourteen countries, with an estimated audience of 400 to 700 million people.",
+      "sources": ["https://en.wikipedia.org/wiki/Our_World_(1967_TV_program)"]
+    },
+    {
+      "id": "apollo8",
+      "dates": ["1968-12-24"],
+      "label": "Apollo 8's Christmas Eve broadcast",
+      "blurb": "The first humans to orbit the Moon read the opening of the Book of Genesis in a live television broadcast on Christmas Eve.",
+      "sources": ["https://en.wikipedia.org/wiki/Apollo_8_Genesis_reading"]
+    },
+    {
+      "id": "apollo11",
+      "dates": ["1969-07-20", "1969-07-21"],
+      "label": "The Moon landing on TV",
+      "blurb": "Neil Armstrong stepped onto the Moon at 02:56:15 UTC on 21 July, watched live by hundreds of millions of people. The broadcast left Earth at the speed of light.",
+      "sources": ["https://www.planetary.org/space-missions/apollo-11", "https://airandspace.si.edu/apollo-11-timeline"]
+    },
+    {
+      "id": "sesame1969",
+      "dates": ["1969-11-10"],
+      "label": "Sesame Street's first episode",
+      "blurb": "Sesame Street premiered on American public television, to positive reviews and high viewership.",
+      "sources": ["https://en.wikipedia.org/wiki/Sesame_Street"]
+    },
+    {
+      "id": "arecibo1974",
+      "dates": ["1974-11-16"],
+      "label": "The Arecibo message",
+      "blurb": "A deliberate radio message about humanity and Earth was sent from the Arecibo telescope towards the globular cluster M13, as a demonstration of what we could do rather than a real attempt to start a conversation.",
+      "sources": ["https://en.wikipedia.org/wiki/Arecibo_message"]
+    },
+    {
+      "id": "wedding1981",
+      "dates": ["1981-07-29"],
+      "label": "The royal wedding of Charles and Diana",
+      "blurb": "Watched on television by an estimated 750 million people around the world.",
+      "sources": ["https://en.wikipedia.org/wiki/Wedding_of_Prince_Charles_and_Lady_Diana_Spencer"]
+    },
+    {
+      "id": "liveaid1985",
+      "dates": ["1985-07-13"],
+      "label": "Live Aid",
+      "blurb": "One of the largest satellite link-ups and television broadcasts of all time, with an estimated audience of 1.9 billion people in 150 nations.",
+      "sources": ["https://en.wikipedia.org/wiki/Live_Aid"]
+    },
+    {
+      "id": "atu2008",
+      "dates": ["2008-02-04", "2008-02-05"],
+      "label": "Beatles beamed to Polaris",
+      "blurb": "NASA transmitted 'Across the Universe' over its Deep Space Network straight at Polaris, the North Star, at 7 p.m. US Eastern time on 4 February 2008.",
+      "sources": ["https://www.jpl.nasa.gov/news/nasa-and-the-beatles-celebrate-anniversaries-by-beaming-song-across-the-universe-into-deep-space"]
+    },
+    {
+      "id": "stratos2012",
+      "dates": ["2012-10-14"],
+      "label": "Felix Baumgartner's jump from the stratosphere",
+      "blurb": "The Red Bull Stratos jump was streamed live and watched by over 9.5 million people at once, a YouTube live-stream record at the time.",
+      "sources": ["https://en.wikipedia.org/wiki/Red_Bull_Stratos"]
+    }
+  ]
+}
