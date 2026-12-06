@@ -10,8 +10,9 @@ import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg, airmass
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
 import { renderBall } from './starball.js';
-import { playFlight } from './flight.js';
-import { OCCASIONS } from './occasions.js';
+import { playFlight } from './flight3d.js';
+import { OCCASIONS, datedOccasions } from './occasions.js';
+import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, compass as compassOf, eqOfDate, altAz, MIN_ALT } from './nightwatch.js';
 import { phaseTime, phaseDisc, elongation } from './moonphase.js';
 import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
 import { lookFromOrientation } from './orient.js';
@@ -1307,7 +1308,7 @@ function showInfo(i) {
     ${starFigure(i)}
     ${type ? `<p class="type">${type}</p>` : ''}
     <div>${tags.join('')}</div>
-    <div class="dist"><span class="big">${dTxt}</span> <span>light-years away</span></div>
+    <div class="dist"><span class="big" data-to="${d}" data-dec="${d < 20 ? 2 : d < 100 ? 1 : 0}">${dTxt}</span> <span>light-years away</span></div>
     <p class="explain">A light-year is how far light travels in a year. Light from ${isCatalogue(i) ? 'this star' : S.name[i]} takes ${dTxt} years to reach us, so ${skyDate ? 'that night you would see' : 'tonight you see'} it as it was in <b>${seasonOf(skyYear() - d)}</b>.</p>
     <p class="explain">That is about <b>${fmtBig(d * KM_PER_LY)} km</b>. Voyager 1, the fastest spacecraft leaving the Solar System, would need about <b>${fmtBig(d * VOYAGER_YEARS_PER_LY)} years</b> to get there.</p>
     <p class="explain muted">${err != null ? `Measured by the ${src} to within ± ${fmtErr(err)}.` : `Distance from the ${src}; less precise than Gaia, so arrival dates are approximate.`}</p>
@@ -1318,7 +1319,7 @@ function showInfo(i) {
     ${hearHtml(d)}
     ${S.planets[i].length ? `<h3>Known planets</h3><p class="explain">${S.planets[i].slice(0, 8).join(', ')}${S.planets[i].length > 8 ? '…' : ''}</p>` : ''}
     ${S.etz[i] ? `<p class="explain muted">This star sits in Earth's transit zone: from there, Earth passes in front of the Sun once a year, so astronomers there could spot our planet the way we spot theirs.</p>` : ''}`;
-  $('info').classList.add('on');
+  $('info').classList.add('on'); countUp($('info'));
   $('info').querySelector('.close').onclick = () => { $('info').classList.remove('on'); selected = null; placeMarker(); };
 }
 
@@ -1656,11 +1657,16 @@ function showYourDay(ev) {
   $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>${recent ? 'This day' : 'Your day'}</h3><p class="where">${f.wd} ${f.date}</p>${lead}${onday}
     <p class="explain">${f.days < 1 ? 'That is today. ' : recent ? `That was <b>${fmtNum(f.days)}</b> days ago. ` : ''}The Moon was <b>${f.phase}</b> (${f.illum}% lit, about ${f.moonAge.toFixed(0)} days into its cycle) and in <b>${sg(f.moonSign)}</b>. The Sun was in <b>${sg(f.sun)}</b> in the Western (tropical) zodiac, the sign system that astrology uses; the constellation the Sun was actually in differs by about one sign today.</p>
     ${near ? `<p class="explain">${sn} is ${sdist} light-years away, so the light you can see from it tonight left it around the year of that day.</p>` : f.star && !recent ? `<p class="explain">The nearest bright star to that distance is <b>${sn}</b>, ${sdist} light-years away.</p>` : ''}
-    ${f.star && !recent ? `<p class="actions"><button class="shareBtn" data-sky="${f.star.i}">Show me ${escHtml(sn)} in the sky</button> <button class="shareBtn" data-msg="${f.star.i}">Send it a message</button></p>` : ''}
-    ${recent ? `<p class="explain">A signal sent from Earth then has gone <b>${fmtLightDist(f.radius)}</b>: it has not reached any star yet. The nearest, ${nearestStarName} (4.2 light-years), gets it around <b>${Math.round(nowYear() + nearestStarLy - f.radius)}</b>. Pick an earlier date, such as a birthday, to see how many stars its signal has passed.</p>` : `<p class="explain">A signal sent from Earth that day has gone <b>${f.radius.toFixed(0)}</b> light-years and passed <b>${fmtNum(f.st.all)}</b> stars, <b>${fmtNum(f.st.planetSys)}</b> with known planets (passed, not necessarily heard).</p>`}
+    ${f.star && !recent ? `<p class="actions"><button class="shareBtn" data-sky="${f.star.i}">Show me ${escHtml(sn)} in the sky</button> </p><p class="muted fine">Send ${escHtml(sn)} a message for this date:</p><p class="actions occs">${[['birthday', 'Birthday'], ['anniversary', 'Anniversary'], ['memory', 'In memory'], ['baby', 'New baby'], ['other', 'Something else']].map(([id, lb]) => `<button class="shareBtn" data-msg="${f.star.i}" data-occ="${id}" data-date="${escHtml(f.longDate)}">${lb}</button>`).join(' ')}</p>` : ''}
+    ${recent ? `<p class="explain">A signal sent from Earth then has gone <b>${fmtLightDist(f.radius)}</b>: it has not reached any star yet. The nearest, ${nearestStarName} (4.2 light-years), gets it around <b>${Math.round(nowYear() + nearestStarLy - f.radius)}</b>. Pick an earlier date, such as a birthday, to see how many stars its signal has passed.</p>` : `<p class="explain">A signal sent from Earth that day has gone <b data-to="${f.radius.toFixed(0)}">${f.radius.toFixed(0)}</b> light-years and passed <b data-to="${f.st.all}">${fmtNum(f.st.all)}</b> stars, <b data-to="${f.st.planetSys}">${fmtNum(f.st.planetSys)}</b> with known planets (passed, not necessarily heard).</p>`}
     ${recent ? '' : wiki}${recent ? '' : '<p><button id="bdShare" class="shareBtn">Share this as a picture</button></p>'}
     <p class="muted fine">Moon and Sun positions from the Meeus series used elsewhere on this page (the Moon's sign is good to about half a degree). Astrology is not astronomy: the signs are a convention, not a measurement of anything about you.</p>`;
-  $('info').classList.add('on'); $('info').querySelector('.close').onclick = () => $('info').classList.remove('on');
+  $('info').classList.add('on'); $('info').querySelector('.close').onclick = () => $('info').classList.remove('on'); countUp($('info'));
+}
+// Numbers in a card that count up from zero when it opens (a short, quiet flourish; the final text is the real value and is what a screen reader reads).
+function countUp(root) {
+  if (DRIVE) return;
+  root.querySelectorAll('[data-to]').forEach((el) => { const to = +el.dataset.to, fin = el.textContent, t0 = performance.now(), D = 900; el.setAttribute('aria-label', fin); const step = (now) => { const k = Math.min(1, (now - t0) / D), v = to * (1 - Math.pow(1 - k, 3)); const dec = +el.dataset.dec || 0; el.textContent = k < 1 ? (dec ? v.toFixed(dec) : Math.round(v).toLocaleString('en-US')) : fin; if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); });
 }
 const cardFonts = () => Promise.race([Promise.all(['600 40px Fraunces', 'italic 400 32px Fraunces', '400 28px Nunito', '500 28px Nunito', '600 32px Nunito'].map((x) => document.fonts.load(x))), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}); // the picture is drawn on a canvas, which does not wait for web fonts by itself
 async function birthdayCard() {
@@ -1721,7 +1727,7 @@ function azAlt(i) { const p = sky.stars.geometry.attributes.position.array, x = 
 const COMPASS8 = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 // "Show me in the sky": turn the sky view smoothly to a star, mark it with a pulsing ring and say where it is. Resolves true when the star is above the horizon.
 let skyFly = 0;
-function skyNote(text) { document.querySelector('.skynote')?.remove(); const n = document.createElement('div'); n.className = 'skynote'; n.setAttribute('role', 'status'); n.textContent = text; document.body.appendChild(n); setTimeout(() => n.remove(), 5200); }
+function skyNote(text) { document.querySelector('.skynote')?.remove(); const n = document.createElement('div'); n.className = 'skynote'; n.setAttribute('role', 'status'); n.textContent = text; document.body.appendChild(n); setTimeout(() => n.remove(), Math.max(5200, text.length * 85)); }
 async function showInSky(i) {
   document.getElementById('info')?.classList.remove('on'); $('settings')?.classList.remove('open');
   if (view !== 'sky') { setView('sky'); await new Promise((r) => setTimeout(r, 700)); }
@@ -1730,14 +1736,14 @@ async function showInSky(i) {
   const dy = ((ty - y0) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI, id = ++skyFly, T = reduceMotion ? 1 : Math.min(2200, 700 + Math.abs(dy) * 520), t0 = performance.now();
   await new Promise((res) => { const step = () => { if (id !== skyFly) return res(); const k = Math.min(1, (performance.now() - t0) / T), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; yaw = y0 + dy * e; pitch = p0 + (tp - p0) * e; applySkyCam(); placeMarker(); if (k < 1) requestAnimationFrame(step); else res(); }; step(); });
   const dir = COMPASS8[Math.round(a.az / 45) % 8];
-  skyNote(up ? `${S.name[i]} is ${Math.round(a.alt)}° above your horizon, toward the ${dir}${skyDate ? ' (on that night)' : ''}.` : `${S.name[i]} is below your horizon ${skyDate ? 'on that night' : 'right now'}, toward the ${dir}. Try another time of night to see it.`);
+  skyNote(up ? `${S.name[i]} is ${Math.round(a.alt)}° above your horizon, toward the ${dir}${skyDate ? ' (on that night)' : ''}.` : `${S.name[i]} is below your horizon ${skyDate ? 'on that night' : 'right now'}, toward the ${dir}. ${skyDate ? 'Try another time of night to see it.' : whenToLook(i)}`);
   if (up && !reduceMotion) { const p = starOnScreen(i); if (p) { const r = document.createElement('div'); r.className = 'skyping'; r.style.left = p.x + 'px'; r.style.top = p.y + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 3400); } }
   return up;
 }
 document.addEventListener('click', (e) => {
   const sk = e.target.closest && e.target.closest('[data-sky]'); if (sk) { showInSky(+sk.dataset.sky); return; }
   const dy = e.target.closest && e.target.closest('[data-day]'); if (dy) { const bd = events.find((x) => x.id === 'birthday'); if (bd && bd.exact) showYourDay(bd); return; }
-  const ms = e.target.closest && e.target.closest('[data-msg]'); if (ms) { selected = +ms.dataset.msg; msgBox(selected); }
+  const ms = e.target.closest && e.target.closest('[data-msg]'); if (ms) { selected = +ms.dataset.msg; msgBox(selected, ms.dataset.occ || null, ms.dataset.date || ''); }
 });
 function showHunt() {
   const left = huntLeft(), total = huntTargets.length, done = total - left.length;
@@ -1757,30 +1763,44 @@ document.addEventListener('click', (e) => { const id = e.target && e.target.id; 
 const BROADCASTS = [[1936.6, 'the Berlin Olympics, the first big TV broadcast'], [1939.3, 'the opening of the 1939 New York World Fair, with a speech by President Roosevelt'], [1953.4, 'the coronation of Queen Elizabeth II'], [1960.7, 'the first Kennedy-Nixon television debate'],
   [1964.1, 'the Beatles on the Ed Sullivan Show'], [1969.55, 'the Moon landing'], [1985.5, 'Live Aid'], [1997.7, 'the funeral of Diana, Princess of Wales'], [2008.6, 'the opening of the Beijing Olympics'], [2010.5, 'the football World Cup final in Johannesburg']];
 const dailyPool = []; for (let i = 0; i < N; i++) if (S.vis[i] && !isNaN(S.d50[i]) && S.d50[i] > 4 && S.d50[i] < 200 && !/^(HIP|Gaia|Gl |GJ)/.test(S.name[i])) dailyPool.push(i);
-function dailyIndex() { const day = Math.floor(Date.now() / 86400000); return dailyPool[(Math.imul(day, 2654435761) >>> 0) % dailyPool.length]; }
+const dailyStars = dailyPool.map((i) => ({ ra: S.ra[i], dec: S.dec[i], mag: S.mag[i] }));
+// One star a night: the named star that stays up longest in this evening's dark hours where you are, never the same one twice in half a year (nightwatch.js).
+function dailyPick(ms = Date.now()) { const pk = starFor(dailyStars, nightOf(ms, lon), lat, lon); return { i: dailyPool[pk.i], win: pk.win, minutes: pk.minutes }; }
+const dailyIndex = () => dailyPick().i;
+const clockWord = (ms, now) => { const a = new Date(ms), b = new Date(now), day = (d) => Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000), diff = day(a) - day(b); return `${fmtClock(ms, lon)}${diff === 0 ? ' today' : diff === 1 ? ' tomorrow' : ''}`; };
+function whenToLook(i, ms = Date.now()) { // exact times, from the real positions of the Sun and the star at your place
+  const nl = nextLook(S.ra[i], S.dec[i], lat, lon, ms, 40), nm = S.name[i];
+  if (!nl) return `${nm} does not climb high enough above your horizon in the dark during the next day and a half. From a place nearer the equator or on the other side of it, it may.`;
+  const hi = `${Math.round(nl.peakAlt)}° up in the ${compassOf(nl.peakAz)}`;
+  if (nl.now) return `${nm} is up and the sky is dark now. Look ${compassOf(altAzNow(i, ms).az)}; it is best around ${fmtClock(nl.peak, lon)} (${hi}) and sinks out of view by ${fmtClock(nl.end, lon)}.`;
+  return `Look for it at ${clockWord(nl.start, ms)}: it comes up in the ${compassOf(nl.startAz)}, is highest around ${fmtClock(nl.peak, lon)} (${hi}), and is gone by ${fmtClock(nl.end, lon)}.`;
+}
+function altAzNow(i, ms) { const e = eqOfDate(S.ra[i], S.dec[i], ms); return altAz(e, ms, lat, lon); }
 function showDaily() {
-  const i = dailyIndex(), d = S.d50[i], now = nowYear(), reachedUpTo = now - d; // broadcasts aired up to this year have passed the star
+  const pick = dailyPick(), i = pick.i, d = S.d50[i], now = nowYear(), reachedUpTo = now - d; // broadcasts aired up to this year have passed the star
   showInfo(i);
   const last = [...BROADCASTS].reverse().find((b) => b[0] <= reachedUpTo), next = BROADCASTS.find((b) => b[0] > reachedUpTo);
   const story = `<h3>Star of the day</h3><p class="explain"><b>${S.name[i]}</b>, ${d.toFixed(d < 20 ? 1 : 0)} light-years away. ${reachedUpTo >= BROADCASTS[0][0] ? `Broadcasts sent up to the year <b>${Math.floor(reachedUpTo)}</b> have passed it.` : 'No TV broadcast has reached it yet, because the first one left Earth in 1936.'} ${last ? `The most recent on our short list is ${last[1]} (${Math.floor(last[0])}), which passed it in ${Math.floor(last[0] + d)}.` : 'Nothing on our short list has got there yet.'} ${next ? `${next[1][0].toUpperCase() + next[1].slice(1)} (${Math.floor(next[0])}) arrives in ${Math.floor(next[0] + d)}.` : ''}${S.planets[i].length ? ` It has ${S.planets[i].length === 1 ? 'a known planet' : S.planets[i].length + ' known planets'}.` : ''}${S.etz[i] ? ' From there, Earth can be seen crossing the Sun.' : ''}</p>`;
-  const info = $('info'), close = info.querySelector('.close'); close.insertAdjacentHTML('afterend', story);
-  if (view === 'sky') { const a = azAlt(i); if (a.alt > 0) { yaw = a.az * DEG; pitch = Math.max(5, Math.min(70, a.alt)) * DEG; applySkyCam(); } else info.querySelector('.explain').insertAdjacentHTML('beforeend', ' <span class="muted">It is below your horizon right now; pick another time of night to see it.</span>'); }
+  const why = pick.win.polar === 'day' ? 'The sky does not get properly dark where you are at this time of year, so this is simply the star that is highest around midnight.' : `Picked from the named stars for being up longest after dark tonight where you are: ${Math.floor(pick.minutes / 60)} h ${pick.minutes % 60 ? (pick.minutes % 60) + ' min' : ''} above ${MIN_ALT}°, between ${fmtClock(pick.win.start, lon)} and ${fmtClock(pick.win.end, lon)}. A different star every night, and none comes round again within six months.`;
+  const info = $('info'), close = info.querySelector('.close'); close.insertAdjacentHTML('afterend', story + `<p class="explain look"><b>When to look.</b> ${escHtml(whenToLook(i))} <span class="muted">${escHtml(why)}</span></p>`);
+  if (view === 'sky') { const a = azAlt(i); if (a.alt > 0) { yaw = a.az * DEG; pitch = Math.max(5, Math.min(70, a.alt)) * DEG; applySkyCam(); } }
 }
 document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') showDaily(); });
 
 // ---------- a message to a star: a keepsake card only. NOTHING is transmitted; the card says when a real message sent today would arrive ----------
-function msgBox(i) {
+function msgBox(i, occId = null, dateText = '') {
+  const OCC = dateText ? datedOccasions(dateText) : OCCASIONS, first = Math.max(0, OCC.findIndex((o) => o.id === occId));
   const d = S.d50[i], year = Math.floor(nowYear() + d), lo = Math.floor(nowYear() + (S.d16[i] || d)), hi = Math.ceil(nowYear() + (S.d84[i] || d));
   const box = document.createElement('div'); box.id = 'msgBox';
   box.innerHTML = `<div class="card glass" role="dialog" aria-modal="true" aria-label="Message to a star"><h2>A message to ${escHtml(S.name[i])}</h2>
     <p>Write a few words and watch them travel to the star. Nothing is transmitted: at the end you can save a card (a picture) saying when a real radio message sent today would get there, <b>around ${year}</b>.</p>
-    <div class="occ" role="group" aria-label="What is it for?">${OCCASIONS.map((o, k) => `<button type="button" data-o="${k}" aria-pressed="${k === 0}">${o.label}</button>`).join('')}</div><div class="sug" id="msgSug"></div><input id="msgTo" maxlength="24" placeholder="For (a name, if you like)" aria-label="Who the message is for" autocomplete="off"><textarea maxlength="140" rows="3" placeholder="Hello from Earth…" aria-label="Your message"></textarea><div class="muted fine"><span id="msgN">0</span>/140</div>
+    <div class="occ" role="group" aria-label="What is it for?">${OCC.map((o, k) => `<button type="button" data-o="${k}" aria-pressed="${k === first}">${o.label}</button>`).join('')}</div><div class="sug" id="msgSug"></div><input id="msgTo" maxlength="24" placeholder="For (a name, if you like)" aria-label="Who the message is for" autocomplete="off"><textarea maxlength="140" rows="3" placeholder="Hello from Earth…" aria-label="Your message"></textarea><div class="muted fine"><span id="msgN">0</span>/140</div>
     <div class="row"><button data-a="x">Cancel</button><button class="go" data-a="go">Send it on its way</button></div></div>`;
   document.body.appendChild(box); const ta = box.querySelector('textarea'); ta.focus();
   const count = () => { box.querySelector('#msgN').textContent = ta.value.length; }, sug = box.querySelector('#msgSug');
-  const showOcc = (k) => { box.querySelectorAll('[data-o]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.o === k)); sug.innerHTML = OCCASIONS[k].lines.map((l, j) => `<button type="button" data-s="${k}:${j}">${escHtml(l)}</button>`).join(''); };
-  showOcc(0); ta.addEventListener('input', count);
-  box.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-o],[data-s]'); if (!b) return; if (b.dataset.o != null) showOcc(+b.dataset.o); else { const [k, j] = b.dataset.s.split(':').map(Number); ta.value = OCCASIONS[k].lines[j]; count(); ta.focus(); } });
+  const showOcc = (k) => { box.querySelectorAll('[data-o]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.o === k)); sug.innerHTML = OCC[k].lines.map((l, j) => `<button type="button" data-s="${k}:${j}">${escHtml(l)}</button>`).join(''); };
+  showOcc(first); ta.addEventListener('input', count);
+  box.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-o],[data-s]'); if (!b) return; if (b.dataset.o != null) showOcc(+b.dataset.o); else { const [k, j] = b.dataset.s.split(':').map(Number); ta.value = OCC[k].lines[j]; count(); ta.focus(); } });
   box.addEventListener('click', async (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x' || e.target === box) box.remove(); else if (a === 'go') { const text = ta.value.trim() || 'Hello from Earth.', to = box.querySelector('#msgTo').value.trim(); box.remove(); await startFlight(i, text, to, year, lo, hi); } });
 }
 function starOnScreen(i) { // where a star is on the screen now (even when it is off the edge), or null
@@ -1792,10 +1812,9 @@ function starOnScreen(i) { // where a star is on the screen now (even when it is
 }
 async function startFlight(i, text, to, year, lo, hi) {
   await cardFonts();
-  const up = await showInSky(i); // turn the sky to the star first, so the envelope can fly to its true place
-  const T = S.teff[i], rgb = T > 0 ? tempToRGB(T) : [1, 0.93, 0.8], target = starOnScreen(i), onScreen = !!target && target.x > 0 && target.x < innerWidth && target.y > 0 && target.y < innerHeight;
-  document.querySelector('.skynote')?.remove(); document.querySelector('.skyping')?.remove();
-  playFlight({ name: S.name[i], text, to, ly: S.d50[i], year, rgb, target, onSky: up && onScreen && view === 'sky', reduceMotion, onSave: () => msgCard(i, text, year, lo, hi, to) });
+  const T = S.teff[i], rgb = T > 0 ? tempToRGB(T) : [1, 0.93, 0.8], pos = [], col = [], mag = []; // the real star field, so the trip passes the same stars the sky shows
+  for (let k = 0; k < N; k++) if (S.vis[k]) { pos.push(...unitVec(S.ra[k], S.dec[k])); col.push(S.rgb[k * 3], S.rgb[k * 3 + 1], S.rgb[k * 3 + 2]); mag.push(S.mag[k]); }
+  playFlight({ name: S.name[i], text, to, ly: S.d50[i], year, rgb, field: { pos: new Float32Array(pos), col: new Float32Array(col), mag: new Float32Array(mag) }, aim: unitVec(S.ra[i], S.dec[i]), reduceMotion, onSave: () => msgCard(i, text, year, lo, hi, to) });
 }
 async function msgCard(i, text, year, lo, hi, to = '') {
   await cardFonts();
@@ -2015,5 +2034,5 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { showBody, showPlanet, showYourDay, coast, setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { dailyPick, whenToLook, dailyPool, showDaily, showBody, showPlanet, showYourDay, coast, setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();

@@ -156,6 +156,19 @@ for (const pname of chosen) {
     return mono(ys) && mono(ss) && mono(ds) && ys[ys.length - 1] > ys[0] && coherent;
   });
 
+  await step('the day card offers a message for this date, and the wording uses the date', async () => {
+    await page.evaluate(() => { document.querySelector('#events .chip[data-id=birthday]').click(); }); await page.waitForTimeout(400);
+    const n = await page.locator('#info [data-occ]').count(); if (n < 5) throw new Error(`only ${n} date buttons`);
+    await page.evaluate(() => document.querySelector('#info [data-occ=memory]').click()); await page.waitForSelector('#msgBox');
+    const st = await page.evaluate(() => ({ on: document.querySelector('#msgBox [data-o][aria-pressed=true]').textContent, lines: [...document.querySelectorAll('#msgSug button')].map((b) => b.textContent) }));
+    await page.evaluate(() => document.querySelector('#msgBox [data-a=x]')?.click());
+    return st.on === 'In memory' && st.lines.length === 3 && st.lines.every((l) => l.includes('8 February 1993'));
+  });
+  await step('star of the day: a different star each night, each up for hours after dark, and the card gives exact times to look', async () => {
+    const r = await page.evaluate(() => { const H = window.__heard, t0 = Date.UTC(2026, 11, 6, 18), seen = new Set(); let minMin = 1e9, polar = 0; for (let k = 0; k < 12; k++) { const p = H.dailyPick(t0 + k * 86400000); seen.add(p.i); if (p.win.polar) polar++; else minMin = Math.min(minMin, p.minutes); } return { distinct: seen.size, minMin, polar }; });
+    await page.evaluate(() => document.getElementById('dailyBtn').click()); await page.waitForTimeout(600); const txt = await page.innerText('#info'), withClock = /When to look\.[^\n]*\d{1,2}:\d{2} (am|pm)/.test(txt);
+    if (!(r.distinct === 12 && (r.minMin >= 120 || r.polar === 12) && withClock)) throw new Error(JSON.stringify({ r, withClock, txt: txt.slice(0, 500) })); return true;
+  });
   // ---------- 6. message to a star: a short film (envelope, flight with a light-year counter, words printed on the star), then a keepsake that says nothing was sent
   const MSG = 'Hello from Earth, with love.';
   const openMsg = async () => { await page.evaluate((i) => { window.__heard.showInfo(i); }, await upStar()); await page.waitForTimeout(300); await page.waitForSelector('#msgOpen', { state: 'attached' }); await page.waitForTimeout(500); await page.evaluate(() => document.getElementById('msgOpen').click()); await page.waitForSelector('#msgBox'); await page.fill('#msgTo', 'Mum'); await page.fill('#msgBox textarea', MSG); };
@@ -169,9 +182,9 @@ for (const pname of chosen) {
     await page.evaluate(() => document.querySelector('#msgBox [data-a=x]').click()); const closed = await page.evaluate(() => !document.getElementById('msgBox'));
     return chips.includes('In memory') && chips.length >= 6 && sug.length === 3 && st.v === sug[1] && +st.n === sug[1].length && st.on === 'true' && st.off === 'false' && edited.endsWith('Always.') && closed;
   });
-  await step('message to a star: the film runs over the real sky, the distance to go falls from the distance of the star to 0, and the words are printed on it', async () => {
-    await page.evaluate(() => { window.__flightSpeed = 12; }); await openMsg(); await page.click('#msgBox [data-a=go]'); await page.waitForSelector('#flight', { timeout: 20000 });
-    const onSky = await page.evaluate(() => document.getElementById('flight').dataset.sky === '1');
+  await step('message to a star: the 3D film flies from Earth to the star, the distance to go falls from the distance of the star to 0, and the words are written on it', async () => {
+    await page.evaluate(() => { window.__flightSpeed = 4; }); await openMsg(); await page.click('#msgBox [data-a=go]'); await page.waitForSelector('#flight', { timeout: 20000 });
+    const hasGL = await page.evaluate(() => { const c = document.querySelector('#flight canvas'); return !!c && c.width > 100 && c.height > 100 && !!(c.getContext('webgl2') || c.getContext('webgl')); });
     const phases = [], lys = []; const t0 = Date.now();
     while (Date.now() - t0 < 60000) { const r = await page.evaluate(() => { const f = document.getElementById('flight'); return f && { p: f.dataset.phase, ly: f.dataset.ly }; }); if (!r) break; if (phases[phases.length - 1] !== r.p) phases.push(r.p); if (r.ly) lys.push(+r.ly.replace(/,/g, '')); if (r.p === 'done') break; await page.waitForTimeout(60); }
     const star = await page.evaluate(() => { const t = document.querySelector('#flight').getAttribute('aria-label'); return t.replace('Your message travelling to ', ''); });
@@ -179,9 +192,9 @@ for (const pname of chosen) {
     const order = ['fold', 'launch', 'travel', 'arrive', 'print', 'done'], seenInOrder = phases.every((p, i) => i === 0 || order.indexOf(p) > order.indexOf(phases[i - 1])) && phases.includes('travel') && phases[phases.length - 1] === 'done';
     const falling = lys.every((v, i) => i === 0 || v <= lys[i - 1]), first = lys[0], last = lys[lys.length - 1];
     const end = await page.evaluate(() => { const e = document.querySelector('#flight .fl-end'); return { shown: !e.hidden, text: e.textContent, live: document.querySelector('#flight .fl-live').textContent }; });
-    const ink = await page.evaluate(() => { const c = document.querySelector('#flight canvas'), g = c.getContext('2d'), w = c.width, h = c.height, d = g.getImageData(Math.round(w * 0.3), Math.round(h * 0.3), Math.round(w * 0.4), Math.round(h * 0.4)).data; let dark = 0, light = 0; for (let i = 0; i < d.length; i += 4) { const l = d[i] + d[i + 1] + d[i + 2]; if (l < 150) dark++; else if (l > 450) light++; } return { dark, light }; });
-    const parts = { onSky, seenInOrder, falling, last, first, want, shown: end.shown, honest: end.text.includes('nothing was sent'), named: end.text.includes(star), mum: end.text.includes('For Mum'), live: end.live.includes(MSG), dark: ink.dark, light: ink.light };
-    if (!(onSky && seenInOrder && falling && last === 0 && first <= want + 0.06 && parts.shown && parts.honest && parts.named && parts.mum && parts.live && ink.dark > 400 && ink.light > 3000)) throw new Error(JSON.stringify(parts)); return true;
+    await page.waitForTimeout(400); const written = await page.evaluate(() => +document.getElementById('flight').dataset.written), noReplay = await page.evaluate(() => !document.querySelector('#flight [data-a=replay]'));
+    const parts = { phases: phases.join('>'), hasGL, written, noReplay, seenInOrder, falling, last, first, want, shown: end.shown, honest: end.text.includes('nothing was sent'), named: end.text.includes(star), mum: end.text.includes('For Mum'), live: end.live.includes(MSG), };
+    if (!(hasGL && written === MSG.length && noReplay && seenInOrder && falling && last === 0 && first <= want + 0.06 && parts.shown && parts.honest && parts.named && parts.mum && parts.live)) throw new Error(JSON.stringify(parts)); return true;
   });
   await step('message to a star: Escape skips to the end, then closes the film and leaves the star page open', async () => {
     await page.keyboard.press('Escape'); await page.waitForTimeout(150); const gone = await page.evaluate(() => !document.getElementById('flight')); const info = await page.evaluate(() => document.getElementById('info').classList.contains('on'));

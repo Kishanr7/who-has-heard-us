@@ -1,4 +1,4 @@
-import { OCCASIONS, MAX_MESSAGE } from '../web/occasions.js';
+import { OCCASIONS, MAX_MESSAGE, datedOccasions } from '../web/occasions.js';
 let fail = 0, n = 0; const ok = (name, c, x = '') => { n++; if (!c) fail++; console.log(`${c ? 'PASS' : 'FAIL'} ${name}${c ? '' : ' ' + x}`); };
 ok('ids and labels are unique and not empty', new Set(OCCASIONS.map((o) => o.id)).size === OCCASIONS.length && new Set(OCCASIONS.map((o) => o.label)).size === OCCASIONS.length && OCCASIONS.every((o) => o.id && o.label));
 ok('every occasion offers at least three lines', OCCASIONS.every((o) => o.lines.length >= 3));
@@ -8,4 +8,7 @@ ok('lines are plain text (no markup or quotes that break the card)', all.every((
 ok('no line repeats', new Set(all).size === all.length);
 ok('the first occasion is the plain hello', OCCASIONS[0].id === 'hello');
 ok('no line claims the star is a person or that a reply will come', all.every((l) => !/\b(reply|answer back|you are (that|this) star)\b/i.test(l)));
+const dated = datedOccasions('6 December 2026');
+ok('every dated line carries the date, fits the limit, and has no leftover placeholder', dated.every((o) => o.lines.every((l) => l.includes('6 December 2026') && l.length <= MAX_MESSAGE && !l.includes('{'))));
+ok('the dated set covers birthday, anniversary, memory, baby and something else, three lines each', dated.map((o) => o.id).join() === 'birthday,anniversary,memory,baby,other' && dated.every((o) => o.lines.length === 3));
 console.log(`occasions: ${n - fail} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
