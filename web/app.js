@@ -358,7 +358,7 @@ sky.alt = new Float32Array(N + 1);
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
-    const grass = new THREE.Mesh(base, gm); grass.frustumCulled = false; sky.scene.add(grass);
+    const grass = new THREE.Mesh(base, gm); grass.frustumCulled = false; sky.scene.add(grass); sky.grass = grass;
   }
   // the sky itself: a gradient dome whose colours follow the Sun's height (night, astronomical/nautical/civil twilight, day), with a glow on the Sun's side
   sky.atm = { uZen: { value: new THREE.Vector3() }, uHor: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uGlow: { value: new THREE.Vector3() }, uSunAlt: { value: -30 }, uPhys: { value: 0 } };
@@ -447,9 +447,9 @@ const bodies = {
   moon: {
     mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uShine: { value: 0 }, uMap: { value: moonTex }, uRelief: { value: moonRelief }, uGain: { value: RELIEF_GAIN }, uDay: sky.moonDay = { value: 0 }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uLib: { value: new THREE.Vector3(0, 0, 1) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uToObs: { value: new THREE.Vector3(0, 0, 1) } },
+      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uShine: { value: 0 }, uBoost: { value: 1 }, uMap: { value: moonTex }, uRelief: { value: moonRelief }, uGain: { value: RELIEF_GAIN }, uDay: sky.moonDay = { value: 0 }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uLib: { value: new THREE.Vector3(0, 0, 1) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uToObs: { value: new THREE.Vector3(0, 0, 1) } },
       vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec3 vV; uniform vec3 uSun; uniform vec3 uTint; uniform float uShine; uniform sampler2D uMap; uniform sampler2D uRelief; uniform float uGain; uniform float uDay; uniform vec3 uRight; uniform vec3 uLib; uniform vec3 uUp; uniform vec3 uToObs; varying vec3 vN; void main(){ vec3 n = normalize(vN); vec2 pv = vec2(dot(n, uRight), dot(n, uUp)); vec3 zc = normalize(uLib); vec3 xc = normalize(cross(vec3(0.0, 1.0, 0.0), zc)); vec3 yc = cross(zc, xc); vec3 q = pv.x * xc + pv.y * yc + sqrt(max(0.0, 1.0 - dot(pv, pv))) * zc; vec2 uv = 0.5 + 0.5 * q.xy; vec2 sl = (texture2D(uRelief, clamp(uv, 0.0, 1.0)).rg * 255.0 - 128.0) / 255.0; vec3 nv = vec3(pv, sqrt(max(0.0, 1.0 - dot(pv, pv)))); vec3 ev = normalize(cross(vec3(0.0, 1.0, 0.0), nv) + vec3(1e-4, 0.0, 0.0)); vec3 nvh = cross(nv, ev); vec3 nr = normalize(nv - uGain * (sl.x * ev + sl.y * nvh)); vec3 obs = normalize(vV); vec3 nw = nr.x * uRight + nr.y * uUp + nr.z * obs; float l = max(dot(nw, uSun), 0.0); vec3 alb = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb * 1.1; vec3 c = alb * uTint * (0.02 + 0.98 * l); c += vec3(0.50, 0.62, 0.95) * 0.025 * uShine * (1.0 - smoothstep(0.0, 0.25, l)); c *= 1.0 + 2.6 * uDay * smoothstep(0.0, 0.3, l); float lum = dot(c, vec3(0.3, 0.5, 0.2)); float alpha = mix(1.0, smoothstep(0.02, 0.22, lum), uDay); float rim = dot(n, normalize(vV)); alpha *= smoothstep(0.0, max(fwidth(rim) * 1.5, 1e-4), rim); gl_FragColor = vec4(c, alpha); }   // by day the unlit part is simply the sky',
+      fragmentShader: 'varying vec3 vV; uniform vec3 uSun; uniform vec3 uTint; uniform float uShine; uniform float uBoost; uniform sampler2D uMap; uniform sampler2D uRelief; uniform float uGain; uniform float uDay; uniform vec3 uRight; uniform vec3 uLib; uniform vec3 uUp; uniform vec3 uToObs; varying vec3 vN; void main(){ vec3 n = normalize(vN); vec2 pv = vec2(dot(n, uRight), dot(n, uUp)); vec3 zc = normalize(uLib); vec3 xc = normalize(cross(vec3(0.0, 1.0, 0.0), zc)); vec3 yc = cross(zc, xc); vec3 q = pv.x * xc + pv.y * yc + sqrt(max(0.0, 1.0 - dot(pv, pv))) * zc; vec2 uv = 0.5 + 0.5 * q.xy; vec2 sl = (texture2D(uRelief, clamp(uv, 0.0, 1.0)).rg * 255.0 - 128.0) / 255.0; vec3 nv = vec3(pv, sqrt(max(0.0, 1.0 - dot(pv, pv)))); vec3 ev = normalize(cross(vec3(0.0, 1.0, 0.0), nv) + vec3(1e-4, 0.0, 0.0)); vec3 nvh = cross(nv, ev); vec3 nr = normalize(nv - uGain * (sl.x * ev + sl.y * nvh)); vec3 obs = normalize(vV); vec3 nw = nr.x * uRight + nr.y * uUp + nr.z * obs; float l = max(dot(nw, uSun), 0.0); vec3 alb = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb * 1.1; vec3 c = alb * uTint * (0.02 + 0.98 * l) * uBoost; c += vec3(0.50, 0.62, 0.95) * 0.025 * uShine * (1.0 - smoothstep(0.0, 0.25, l)); c *= 1.0 + 2.6 * uDay * smoothstep(0.0, 0.3, l); float lum = dot(c, vec3(0.3, 0.5, 0.2)); float alpha = mix(1.0, smoothstep(0.02, 0.22, lum), uDay); float rim = dot(n, normalize(vV)); alpha *= smoothstep(0.0, max(fwidth(rim) * 1.5, 1e-4), rim); gl_FragColor = vec4(c, alpha); }   // by day the unlit part is simply the sky',
     })), dir: new THREE.Vector3(0, -1, 0), alt: -1,
   },
 };
@@ -654,6 +654,8 @@ function updateGlobes() { // axes and Sun direction are J2000 equatorial; celest
 }
 { const nm = $('names'); if (nm) { const set = () => document.body.classList.toggle('names-off', !nm.checked); nm.addEventListener('change', set); set(); } }
 function zoomReadout() {
+  if (bodies.moon.mesh.visible) moonGlow();
+  if (sky.grass) sky.grass.visible = sky.cam.fov > 22; // zoomed in, you are looking through a telescope: the blades at your feet would fill the view as huge flat shapes
   if (sky.light.far) sky.light.far.value = Math.max(0, Math.min(1, (sky.cam.fov - 2) / 18));   // full strength at a 20 degree field, gone by 2 degrees
 
   const el = $('zoomRead'), f = sky.cam.fov; if (!el) return;
@@ -756,7 +758,19 @@ function updateBodies(now, lst, phi) {
     const lL = moon.libL * DEG, lB = moon.libB * DEG; u.uLib.value.set(Math.cos(lB) * Math.sin(lL), Math.sin(lB), Math.cos(lB) * Math.cos(lL)); // libration: which point of the surface faces us
   }
   updatePlanets(jd, sp, cp, sL, cL);
+  moonGlow();
   bodies.moon.mesh.material.uniforms.uShine.value = Math.pow(1 - moon.illum, 1.5);   // earthshine: the Earth seen from the Moon is nearly full when the Moon is new
+}
+// To the eye the Moon is dazzling, not a small grey disc: seen at a wide field it is brightened and wears a soft halo as strong as its lit fraction;
+// zoomed in (through a telescope) both fade away and the true surface shows.
+function moonGlow() {
+  const m = bodies.moon, u = m.mesh.material.uniforms, wide = Math.max(0, Math.min(1, (sky.cam.fov - 1.5) / 14)), lit = sky.moonData ? sky.moonData.illum : 0.5;
+  u.uBoost.value = 1 + 3.2 * wide;
+  if (!sky.moonHalo) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,250,235,.5)'); r.addColorStop(0.09, 'rgba(235,240,255,.38)'); r.addColorStop(0.3, 'rgba(180,200,255,.13)'); r.addColorStop(1, 'rgba(160,185,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+    sky.moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sky.scene.add(sky.moonHalo);
+  }
+  const h = sky.moonHalo; h.visible = m.mesh.visible && wide > 0; h.material.opacity = (0.12 + 0.88 * Math.pow(lit, 1.4)) * wide; h.position.copy(m.mesh.position).multiplyScalar(1.002); h.scale.setScalar(m.mesh.scale.x * 22);
 }
 function updateSkyStyle() {
   const g = sky.stars.geometry.attributes, rg = sky.rings.geometry.attributes;
@@ -1998,7 +2012,7 @@ function drawLabels() {
   const sx = () => (v3.x + 1) / 2 * innerWidth, sy = () => (1 - v3.y) / 2 * innerHeight;
   if (view === 'sky') {
     const pos = sky.stars.geometry.attributes.position.array, re = sky.stars.geometry.attributes.reached.array;
-    for (const k of ['sun', 'moon']) { const b = bodies[k]; if (!b.mesh.visible) continue; v3.copy(b.mesh.position).project(sky.cam); if (onScreen()) put(sx(), sy() - 8, k === 'sun' ? 'Sun' : 'Moon', 'reached'); }
+    for (const k of ['sun', 'moon']) { const b = bodies[k]; if (!b.mesh.visible) continue; v3.copy(b.mesh.position).project(sky.cam); if (onScreen()) put(sx(), sy() - 8 - b.rad * (innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2)), k === 'sun' ? 'Sun' : 'Moon', 'reached'); }
     for (const pl of sky.planets.shown) { v3.copy(pl.v).project(sky.cam); if (onScreen()) put(sx(), sy() - 9, pl.name, 'planet'); }
     for (const q of sky.comets.shown.slice(0, 8)) { v3.copy(q.v).project(sky.cam); if (onScreen()) put(sx(), sy() - 12, q.name.replace(/\s*\(.*\)/, ''), 'planet'); }
     for (const c of compass) { v3.copy(c.v).project(sky.cam); if (onScreen()) put(sx() - 4, sy() - 12, c.t, 'compass'); }

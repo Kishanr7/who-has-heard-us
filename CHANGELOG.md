@@ -20,6 +20,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - Regression suite (`npm test`): the astronomy and data checks, a place-and-time test that compares the Sun, Moon, planets and 18 bright stars with JPL Horizons and an independent calculation for six places and four moments, user-journey tests that recompute the facts on screen from the data files, device profiles for Chromium and WebKit, line coverage, and a GitHub Actions workflow that runs it on every pull request. Reference data comes from NASA Exoplanet Archive, JPL Horizons and USNO, saved under `tests/fixtures`. See `tests/README.md`.
 
 ### Fixed
+- The Moon at normal zoom is now a bright Moon with a soft halo as strong as its phase (it was an almost invisible grey speck, even when full), and its name sits above the disc. Zoomed in, the grass no longer fills the view with huge flat blades.
 - The message film at phone sizes: the light-years counter sits low and small on short screens instead of covering the envelope; a pale ghost of the envelope no longer hangs under the star on arrival; a white-hot star such as Sirius now shows fine blue-white granulation instead of looking like the Moon.
 - The message film runs over the real sky: the envelope is made on screen, flies to the star's true place with the distance to go counting down to 0, opens on the star, and the words are printed on its surface. With reduced motion the end is shown at once, with a "Watch it travel" button.
 - Hovering a card no longer shows the name of a star behind it.
