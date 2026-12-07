@@ -10,6 +10,9 @@ export function encodeMessage({ star, text, to = '' }) { // -> the text after "#
   if (!m.s || !m.t) throw new Error('a message needs a star and some words');
   if (!m.n) delete m.n; return toB64(JSON.stringify(m));
 }
+// A link that is sent to someone must be one they can open and trust: a copy running without https (on your own computer, say) points at the public site instead.
+export const SITE = 'https://who-has-heard-us-kish.netlify.app/';
+export const publicBase = (href) => (/^https:\/\//i.test(href) ? href : SITE);
 export const shareUrl = (base, msg) => `${base.replace(/#.*$/, '')}#${HASH_KEY}=${encodeMessage(msg)}`;
 export function decodeMessage(hash) { // "#m=..." (or just the payload) -> { star, text, to } or null when it is not a message we made
   if (typeof hash !== 'string') return null; const m = hash.match(/^#?m=([A-Za-z0-9_-]{1,2400})$/); if (!m) return null;

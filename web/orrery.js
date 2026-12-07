@@ -2,6 +2,7 @@
 // the catalogue's own stars behind, orbit trails that fade behind each planet, and a camera that flies to the one you tap.
 // Positions and orbits are the real ones (app.js passes them in); the globes themselves are far bigger than true scale, or they could not be seen at all.
 import * as THREE from 'three';
+import { makeSun } from './sun.js';
 
 const DEG = Math.PI / 180;
 export const GLOBE_PX = { Mercury: 5, Venus: 8, Earth: 8.5, Mars: 6.5, Jupiter: 17, Saturn: 14, Uranus: 11, Neptune: 11 }; // radius on screen, in CSS pixels, in the overview
@@ -14,7 +15,6 @@ export const globeRadiusPx = (base, sunDistPx, grow = 0, focusPx = 90) => { cons
 
 const vert = 'varying vec3 vN, vP; varying vec2 vUv; void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
 const globeFrag = 'uniform sampler2D uMap; uniform vec3 uSun, uAir; uniform float uHas; varying vec3 vN, vP; varying vec2 vUv; void main(){ vec3 n = normalize(vN), v = normalize(cameraPosition - vP); float d = dot(n, uSun); float day = smoothstep(-0.18, 0.35, d); vec3 base = uHas > 0.5 ? texture2D(uMap, vUv).rgb : uAir * 0.7; float mu = max(dot(n, v), 0.0); vec3 c = base * (0.09 + 1.08 * max(d, 0.0) * 0.85 + 0.16 * day) * (0.62 + 0.38 * pow(mu, 0.4)); float rim = pow(1.0 - mu, 2.6); c += uAir * rim * (0.12 + 0.75 * day); gl_FragColor = vec4(c, 1.0); }';
-const sunFrag = 'uniform float uTime; varying vec3 vN, vP; varying vec2 vUv; float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); } float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x), mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x), f.y), mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x), mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x), f.y), f.z); } void main(){ vec3 n = normalize(vN), v = normalize(cameraPosition - vP); float mu = max(dot(n, v), 0.0); vec3 q = n * 6.0; float g = vn(q + uTime * 0.15) * 0.55 + vn(q * 2.7 - uTime * 0.22) * 0.3 + vn(q * 6.0 + uTime * 0.3) * 0.15; vec3 c = mix(vec3(1.0, 0.55, 0.12), vec3(1.0, 0.96, 0.72), smoothstep(0.25, 0.78, g)); c *= 0.72 + 0.45 * pow(mu, 0.5); c += vec3(1.0, 0.5, 0.15) * pow(1.0 - mu, 2.0) * 0.5; gl_FragColor = vec4(c, 1.0); }';
 
 function radial(stops) { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); for (const [o, col] of stops) r.addColorStop(o, col); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); }
 function ringTexture() { // Saturn's rings seen face on: the faint C ring, the bright B ring, the Cassini gap, the A ring with the narrow Encke gap
@@ -52,9 +52,7 @@ export function makeOrrery({ scene, camera, controls, names, maps, stars = null,
     globes[n] = { tilt, ball, uni, px: 0 };
     const tg = new THREE.BufferGeometry(), line = new THREE.Line(tg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); line.frustumCulled = false; group.add(line); trails[n] = { line, pts: null, at: -1 };
   }
-  const uT = { value: 0 }, sun = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uTime: uT }, vertexShader: vert, fragmentShader: sunFrag })); group.add(sun);
-  const glow = (stops, o) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(stops), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: o })); group.add(s); return s; };
-  const corona = glow([[0, 'rgba(255,230,170,1)'], [0.22, 'rgba(255,190,90,.55)'], [0.5, 'rgba(255,140,50,.14)'], [1, 'rgba(255,120,40,0)']], 0.95);
+  const sun = makeSun(); group.add(sun);
   if (stars) { // the real stars, far behind everything (they move with the camera, as truly distant things do)
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(stars.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(stars.col, 3));
     const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false })); pts.scale.setScalar(1500); pts.frustumCulled = false; pts.renderOrder = -1;
@@ -78,20 +76,20 @@ export function makeOrrery({ scene, camera, controls, names, maps, stars = null,
     },
     update(pos) { // pos: { Mercury: Vector3, ... } in scene units (AU); the Sun is at the origin
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; const k = reduceMotion ? 1 : 1 - Math.exp(-dt * 3.2);
-      if (!reduceMotion) uT.value += dt;
+      if (!reduceMotion) sun.userData.uTime.value += dt;
       const goal = focus === 'Sun' ? tmp.set(0, 0, 0) : focus ? pos[focus] : null;
       if (focus || home) { // move the point we orbit, and the camera with it, smoothly
         const to = goal || new THREE.Vector3(0, 0, 0), shift = to.clone().sub(controls.target).multiplyScalar(k); controls.target.add(shift); camera.position.add(shift);
         // close in, and swing round to see the globe mostly lit, with the Sun and the other orbits well away from it
-        const want = !focus ? home.d : focus === 'Sun' ? 3 : Math.max(0.42, Math.min(4, pos[focus].length() * 0.45)), off = camera.position.clone().sub(controls.target), d = off.length();
+        const want = !focus ? home.d : focus === 'Sun' ? 1.1 : Math.max(0.42, Math.min(4, pos[focus].length() * 0.45)), off = camera.position.clone().sub(controls.target), d = off.length();
         if (focus && focus !== 'Sun' && swing > 0) { const sunward = pos[focus].clone().multiplyScalar(-1).normalize(), up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3().crossVectors(up, sunward).normalize(), dir = side.multiplyScalar(0.8).addScaledVector(sunward, 0.75).addScaledVector(up, 0.32).normalize(); off.setLength(1).lerp(dir, k).normalize(); swing -= dt; }
         camera.position.copy(controls.target).add(off.setLength(d + (want - d) * k));
         if (!focus && Math.abs(d - want) < 0.05 && controls.target.length() < 0.02) home = null;
       }
       grow += ((focus && focus !== 'Sun' ? 1 : 0) - grow) * k;
       const origin = tmp.set(0, 0, 0), merc = pos.Mercury ? pos.Mercury.length() * pxPerUnit(origin) : 40, big = Math.min(innerWidth, innerHeight) * 0.17;
-      const sunPx = focus === 'Sun' ? big : Math.max(4.5, Math.min(18, merc * 0.55));
-      sun.scale.setScalar(sunPx / pxPerUnit(sun.position)); corona.scale.setScalar(sun.scale.x * 7);
+      const sunPx = focus === 'Sun' ? big : Math.max(5, Math.min(22, merc * 0.55));
+      sun.scale.setScalar(sunPx / pxPerUnit(sun.position));
       for (const n of names) {
         const gl = globes[n], p = pos[n]; if (!p) continue; gl.tilt.position.copy(p);
         const ppu = pxPerUnit(p), r = globeRadiusPx(GLOBE_PX[n], p.length() * ppu, focus === n ? grow : 0, big); gl.px = r; gl.tilt.scale.setScalar(r / ppu);

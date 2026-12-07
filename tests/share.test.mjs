@@ -1,5 +1,5 @@
 // Checks for the message link (web/share.js): the words survive the trip in the address, odd or hostile input is refused or tidied, and links stay a sensible length.
-import { encodeMessage, decodeMessage, shareUrl, MAX_TEXT, MAX_TO } from '../web/share.js';
+import { encodeMessage, decodeMessage, shareUrl, publicBase, SITE, MAX_TEXT, MAX_TO } from '../web/share.js';
 let pass = 0, fail = 0; const ok = (n, c, x = '') => { if (c) { pass++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n + ' ' + x); } };
 const rt = (m) => decodeMessage('#m=' + encodeMessage(m));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -11,6 +11,8 @@ const long = 'x'.repeat(500), r = rt({ star: 'Sirius', text: long, to: 'y'.repea
 ok('words are cut to the box limit (140) and the name to 24', r.text.length === MAX_TEXT && r.to.length === MAX_TO);
 ok('a full-length message in a full-length emoji worst case stays a short link', shareUrl('https://who-has-heard-us-kish.netlify.app/', { star: 'Alpha Centauri', text: '🌟'.repeat(70), to: '🌟'.repeat(12) }).length < 1200);
 ok('a typical message makes a link under 400 characters', shareUrl('https://who-has-heard-us-kish.netlify.app/', { star: 'Sirius', text: 'Happy birthday, Mum. I hope you see this one. Always.', to: 'Mum' }).length < 400);
+ok('a copy without https shares the public https address', publicBase('http://127.0.0.1:8770/') === SITE && SITE.startsWith('https://'));
+ok('an https copy shares its own address', publicBase('https://x.test/a') === 'https://x.test/a');
 ok('an existing hash on the base address is replaced, not stacked', (shareUrl('https://x.test/a#old', { star: 'Sirius', text: 'Hi' }).match(/#/g) || []).length === 1);
 ok('line breaks and control characters become spaces', rt({ star: 'Sirius', text: 'a\nb\u0000c\td' }).text === 'a b c d');
 ok('a message without words or star cannot be made', (() => { let n = 0; for (const m of [{ star: '', text: 'x' }, { star: 'Sirius', text: '   ' }]) try { encodeMessage(m); } catch (_) { n++; } return n === 2; })());

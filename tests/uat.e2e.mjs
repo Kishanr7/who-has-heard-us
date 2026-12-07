@@ -244,7 +244,7 @@ for (const pname of chosen) {
     await q.evaluate(() => document.querySelector('#info [data-sky]').click()); await q.waitForFunction(() => /"look1"/.test(localStorage.getItem('heard-us-crew') || ''), null, { timeout: 20000 }).catch(() => {});
     const crew = await q.evaluate(() => JSON.parse(localStorage.getItem('heard-us-crew') || '{}')); await c.close();
     const good = curve && line.includes(name) && /^(Tonight|Tomorrow night)/.test(line) && !!(crew.got && crew.got.look1) && (crew.looks || []).length === 1 && bad.length === 0;
-    if (!good) throw new Error(JSON.stringify({ name, curve, line, crew, bad })); return true;
+    if (!good) throw new Error(JSON.stringify({ bad, look1: !!(crew.got && crew.got.look1), looks: crew.looks, curve, name })); return true;
   });
   await step('Planets view: solid globes, and flying to a planet brings it to the middle, large, with its card', async () => {
     const { c, q, bad } = await side(); await q.evaluate(() => window.__heard.setView('solar')); await q.waitForTimeout(1500);

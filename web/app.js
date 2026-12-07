@@ -12,10 +12,11 @@ import { makeGlow } from './glow.js';
 import { renderBall } from './starball.js';
 import { playFlight } from './flight3d.js';
 import { makeOrrery, earthTexture } from './orrery.js';
+import { makeSun } from './sun.js';
 import { wrapLines } from './flight.js';
 import { OCCASIONS, datedOccasions } from './occasions.js';
 import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, compass as compassOf, eqOfDate, altAz, tonightLine, MIN_ALT } from './nightwatch.js';
-import { encodeMessage, shareUrl, decodeMessage } from './share.js';
+import { encodeMessage, shareUrl, publicBase, decodeMessage } from './share.js';
 import { lookStreak } from './looks.js';
 import { phaseTime, phaseDisc, elongation } from './moonphase.js';
 import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
@@ -443,7 +444,7 @@ const moonRelief = new THREE.TextureLoader().load('assets/moon_relief.png'); // 
 const RELIEF_GAIN = 3.0; // display exaggeration of the real slopes (their rms is only about 3 degrees, so the real relief is faint)
 const moonTex = new THREE.TextureLoader().load('assets/moon.jpg'); moonTex.colorSpace = THREE.SRGBColorSpace; moonTex.anisotropy = 4;
 const bodies = {
-  sun: { mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.75, 1.35) })), dir: new THREE.Vector3(0, -1, 0), alt: -1 },
+  sun: { mesh: makeSun(), dir: new THREE.Vector3(0, -1, 0), alt: -1 },
   moon: {
     mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
@@ -740,9 +741,9 @@ function updateBodies(now, lst, phi) {
     const X = airmass(altR / DEG), fr = Math.pow(10, -0.4 * (EXT_R - EXT_V) * X), fb = Math.pow(10, -0.4 * (EXT_B - EXT_V) * X), fm = Math.max(fr, 1, fb);
     const tint = [fr / fm, 1 / fm, fb / fm].map((x) => Math.max(0.12, Math.pow(x, 0.4)));
     if (key === 'sun') sky.sunTint = tint;
-    if (key === 'sun') body.mesh.material.color.setRGB(1.9 * tint[0], 1.75 * tint[1], 1.35 * tint[2]); else body.mesh.material.uniforms.uTint.value.set(tint[0], tint[1], tint[2]);
+    if (key === 'sun') body.mesh.userData.uTint.value.set(tint[0], Math.pow(tint[1], 0.6), tint[2]); else body.mesh.material.uniforms.uTint.value.set(tint[0], tint[1], tint[2]);
     const a = alt / DEG, r = body.rad / DEG, sq = 1 - (refractionDeg(a - r) - refractionDeg(a + r)) / (2 * r);
-    body.mesh.scale.y = body.mesh.scale.x * Math.max(0.6, Math.min(1, sq));
+    body.squash = Math.max(0.6, Math.min(1, sq)); body.mesh.scale.y = body.mesh.scale.x * body.squash;
   };
   place(sun, 'sun', sun.distKm, false);
   place(moon, 'moon', moon.distKm, true);
@@ -760,6 +761,16 @@ function updateBodies(now, lst, phi) {
   updatePlanets(jd, sp, cp, sL, cL);
   moonGlow();
   bodies.moon.mesh.material.uniforms.uShine.value = Math.pow(1 - moon.illum, 1.5);   // earthshine: the Earth seen from the Moon is nearly full when the Moon is new
+}
+// At a wide field the Sun's true disc is only a few pixels, too small to show its surface, so it is drawn at least SUN_MIN_PX across the radius; zoom in and it is true size.
+// Next to the Moon (an eclipse) it is always true size, so what covers what stays right.
+const SUN_MIN_PX = 16;
+function sizeSun() {
+  const b = bodies.sun; if (!b.mesh.visible) return;
+  const f = innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2), near = b.dir.angleTo(bodies.moon.dir) < 4 * DEG;
+  b.shownRad = near ? b.rad : Math.max(b.rad, Math.atan(SUN_MIN_PX / f));
+  const r = BODY_R * Math.tan(b.shownRad); b.mesh.scale.set(r, r * (b.squash || 1), r);
+  if (!reduceMotion) b.mesh.userData.uTime.value = performance.now() / 1000;
 }
 // To the eye the Moon is dazzling, not a small grey disc: seen at a wide field it is brightened and wears a soft halo as strong as its lit fraction;
 // zoomed in (through a telescope) both fade away and the true surface shows.
@@ -856,11 +867,11 @@ function eqVec(ra, dec, d) { return [Math.cos(dec) * Math.cos(ra) * d, Math.sin(
   space.idx.forEach((i, k) => { const v = eqVec(S.ra[i], S.dec[i], S.d50[i]); p.set(v, k * 3); space.xyz.set(v, k * 3); });
   space.rings.geometry.setAttribute('position', space.stars.geometry.attributes.position);
 }
-// the Sun / Earth
-{
-  const sun = makePoints(1, starFrag);
-  const a = sun.geometry.attributes; a.size.array[0] = 22 * DPR; a.alpha.array[0] = 1; a.color.array.set([1, 0.93, 0.75]);
-  space.scene.add(sun);
+// the Sun / Earth: the Sun itself, held at the same size on screen however far away you are
+const spaceSun = makeSun(); space.scene.add(spaceSun);
+function sizeSpaceSun() {
+  spaceSun.scale.setScalar(13 * space.cam.position.length() * 2 * Math.tan(space.cam.fov * DEG / 2) / innerHeight);
+  if (!reduceMotion) spaceSun.userData.uTime.value = performance.now() / 1000;
 }
 // distance rings on the ecliptic plane + Earth transit zone
 const eclNormal = new THREE.Vector3(...eqVec(-Math.PI / 2, Math.PI / 2 - OBLIQ, 1)).normalize(); // ecliptic north pole: RA 18h, Dec +66.56
@@ -1776,6 +1787,8 @@ function azAlt(i) { const p = sky.stars.geometry.attributes.position.array, x = 
 const COMPASS8 = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 // "Show me in the sky": turn the sky view smoothly to a star, mark it with a pulsing ring and say where it is. Resolves true when the star is above the horizon.
 let skyFly = 0;
+// the next animation frame, or a tenth of a second later where the browser holds frames back, so that a turn always finishes
+const nextFrame = (fn) => { let done = false; const go = () => { if (!done) { done = true; fn(); } }; requestAnimationFrame(go); setTimeout(go, 100); };
 function skyNote(text) { document.querySelector('.skynote')?.remove(); const n = document.createElement('div'); n.className = 'skynote'; n.setAttribute('role', 'status'); n.textContent = text; document.body.appendChild(n); setTimeout(() => n.remove(), Math.max(5200, text.length * 85)); }
 async function showInSky(i) {
   document.getElementById('info')?.classList.remove('on'); $('settings')?.classList.remove('open');
@@ -1783,7 +1796,7 @@ async function showInSky(i) {
   selected = i; placeMarker();
   const a = azAlt(i), up = a.alt > 0, y0 = yaw, p0 = pitch, ty = a.az * DEG, tp = (up ? Math.max(6, Math.min(70, a.alt)) : 6) * DEG;
   const dy = ((ty - y0) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI, id = ++skyFly, T = reduceMotion ? 1 : Math.min(2200, 700 + Math.abs(dy) * 520), t0 = performance.now();
-  await new Promise((res) => { const step = () => { if (id !== skyFly) return res(); const k = Math.min(1, (performance.now() - t0) / T), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; yaw = y0 + dy * e; pitch = p0 + (tp - p0) * e; applySkyCam(); placeMarker(); if (k < 1) requestAnimationFrame(step); else res(); }; step(); });
+  await new Promise((res) => { const step = () => { if (id !== skyFly) return res(); const k = Math.min(1, (performance.now() - t0) / T), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; yaw = y0 + dy * e; pitch = p0 + (tp - p0) * e; applySkyCam(); placeMarker(); if (k < 1) nextFrame(step); else res(); }; step(); });
   if (!skyDate && up && a.alt >= MIN_ALT && i === dailyPick().i) patch('look', nightOf(Date.now(), lon)); // you turned the sky to tonight's star while it is really up
   const dir = COMPASS8[Math.round(a.az / 45) % 8];
   skyNote(up ? `${S.name[i]} is ${Math.round(a.alt)}° above your horizon, toward the ${dir}${skyDate ? ' (on that night)' : ''}.` : `${S.name[i]} is below your horizon ${skyDate ? 'on that night' : 'right now'}, toward the ${dir}. ${skyDate ? 'Try another time of night to see it.' : whenToLook(i)}`);
@@ -1838,7 +1851,7 @@ function nightCurve(i, win) {
 }
 const crewLooks = () => { try { return JSON.parse(localStorage.getItem('heard-us-crew')).looks || []; } catch (_) { return []; } };
 async function shareTonight(i) { // one line a friend can use: when and where to look, with the link
-  const nl = nextLook(S.ra[i], S.dec[i], lat, lon, Date.now(), 40), text = tonightLine(S.name[i], nl, lon, Date.now()) + ' Who has heard us?', url = location.origin + location.pathname;
+  const nl = nextLook(S.ra[i], S.dec[i], lat, lon, Date.now(), 40), text = tonightLine(S.name[i], nl, lon, Date.now()) + ' Who has heard us?', url = publicBase(location.origin + location.pathname);
   if (navigator.share) { try { await navigator.share({ title: 'Star of the day', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(text + ' ' + url); toast('Copied: ' + text); } catch (_) { window.prompt('Copy this and send it:', text + ' ' + url); }
 }
@@ -1884,7 +1897,7 @@ async function startFlight(i, text, to, year, lo, hi, received = false) {
 }
 // Share a message as a link (share.js): the browser's own share sheet where there is one, otherwise the clipboard.
 async function shareMessage(i, text, to) {
-  const url = shareUrl(location.href, { star: S.name[i], text, to }), title = 'Who has heard us?', say = `A message to ${S.name[i]}${to ? ', for ' + to : ''}`;
+  const url = shareUrl(publicBase(location.href), { star: S.name[i], text, to }), title = 'Who has heard us?', say = `A message to ${S.name[i]}${to ? ', for ' + to : ''}`;
   if (navigator.share) { try { await navigator.share({ title, text: say, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(url); toast('Link copied. Whoever opens it sees your message travel to ' + S.name[i] + '.'); } catch (_) { window.prompt('Copy this link and send it:', url); }
 }
@@ -2028,7 +2041,7 @@ function drawLabels() {
   const sx = () => (v3.x + 1) / 2 * innerWidth, sy = () => (1 - v3.y) / 2 * innerHeight;
   if (view === 'sky') {
     const pos = sky.stars.geometry.attributes.position.array, re = sky.stars.geometry.attributes.reached.array;
-    for (const k of ['sun', 'moon']) { const b = bodies[k]; if (!b.mesh.visible) continue; v3.copy(b.mesh.position).project(sky.cam); if (onScreen()) put(sx(), sy() - 8 - b.rad * (innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2)), k === 'sun' ? 'Sun' : 'Moon', 'reached'); }
+    for (const k of ['sun', 'moon']) { const b = bodies[k]; if (!b.mesh.visible) continue; v3.copy(b.mesh.position).project(sky.cam); if (onScreen()) put(sx(), sy() - 8 - (b.shownRad || b.rad) * (innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2)), k === 'sun' ? 'Sun' : 'Moon', 'reached'); }
     for (const pl of sky.planets.shown) { v3.copy(pl.v).project(sky.cam); if (onScreen()) put(sx(), sy() - 9, pl.name, 'planet'); }
     for (const q of sky.comets.shown.slice(0, 8)) { v3.copy(q.v).project(sky.cam); if (onScreen()) put(sx(), sy() - 12, q.name.replace(/\s*\(.*\)/, ''), 'planet'); }
     for (const c of compass) { v3.copy(c.v).project(sky.cam); if (onScreen()) put(sx() - 4, sy() - 12, c.t, 'compass'); }
@@ -2122,7 +2135,7 @@ function frame() {
       if (spaceYear >= end) { playing = false; $('play').textContent = 'Play'; if (race.on) raceDone(); }
       refresh(); if (race.on || race.hudUntil) raceHud();
     } else if (race.hudUntil) raceHud();
-    space.controls.update(); spreadRipples();
+    space.controls.update(); spreadRipples(); sizeSpaceSun();
     if (NO_BLOOM) renderer.render(space.scene, space.cam); else space.composer.render();
   } else if (view === 'solar') {
     solar.controls.update();
@@ -2134,6 +2147,7 @@ function frame() {
     if (performance.now() - lastSkyUpdate > 30000) { updateSkyPositions(); updateWhere(); placeMarker(); lastSkyUpdate = performance.now(); } // the sky turns
     const camDir = new THREE.Vector3(); sky.cam.getWorldDirection(camDir);
     starTiles.update(camDir, sky.cam.fov * DEG, sky.cam.aspect, celestial.matrix, Math.min(magLimitForFov(sky.cam.fov), sky.limMag + 0.5));
+    sizeSun();
     if (NO_BLOOM) renderer.render(sky.scene, sky.cam); else sky.composer.render();
   }
   drawLabels();
