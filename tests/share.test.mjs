@@ -22,4 +22,7 @@ const urlsafe = (x) => btoa(x).replace(/\+/g, '-').replace(/\//g, '_').replace(/
 const evil = decodeMessage('#m=' + urlsafe(JSON.stringify({ v: 1, s: '<img src=x onerror=alert(1)>', t: '<script>alert(1)</script>', n: '"><b>' })));
 ok('markup is kept as plain text (callers must still escape it when they put it in HTML)', evil && evil.text === '<script>alert(1)</script>');
 ok('the payload uses only address-safe characters', /^[A-Za-z0-9_-]+$/.test(encodeMessage({ star: 'Sirius', text: 'a?b/c+d=e&f#g' })));
+// a pasted link shows a picture: the preview tag must point at a file we ship, on the same public address the app shares
+{ const { readFileSync } = await import('node:fs'); const html = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8'), src = (html.match(/property="og:image" content="([^"]+)"/) || [])[1] || '';
+  ok('the preview picture is on the public address and is a file in web/', src.startsWith(SITE) && readFileSync(new URL('../web/' + src.slice(SITE.length), import.meta.url)).subarray(0, 2).toString('hex') === 'ffd8'); }
 console.log(`\nshare.test: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
