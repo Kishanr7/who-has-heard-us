@@ -13,7 +13,7 @@ float fbm(vec3 p){ return vn(p) * 0.55 + vn(p * 2.13) * 0.3 + vn(p * 4.41) * 0.1
 const OUT = 'gl_FragColor = vec4(pow(max(c, 0.0), vec3(2.2)), a);\n#include <colorspace_fragment>\n';
 
 const discVert = 'varying vec3 vO, vN, vP; void main(){ vO = normalize(position); vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
-const discFrag = `uniform float uTime; uniform vec3 uTint; varying vec3 vO, vN, vP; ${NOISE}
+const discFrag = `uniform float uTime, uBlaze; uniform vec3 uTint; varying vec3 vO, vN, vP; ${NOISE}
 void main(){
   float mu = max(dot(normalize(vN), normalize(cameraPosition - vP)), 0.0);
   float s = sin(uTime * 0.14), k = cos(uTime * 0.14); vec3 o = vec3(k * vO.x + s * vO.z, vO.y, k * vO.z - s * vO.x);
@@ -26,6 +26,7 @@ void main(){
   c = mix(c, vec3(0.36, 0.09, 0.01), spot * 0.9);
   c *= 0.62 + 0.48 * pow(mu, 0.55);
   c += vec3(1.0, 0.42, 0.04) * pow(1.0 - mu, 3.0) * 0.75;
+  c = mix(c, vec3(1.0, 0.97, 0.86) * (0.93 + 0.07 * mu), uBlaze);
   c *= uTint; float a = 1.0;
   ${OUT}}`;
 
@@ -44,7 +45,7 @@ void main(){
   ${OUT}}`;
 
 export function makeSun() {
-  const uniforms = { uTime: { value: 0 }, uGlow: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) } };
+  const uniforms = { uTime: { value: 0 }, uBlaze: { value: 0 }, uGlow: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) } };
   const disc = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), new THREE.ShaderMaterial({ uniforms, vertexShader: discVert, fragmentShader: discFrag }));
   const corona = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.ShaderMaterial({ uniforms, vertexShader: coronaVert, fragmentShader: coronaFrag, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   corona.frustumCulled = false; disc.add(corona); disc.userData = uniforms;

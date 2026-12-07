@@ -762,15 +762,21 @@ function updateBodies(now, lst, phi) {
   moonGlow();
   bodies.moon.mesh.material.uniforms.uShine.value = Math.pow(1 - moon.illum, 1.5);   // earthshine: the Earth seen from the Moon is nearly full when the Moon is new
 }
-// At a wide field the Sun's true disc is only a few pixels, too small to show its surface, so it is drawn at least SUN_MIN_PX across the radius; zoom in and it is true size.
-// Next to the Moon (an eclipse) it is always true size, so what covers what stays right.
-const SUN_MIN_PX = 16;
+// The Sun is drawn at its true size, the same scale as the Moon. To the eye it is a blaze with no surface to see, so at a wide field it is golden white inside a glare;
+// zoom in (as through a solar filter) and the glare fades and the surface with its spots appears.
 function sizeSun() {
-  const b = bodies.sun; if (!b.mesh.visible) return;
-  const f = innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2), near = b.dir.angleTo(bodies.moon.dir) < 4 * DEG;
-  b.shownRad = near ? b.rad : Math.max(b.rad, Math.atan(SUN_MIN_PX / f));
-  const r = BODY_R * Math.tan(b.shownRad); b.mesh.scale.set(r, r * (b.squash || 1), r);
-  if (!reduceMotion) b.mesh.userData.uTime.value = performance.now() / 1000;
+  const b = bodies.sun, g = sky.sunGlare || (sky.sunGlare = makeGlare()); g.visible = b.mesh.visible; if (!b.mesh.visible) return;
+  const px = b.rad * innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2), blaze = 1 - Math.max(0, Math.min(1, (px - 9) / 36)), u = b.mesh.userData;
+  u.uBlaze.value = blaze; u.uGlow.value = 1 - 0.6 * blaze; if (!reduceMotion) u.uTime.value = performance.now() / 1000;
+  const covered = Math.max(0, Math.min(1, (b.rad + bodies.moon.rad - b.dir.angleTo(bodies.moon.dir)) / (2 * b.rad))); // the Moon taking the light away in an eclipse
+  g.material.opacity = blaze * (1 - covered); g.material.color.setRGB(...(sky.sunTint || [1, 1, 1])); g.position.copy(b.mesh.position).multiplyScalar(0.999); g.scale.setScalar(BODY_R * Math.max(260, 24 * px) / (innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2))); // never less than 260 pixels across
+}
+function makeGlare() { // a bright core falling away softly, with the faint rays an eye sees round a very bright light
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  for (const [at, col] of [[0, 'rgba(255,250,225,1)'], [0.06, 'rgba(255,236,170,.85)'], [0.14, 'rgba(255,208,110,.36)'], [0.4, 'rgba(255,196,100,.09)'], [1, 'rgba(255,190,100,0)']]) r.addColorStop(at, col);
+  g.fillStyle = r; g.fillRect(0, 0, 256, 256); g.translate(128, 128);
+  for (let k = 0; k < 12; k++) { const len = k % 3 ? 62 : 112, ray = g.createLinearGradient(0, 0, len, 0); ray.addColorStop(0, 'rgba(255,232,170,.35)'); ray.addColorStop(1, 'rgba(255,232,170,0)'); g.fillStyle = ray; g.beginPath(); g.moveTo(0, -1.6); g.lineTo(len, 0); g.lineTo(0, 1.6); g.fill(); g.rotate(Math.PI / 6); }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.material.map.colorSpace = THREE.SRGBColorSpace; sky.scene.add(s); return s;
 }
 // To the eye the Moon is dazzling, not a small grey disc: seen at a wide field it is brightened and wears a soft halo as strong as its lit fraction;
 // zoomed in (through a telescope) both fade away and the true surface shows.
@@ -2041,7 +2047,7 @@ function drawLabels() {
   const sx = () => (v3.x + 1) / 2 * innerWidth, sy = () => (1 - v3.y) / 2 * innerHeight;
   if (view === 'sky') {
     const pos = sky.stars.geometry.attributes.position.array, re = sky.stars.geometry.attributes.reached.array;
-    for (const k of ['sun', 'moon']) { const b = bodies[k]; if (!b.mesh.visible) continue; v3.copy(b.mesh.position).project(sky.cam); if (onScreen()) put(sx(), sy() - 8 - (b.shownRad || b.rad) * (innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2)), k === 'sun' ? 'Sun' : 'Moon', 'reached'); }
+    for (const k of ['sun', 'moon']) { const b = bodies[k]; if (!b.mesh.visible) continue; v3.copy(b.mesh.position).project(sky.cam); if (onScreen()) put(sx(), sy() - 8 - b.rad * (innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2)), k === 'sun' ? 'Sun' : 'Moon', 'reached'); }
     for (const pl of sky.planets.shown) { v3.copy(pl.v).project(sky.cam); if (onScreen()) put(sx(), sy() - 9, pl.name, 'planet'); }
     for (const q of sky.comets.shown.slice(0, 8)) { v3.copy(q.v).project(sky.cam); if (onScreen()) put(sx(), sy() - 12, q.name.replace(/\s*\(.*\)/, ''), 'planet'); }
     for (const c of compass) { v3.copy(c.v).project(sky.cam); if (onScreen()) put(sx() - 4, sy() - 12, c.t, 'compass'); }
