@@ -221,11 +221,15 @@ for (const pname of chosen) {
   });
   await step('Escape closes an open star panel', async () => { await page.evaluate(() => { const H = window.__heard; H.showInfo(H.S.name.indexOf('Vega')); }); await page.waitForTimeout(250); await page.keyboard.press('Escape'); await page.waitForTimeout(250); return !(await page.evaluate(() => document.getElementById('info').classList.contains('on'))); });
   await step('the page can be used by keyboard: Tab reaches a button', async () => { await page.keyboard.press('Tab'); const tag = await page.evaluate(() => document.activeElement && document.activeElement.tagName); return /BUTTON|A|INPUT|SUMMARY|SELECT/.test(tag || ''); });
+  ok('no page errors in the whole journey (CSP violations count)', errs.length === 0, errs.slice(0, 3).join(' | '));
+  await covStop(page, 'uat-' + pname, BASE + '/'); await ctx.close();
+
+  // The steps below each open their own copy of the app, one at a time: two copies drawing at once starve each other where rendering is in software.
   // ---------- 9. a message sent as a link, and the star of the day as a reason to come back
-  const side = async (hash = '', at = 0) => { const c = await browser.newContext({ ...P.ctx }); await c.addInitScript(() => { try { navigator.share = undefined; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; } }, configurable: true }); } catch (_) { /* ignore */ } }); const q = await c.newPage(), bad = []; q.on('pageerror', (e) => bad.push(e.message)); if (at) await q.clock.setFixedTime(at); await q.goto(BASE + '/?drive' + hash, { waitUntil: 'load' }); await q.waitForFunction(() => window.__heard && window.__heard.sky.planets.data, null, { timeout: 90000 }); await q.waitForTimeout(600); return { c, q, bad }; };
+  const side = async (hash = '', at = 0) => { for (const old of browser.contexts()) await old.close(); const c = await browser.newContext({ ...P.ctx }); await c.addInitScript(() => { try { navigator.share = undefined; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; } }, configurable: true }); } catch (_) { /* ignore */ } }); const q = await c.newPage(), bad = []; q.on('pageerror', (e) => bad.push(e.message)); if (at) await q.clock.setFixedTime(at); await q.goto(BASE + '/?drive' + hash, { waitUntil: 'load', timeout: 90000 }); await q.waitForFunction(() => window.__heard && window.__heard.sky.planets.data, null, { timeout: 90000 }); await q.waitForTimeout(600); return { c, q, bad }; };
   await step('a shared link plays the same message for the person who opens it, then tidies the address', async () => {
     const m = { v: 1, s: 'Sirius', t: 'Hello <b>you</b>', n: 'Sam' }, payload = Buffer.from(JSON.stringify(m)).toString('base64url');
-    const { c, q, bad } = await side('#m=' + payload); const welcome = await q.innerText('#msgBox'); await q.evaluate(() => document.querySelector('#msgBox .go').click()); await q.waitForSelector('#flight', { timeout: 20000 });
+    const { c, q, bad } = await side('#m=' + payload); const welcome = await q.innerText('#msgBox'); await q.evaluate(() => document.querySelector('#msgBox .go').click()); await q.waitForSelector('#flight', { timeout: 90000 });
     const label = await q.getAttribute('#flight', 'aria-label'); await q.evaluate(() => document.getElementById('flight').__api.skip()); await q.waitForTimeout(500);
     const end = await q.innerText('#flight .fl-end'), live = await q.evaluate(() => document.querySelector('#flight .fl-live').textContent), injected = await q.evaluate(() => !!document.querySelector('#flight .fl-end b b'));
     await q.evaluate(() => document.querySelector('#flight [data-a=close]').click()); const hash = await q.evaluate(() => location.hash); await c.close();
@@ -255,8 +259,7 @@ for (const pname of chosen) {
     const good = r.px > small * 3 && r.off < 0.15 && r.title === 'Saturn' && r.picked === 'Saturn' && r.mapped === 1 && closed && bad.length === 0;
     if (!good) throw new Error(JSON.stringify({ small, r, closed, bad })); return true;
   });
-  ok('no page errors in the whole journey (CSP violations count)', errs.length === 0, errs.slice(0, 3).join(' | '));
-  await covStop(page, 'uat-' + pname, BASE + '/'); await ctx.close(); await browser.close();
+  await browser.close();
 }
 console.log(`\nuat.e2e: ${pass} passed, ${fail} failed (profiles: ${chosen.join(', ')})`); if (fail) console.log(fails.join('\n'));
 process.exit(fail ? 1 : 0);
