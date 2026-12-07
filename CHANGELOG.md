@@ -5,6 +5,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- On opening, the view lifts from the horizon into the stars (any touch takes over; not with reduced motion). Panels have a soft depth, and buttons answer the pointer and the finger.
+- From above: the signal is a hollow shell of light, bright at its edge, with radio ripples that keep leaving Earth and running out to it (not with reduced motion).
+- Links you send (a message, or tonight's star) always use the public https address, and "Show me in the sky" always finishes its turn even if the browser holds back animation frames.
+- The Sun is the same living star in all three views: a turning surface with boiling granules and sunspots, darker at the limb, inside a corona with flames along the edge (still with reduced motion). In your sky it is drawn at least 32 pixels wide so the surface can be seen; zoom in, or look during an eclipse, and it is true size.
 - Star of the day is now the named star that stays up longest in tonight's dark evening hours where you are (the Sun at least 6 degrees below the horizon, the star at least 15 degrees up, at most 7 hours from dusk), a different one every night and never the same within six months. The card gives exact times to look, with where it rises, how high it gets and where it sets; a star that is below the horizon says when it comes up. Times use your clock where it fits the place and the Sun's time there otherwise. `web/nightwatch.js`, checked in `tests/nightwatch.test.mjs` against the US Naval Observatory's published twilight times for four places, closed-form rise and set times, and a replay of 800 nights at five latitudes.
 - A message for a date: the day card offers Birthday, Anniversary, In memory, New baby and Something else, each with three short lines that carry the date.
 - Cards open with a gentle fade in, and the numbers count up: the distance on a star page, and the distance and star counts on your day card.
@@ -20,6 +24,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - Regression suite (`npm test`): the astronomy and data checks, a place-and-time test that compares the Sun, Moon, planets and 18 bright stars with JPL Horizons and an independent calculation for six places and four moments, user-journey tests that recompute the facts on screen from the data files, device profiles for Chromium and WebKit, line coverage, and a GitHub Actions workflow that runs it on every pull request. Reference data comes from NASA Exoplanet Archive, JPL Horizons and USNO, saved under `tests/fixtures`. See `tests/README.md`.
 
 ### Fixed
+- The Moon at normal zoom is now a bright Moon with a soft halo as strong as its phase (it was an almost invisible grey speck, even when full), and its name sits above the disc. Zoomed in, the grass no longer fills the view with huge flat blades.
 - The message film at phone sizes: the light-years counter sits low and small on short screens instead of covering the envelope; a pale ghost of the envelope no longer hangs under the star on arrival; a white-hot star such as Sirius now shows fine blue-white granulation instead of looking like the Moon.
 - The message film runs over the real sky: the envelope is made on screen, flies to the star's true place with the distance to go counting down to 0, opens on the star, and the words are printed on its surface. With reduced motion the end is shown at once, with a "Watch it travel" button.
 - Hovering a card no longer shows the name of a star behind it.

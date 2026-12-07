@@ -1,0 +1,25 @@
+// Checks for the message link (web/share.js): the words survive the trip in the address, odd or hostile input is refused or tidied, and links stay a sensible length.
+import { encodeMessage, decodeMessage, shareUrl, publicBase, SITE, MAX_TEXT, MAX_TO } from '../web/share.js';
+let pass = 0, fail = 0; const ok = (n, c, x = '') => { if (c) { pass++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n + ' ' + x); } };
+const rt = (m) => decodeMessage('#m=' + encodeMessage(m));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+ok('plain message round-trips', same(rt({ star: 'Sirius', text: 'Hello from Earth.', to: 'Mum' }), { star: 'Sirius', text: 'Hello from Earth.', to: 'Mum' }));
+ok('no recipient round-trips to an empty name', same(rt({ star: 'Vega', text: 'Hi' }), { star: 'Vega', text: 'Hi', to: '' }));
+const uni = 'Happy birthday, Zoë! 你好 🌟 — always, Ñandú';
+ok('accents, other scripts and emoji survive', rt({ star: 'Tau Ceti', text: uni, to: 'Zoë' }).text === uni && rt({ star: 'Tau Ceti', text: uni, to: 'Zoë' }).to === 'Zoë');
+const long = 'x'.repeat(500), r = rt({ star: 'Sirius', text: long, to: 'y'.repeat(100) });
+ok('words are cut to the box limit (140) and the name to 24', r.text.length === MAX_TEXT && r.to.length === MAX_TO);
+ok('a full-length message in a full-length emoji worst case stays a short link', shareUrl('https://who-has-heard-us-kish.netlify.app/', { star: 'Alpha Centauri', text: '🌟'.repeat(70), to: '🌟'.repeat(12) }).length < 1200);
+ok('a typical message makes a link under 400 characters', shareUrl('https://who-has-heard-us-kish.netlify.app/', { star: 'Sirius', text: 'Happy birthday, Mum. I hope you see this one. Always.', to: 'Mum' }).length < 400);
+ok('a copy without https shares the public https address', publicBase('http://127.0.0.1:8770/') === SITE && SITE.startsWith('https://'));
+ok('an https copy shares its own address', publicBase('https://x.test/a') === 'https://x.test/a');
+ok('an existing hash on the base address is replaced, not stacked', (shareUrl('https://x.test/a#old', { star: 'Sirius', text: 'Hi' }).match(/#/g) || []).length === 1);
+ok('line breaks and control characters become spaces', rt({ star: 'Sirius', text: 'a\nb\u0000c\td' }).text === 'a b c d');
+ok('a message without words or star cannot be made', (() => { let n = 0; for (const m of [{ star: '', text: 'x' }, { star: 'Sirius', text: '   ' }]) try { encodeMessage(m); } catch (_) { n++; } return n === 2; })());
+for (const [n, h] of [['empty', ''], ['no key', '#x=abc'], ['not base64', '#m=@@@@'], ['not json', '#m=' + btoa('hello').replace(/=/g, '')], ['wrong version', '#m=' + btoa(JSON.stringify({ v: 2, s: 'a', t: 'b' })).replace(/=/g, '')], ['null', null], ['too long', '#m=' + 'A'.repeat(2500)], ['missing words', '#m=' + btoa(JSON.stringify({ v: 1, s: 'Sirius' })).replace(/=/g, '')]]) ok('refused: ' + n, decodeMessage(h) === null);
+ok('invalid UTF-8 is refused, not guessed', decodeMessage('#m=_-8') === null);
+const urlsafe = (x) => btoa(x).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+const evil = decodeMessage('#m=' + urlsafe(JSON.stringify({ v: 1, s: '<img src=x onerror=alert(1)>', t: '<script>alert(1)</script>', n: '"><b>' })));
+ok('markup is kept as plain text (callers must still escape it when they put it in HTML)', evil && evil.text === '<script>alert(1)</script>');
+ok('the payload uses only address-safe characters', /^[A-Za-z0-9_-]+$/.test(encodeMessage({ star: 'Sirius', text: 'a?b/c+d=e&f#g' })));
+console.log(`\nshare.test: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -1,6 +1,7 @@
 // When a star can be seen: twilight against the US Naval Observatory's published times, rise and set against the closed-form hour angle, and the
 // star-of-the-day schedule (the longest-up star in the evening window, never repeating within the cooldown), on a made-up but realistic pool.
-import { nightWindow, nightOf, noonOf, spans, altAz, eqOfDate, upMinutes, starFor, nextLook, fmtClock, sunAltDeg, compass, MIN_ALT, COOLDOWN, WINDOW_H, SUN_DARK } from '../web/nightwatch.js';
+import { nightWindow, nightOf, noonOf, spans, altAz, eqOfDate, upMinutes, starFor, nextLook, fmtClock, sunAltDeg, compass, tonightLine, MIN_ALT, COOLDOWN, WINDOW_H, SUN_DARK } from '../web/nightwatch.js';
+import { addLook, lookStreak } from '../web/looks.js';
 let fail = 0, n = 0;
 const ok = (name, cond, extra = '') => { n++; if (!cond) fail++; console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${cond ? '' : ' ' + extra}`); };
 const DEG = Math.PI / 180, MIN = 60000, DAY = 86400000;
@@ -78,4 +79,19 @@ function EP0() { return 20454; }
 { const nl = nextLook(0, 0, 51.5, 0, utc(2026, 12, 6, 17, 0), 30); ok('a look that is already under way is reported as now', !nl || nl.now === (nl.start <= utc(2026, 12, 6, 17, 0) + 1)); }
 ok('clock times use the viewer\'s own clock where it matches the place (India, UTC+5:30, at 78.9 east)', fmtClock(utc(2026, 12, 6, 15, 10), 78.9, 330) === '8:40 pm');
 ok('and the sun\'s time where it does not (London clock, observer at 150 east)', /sun time/.test(fmtClock(utc(2026, 12, 6, 12, 0), 150, 0)) && fmtClock(utc(2026, 12, 6, 12, 0), 150, 0).startsWith('10:00 pm'));
+
+// 5. The line to send a friend, and the look streak
+{ const lat = 51.5, lon = 0, now = utc(2026, 12, 6, 14, 0), p = pool[3], nl = nextLook(p.ra, p.dec, lat, lon, now, 40);
+  if (nl && !nl.now) { const line = tonightLine('Capella', nl, lon, now, 0), want = fmtClock(nl.start, lon, 0), dir = compass(nl.startAz);
+    ok('the share line names the star, the clock time to look and the direction it rises in', line.includes('Capella') && line.includes(want) && line.includes(dir) && /^(Tonight|Tomorrow night): /.test(line), line); } }
+ok('a star that never gets up gets an honest line, not a time', /does not climb high enough/.test(tonightLine('Crux', null, 0, utc(2026, 12, 6, 14), 0)));
+{ const nl = { now: true, start: utc(2026, 12, 6, 18), peak: utc(2026, 12, 6, 21, 30), peakAz: 100, startAz: 70, end: utc(2026, 12, 7, 1) }, line = tonightLine('Vega', nl, 0, utc(2026, 12, 6, 19), 0);
+  ok('a star already up says so, with the best time', /up now, east, best around 9:30 pm/.test(line), line); }
+{ const nl = { now: false, start: utc(2026, 12, 7, 19), peak: utc(2026, 12, 7, 22), peakAz: 180, startAz: 45, end: utc(2026, 12, 8, 2) };
+  ok('a look that falls on the next night says "Tomorrow night"', tonightLine('Vega', nl, 0, utc(2026, 12, 6, 9), 0).startsWith('Tomorrow night: Vega, 7:00 pm, north-east'), tonightLine('Vega', nl, 0, utc(2026, 12, 6, 9), 0)); }
+ok('look streak: three nights in a row ending tonight', lookStreak([10, 11, 12], 12) === 3);
+ok('look streak: still alive on the day after the last look (tonight not yet done)', lookStreak([10, 11, 12], 13) === 3);
+ok('look streak: broken after a missed night', lookStreak([10, 11, 12], 14) === 0 && lookStreak([5, 6, 10, 11], 11) === 2);
+ok('look streak: nothing yet is zero', lookStreak([], 7) === 0);
+ok('adding a look twice for one night counts once, keeps order and a limit', JSON.stringify(addLook([3, 5], 4)) === '[3,4,5]' && addLook([3, 5], 5).length === 2 && addLook(Array.from({ length: 60 }, (_, i) => i), 60).length === 60);
 console.log(`nightwatch: ${n - fail} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

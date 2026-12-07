@@ -44,4 +44,4 @@ const st = document.createElement('style'); st.textContent = css; document.head.
 const right = document.querySelector('.hdr-right');
 if (right) { const b = document.createElement('button'); b.id = 'helpBtn'; b.className = 'glass'; b.textContent = '?'; b.title = 'How this works'; b.setAttribute('aria-label', 'How this works'); b.onclick = openIntro; right.insertBefore(b, right.firstChild); }
 let seen = false; try { seen = localStorage.getItem(KEY) === '1'; } catch (e) {}
-if (!seen && !new URLSearchParams(location.search).has('drive')) setTimeout(openIntro, 900);
+if (!seen && !new URLSearchParams(location.search).has('drive') && !/^#m=/.test(location.hash)) setTimeout(openIntro, 900);

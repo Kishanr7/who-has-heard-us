@@ -85,3 +85,11 @@ export function starFor(pool, night, lat, lon, cooldown = COOLDOWN) {
   }
   return c.picks[night - c.first];
 }
+
+// One line to send to a friend: when and where to look for the star. nl is nextLook(...) (or null), now the current time in ms.
+export function tonightLine(name, nl, lon, now, tzOffsetMin) {
+  if (!nl) return `${name} does not climb high enough after dark here for the next day and a half.`;
+  const same = nightOf(nl.start, lon) === nightOf(now, lon), when = same ? 'Tonight' : 'Tomorrow night';
+  if (nl.now) return `${when}: ${name}, up now, ${compass(nl.peakAz)}, best around ${fmtClock(nl.peak, lon, tzOffsetMin)}.`;
+  return `${when}: ${name}, ${fmtClock(nl.start, lon, tzOffsetMin)}, ${compass(nl.startAz)}.`;
+}

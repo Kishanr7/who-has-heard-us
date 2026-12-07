@@ -11,8 +11,13 @@ import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
 import { renderBall } from './starball.js';
 import { playFlight } from './flight3d.js';
+import { makeOrrery, earthTexture } from './orrery.js';
+import { makeSun } from './sun.js';
+import { wrapLines } from './flight.js';
 import { OCCASIONS, datedOccasions } from './occasions.js';
-import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, compass as compassOf, eqOfDate, altAz, MIN_ALT } from './nightwatch.js';
+import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, compass as compassOf, eqOfDate, altAz, tonightLine, MIN_ALT } from './nightwatch.js';
+import { encodeMessage, shareUrl, publicBase, decodeMessage } from './share.js';
+import { lookStreak } from './looks.js';
 import { phaseTime, phaseDisc, elongation } from './moonphase.js';
 import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
 import { lookFromOrientation } from './orient.js';
@@ -354,7 +359,7 @@ sky.alt = new Float32Array(N + 1);
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
-    const grass = new THREE.Mesh(base, gm); grass.frustumCulled = false; sky.scene.add(grass);
+    const grass = new THREE.Mesh(base, gm); grass.frustumCulled = false; sky.scene.add(grass); sky.grass = grass;
   }
   // the sky itself: a gradient dome whose colours follow the Sun's height (night, astronomical/nautical/civil twilight, day), with a glow on the Sun's side
   sky.atm = { uZen: { value: new THREE.Vector3() }, uHor: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uGlow: { value: new THREE.Vector3() }, uSunAlt: { value: -30 }, uPhys: { value: 0 } };
@@ -439,13 +444,13 @@ const moonRelief = new THREE.TextureLoader().load('assets/moon_relief.png'); // 
 const RELIEF_GAIN = 3.0; // display exaggeration of the real slopes (their rms is only about 3 degrees, so the real relief is faint)
 const moonTex = new THREE.TextureLoader().load('assets/moon.jpg'); moonTex.colorSpace = THREE.SRGBColorSpace; moonTex.anisotropy = 4;
 const bodies = {
-  sun: { mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.75, 1.35) })), dir: new THREE.Vector3(0, -1, 0), alt: -1 },
+  sun: { mesh: makeSun(), dir: new THREE.Vector3(0, -1, 0), alt: -1 },
   moon: {
     mesh: new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uShine: { value: 0 }, uMap: { value: moonTex }, uRelief: { value: moonRelief }, uGain: { value: RELIEF_GAIN }, uDay: sky.moonDay = { value: 0 }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uLib: { value: new THREE.Vector3(0, 0, 1) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uToObs: { value: new THREE.Vector3(0, 0, 1) } },
+      uniforms: { uSun: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uShine: { value: 0 }, uBoost: { value: 1 }, uMap: { value: moonTex }, uRelief: { value: moonRelief }, uGain: { value: RELIEF_GAIN }, uDay: sky.moonDay = { value: 0 }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uLib: { value: new THREE.Vector3(0, 0, 1) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uToObs: { value: new THREE.Vector3(0, 0, 1) } },
       vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec3 vV; uniform vec3 uSun; uniform vec3 uTint; uniform float uShine; uniform sampler2D uMap; uniform sampler2D uRelief; uniform float uGain; uniform float uDay; uniform vec3 uRight; uniform vec3 uLib; uniform vec3 uUp; uniform vec3 uToObs; varying vec3 vN; void main(){ vec3 n = normalize(vN); vec2 pv = vec2(dot(n, uRight), dot(n, uUp)); vec3 zc = normalize(uLib); vec3 xc = normalize(cross(vec3(0.0, 1.0, 0.0), zc)); vec3 yc = cross(zc, xc); vec3 q = pv.x * xc + pv.y * yc + sqrt(max(0.0, 1.0 - dot(pv, pv))) * zc; vec2 uv = 0.5 + 0.5 * q.xy; vec2 sl = (texture2D(uRelief, clamp(uv, 0.0, 1.0)).rg * 255.0 - 128.0) / 255.0; vec3 nv = vec3(pv, sqrt(max(0.0, 1.0 - dot(pv, pv)))); vec3 ev = normalize(cross(vec3(0.0, 1.0, 0.0), nv) + vec3(1e-4, 0.0, 0.0)); vec3 nvh = cross(nv, ev); vec3 nr = normalize(nv - uGain * (sl.x * ev + sl.y * nvh)); vec3 obs = normalize(vV); vec3 nw = nr.x * uRight + nr.y * uUp + nr.z * obs; float l = max(dot(nw, uSun), 0.0); vec3 alb = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb * 1.1; vec3 c = alb * uTint * (0.02 + 0.98 * l); c += vec3(0.50, 0.62, 0.95) * 0.025 * uShine * (1.0 - smoothstep(0.0, 0.25, l)); c *= 1.0 + 2.6 * uDay * smoothstep(0.0, 0.3, l); float lum = dot(c, vec3(0.3, 0.5, 0.2)); float alpha = mix(1.0, smoothstep(0.02, 0.22, lum), uDay); float rim = dot(n, normalize(vV)); alpha *= smoothstep(0.0, max(fwidth(rim) * 1.5, 1e-4), rim); gl_FragColor = vec4(c, alpha); }   // by day the unlit part is simply the sky',
+      fragmentShader: 'varying vec3 vV; uniform vec3 uSun; uniform vec3 uTint; uniform float uShine; uniform float uBoost; uniform sampler2D uMap; uniform sampler2D uRelief; uniform float uGain; uniform float uDay; uniform vec3 uRight; uniform vec3 uLib; uniform vec3 uUp; uniform vec3 uToObs; varying vec3 vN; void main(){ vec3 n = normalize(vN); vec2 pv = vec2(dot(n, uRight), dot(n, uUp)); vec3 zc = normalize(uLib); vec3 xc = normalize(cross(vec3(0.0, 1.0, 0.0), zc)); vec3 yc = cross(zc, xc); vec3 q = pv.x * xc + pv.y * yc + sqrt(max(0.0, 1.0 - dot(pv, pv))) * zc; vec2 uv = 0.5 + 0.5 * q.xy; vec2 sl = (texture2D(uRelief, clamp(uv, 0.0, 1.0)).rg * 255.0 - 128.0) / 255.0; vec3 nv = vec3(pv, sqrt(max(0.0, 1.0 - dot(pv, pv)))); vec3 ev = normalize(cross(vec3(0.0, 1.0, 0.0), nv) + vec3(1e-4, 0.0, 0.0)); vec3 nvh = cross(nv, ev); vec3 nr = normalize(nv - uGain * (sl.x * ev + sl.y * nvh)); vec3 obs = normalize(vV); vec3 nw = nr.x * uRight + nr.y * uUp + nr.z * obs; float l = max(dot(nw, uSun), 0.0); vec3 alb = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb * 1.1; vec3 c = alb * uTint * (0.02 + 0.98 * l) * uBoost; c += vec3(0.50, 0.62, 0.95) * 0.025 * uShine * (1.0 - smoothstep(0.0, 0.25, l)); c *= 1.0 + 2.6 * uDay * smoothstep(0.0, 0.3, l); float lum = dot(c, vec3(0.3, 0.5, 0.2)); float alpha = mix(1.0, smoothstep(0.02, 0.22, lum), uDay); float rim = dot(n, normalize(vV)); alpha *= smoothstep(0.0, max(fwidth(rim) * 1.5, 1e-4), rim); gl_FragColor = vec4(c, alpha); }   // by day the unlit part is simply the sky',
     })), dir: new THREE.Vector3(0, -1, 0), alt: -1,
   },
 };
@@ -650,6 +655,8 @@ function updateGlobes() { // axes and Sun direction are J2000 equatorial; celest
 }
 { const nm = $('names'); if (nm) { const set = () => document.body.classList.toggle('names-off', !nm.checked); nm.addEventListener('change', set); set(); } }
 function zoomReadout() {
+  if (bodies.moon.mesh.visible) moonGlow();
+  if (sky.grass) sky.grass.visible = sky.cam.fov > 22; // zoomed in, you are looking through a telescope: the blades at your feet would fill the view as huge flat shapes
   if (sky.light.far) sky.light.far.value = Math.max(0, Math.min(1, (sky.cam.fov - 2) / 18));   // full strength at a 20 degree field, gone by 2 degrees
 
   const el = $('zoomRead'), f = sky.cam.fov; if (!el) return;
@@ -734,9 +741,9 @@ function updateBodies(now, lst, phi) {
     const X = airmass(altR / DEG), fr = Math.pow(10, -0.4 * (EXT_R - EXT_V) * X), fb = Math.pow(10, -0.4 * (EXT_B - EXT_V) * X), fm = Math.max(fr, 1, fb);
     const tint = [fr / fm, 1 / fm, fb / fm].map((x) => Math.max(0.12, Math.pow(x, 0.4)));
     if (key === 'sun') sky.sunTint = tint;
-    if (key === 'sun') body.mesh.material.color.setRGB(1.9 * tint[0], 1.75 * tint[1], 1.35 * tint[2]); else body.mesh.material.uniforms.uTint.value.set(tint[0], tint[1], tint[2]);
+    if (key === 'sun') body.mesh.userData.uTint.value.set(tint[0], Math.pow(tint[1], 0.6), tint[2]); else body.mesh.material.uniforms.uTint.value.set(tint[0], tint[1], tint[2]);
     const a = alt / DEG, r = body.rad / DEG, sq = 1 - (refractionDeg(a - r) - refractionDeg(a + r)) / (2 * r);
-    body.mesh.scale.y = body.mesh.scale.x * Math.max(0.6, Math.min(1, sq));
+    body.squash = Math.max(0.6, Math.min(1, sq)); body.mesh.scale.y = body.mesh.scale.x * body.squash;
   };
   place(sun, 'sun', sun.distKm, false);
   place(moon, 'moon', moon.distKm, true);
@@ -752,7 +759,29 @@ function updateBodies(now, lst, phi) {
     const lL = moon.libL * DEG, lB = moon.libB * DEG; u.uLib.value.set(Math.cos(lB) * Math.sin(lL), Math.sin(lB), Math.cos(lB) * Math.cos(lL)); // libration: which point of the surface faces us
   }
   updatePlanets(jd, sp, cp, sL, cL);
+  moonGlow();
   bodies.moon.mesh.material.uniforms.uShine.value = Math.pow(1 - moon.illum, 1.5);   // earthshine: the Earth seen from the Moon is nearly full when the Moon is new
+}
+// At a wide field the Sun's true disc is only a few pixels, too small to show its surface, so it is drawn at least SUN_MIN_PX across the radius; zoom in and it is true size.
+// Next to the Moon (an eclipse) it is always true size, so what covers what stays right.
+const SUN_MIN_PX = 16;
+function sizeSun() {
+  const b = bodies.sun; if (!b.mesh.visible) return;
+  const f = innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2), near = b.dir.angleTo(bodies.moon.dir) < 4 * DEG;
+  b.shownRad = near ? b.rad : Math.max(b.rad, Math.atan(SUN_MIN_PX / f));
+  const r = BODY_R * Math.tan(b.shownRad); b.mesh.scale.set(r, r * (b.squash || 1), r);
+  if (!reduceMotion) b.mesh.userData.uTime.value = performance.now() / 1000;
+}
+// To the eye the Moon is dazzling, not a small grey disc: seen at a wide field it is brightened and wears a soft halo as strong as its lit fraction;
+// zoomed in (through a telescope) both fade away and the true surface shows.
+function moonGlow() {
+  const m = bodies.moon, u = m.mesh.material.uniforms, wide = Math.max(0, Math.min(1, (sky.cam.fov - 1.5) / 14)), lit = sky.moonData ? sky.moonData.illum : 0.5;
+  u.uBoost.value = 1 + 3.2 * wide;
+  if (!sky.moonHalo) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,250,235,.5)'); r.addColorStop(0.09, 'rgba(235,240,255,.38)'); r.addColorStop(0.3, 'rgba(180,200,255,.13)'); r.addColorStop(1, 'rgba(160,185,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+    sky.moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sky.scene.add(sky.moonHalo);
+  }
+  const h = sky.moonHalo; h.visible = m.mesh.visible && wide > 0; h.material.opacity = (0.12 + 0.88 * Math.pow(lit, 1.4)) * wide; h.position.copy(m.mesh.position).multiplyScalar(1.002); h.scale.setScalar(m.mesh.scale.x * 22);
 }
 function updateSkyStyle() {
   const g = sky.stars.geometry.attributes, rg = sky.rings.geometry.attributes;
@@ -838,11 +867,11 @@ function eqVec(ra, dec, d) { return [Math.cos(dec) * Math.cos(ra) * d, Math.sin(
   space.idx.forEach((i, k) => { const v = eqVec(S.ra[i], S.dec[i], S.d50[i]); p.set(v, k * 3); space.xyz.set(v, k * 3); });
   space.rings.geometry.setAttribute('position', space.stars.geometry.attributes.position);
 }
-// the Sun / Earth
-{
-  const sun = makePoints(1, starFrag);
-  const a = sun.geometry.attributes; a.size.array[0] = 22 * DPR; a.alpha.array[0] = 1; a.color.array.set([1, 0.93, 0.75]);
-  space.scene.add(sun);
+// the Sun / Earth: the Sun itself, held at the same size on screen however far away you are
+const spaceSun = makeSun(); space.scene.add(spaceSun);
+function sizeSpaceSun() {
+  spaceSun.scale.setScalar(13 * space.cam.position.length() * 2 * Math.tan(space.cam.fov * DEG / 2) / innerHeight);
+  if (!reduceMotion) spaceSun.userData.uTime.value = performance.now() / 1000;
 }
 // distance rings on the ecliptic plane + Earth transit zone
 const eclNormal = new THREE.Vector3(...eqVec(-Math.PI / 2, Math.PI / 2 - OBLIQ, 1)).normalize(); // ecliptic north pole: RA 18h, Dec +66.56
@@ -865,10 +894,16 @@ const shellMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   uniforms: { uCol: { value: new THREE.Color('#7fd6ff') } },
   vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
-  fragmentShader: `uniform vec3 uCol; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 2.5); gl_FragColor = vec4(uCol * 0.8, 0.015 + f*0.32); }`,
+  fragmentShader: `uniform vec3 uCol; varying vec3 vN; varying vec3 vV; void main(){ float e = 1.0 - abs(dot(vN, vV)); float f = pow(e, 2.5); gl_FragColor = vec4(uCol * 0.8 + vec3(0.25) * pow(e, 8.0), 0.008 + f * 0.26 + pow(e, 10.0) * 0.3); }`, // thin in the middle, bright at the limb: a hollow shell, not a disc
 });
 const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), shellMat);
 space.scene.add(shell);
+// Radio ripples: three faint wavefronts that keep leaving Earth and run out to the edge of the signal, so the bubble reads as something spreading (still with reduced motion).
+const ripples = [0, 1, 2].map(() => { const m = new THREE.Mesh(shell.geometry, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uCol: shellMat.uniforms.uCol, uA: { value: 0 } }, vertexShader: shellMat.vertexShader, fragmentShader: 'uniform vec3 uCol; uniform float uA; varying vec3 vN; varying vec3 vV; void main(){ float e = 1.0 - abs(dot(vN, vV)); gl_FragColor = vec4(uCol, uA * pow(e, 5.0)); }' })); m.visible = false; space.scene.add(m); return m; });
+function spreadRipples() {
+  const t = performance.now() / 5200;
+  ripples.forEach((m, k) => { const f = (t + k / 3) % 1; m.visible = shell.visible && !reduceMotion; if (m.visible) { m.scale.setScalar(Math.max(0.001, shell.scale.x * (0.06 + 0.94 * f))); m.material.uniforms.uA.value = 0.5 * Math.sin(Math.PI * f); } });
+}
 // beamed message: a line toward the target with a pulse
 const beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]), new THREE.LineBasicMaterial({ color: 0xffc978 }));
 const beamHead = makePoints(1, starFrag);
@@ -880,7 +915,7 @@ space.scene.add(beam, beamHead);
 // =====================================================================
 const solar = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.01, 4000), labels: [], earth: null };
 solar.scene.background = new THREE.Color('#03050b');
-solar.cam.position.set(0, 62, 22);
+solar.cam.position.set(0, 44, 46); // low enough that the orbits read as a disc in space, not as circles on a page
 solar.controls = new OrbitControls(solar.cam, renderer.domElement);
 solar.controls.enableDamping = true; solar.controls.minDistance = 0.4; solar.controls.maxDistance = 200; solar.controls.enabled = false;
 const PLANET_COL = { Mercury: 0xb5b1a8, Venus: 0xe8cf9a, Earth: 0x6fa8ff, Mars: 0xd8774f, Jupiter: 0xd9b48a, Saturn: 0xe3d3a1, Uranus: 0x9fd6e0, Neptune: 0x6f8cff };
@@ -888,7 +923,7 @@ const ecl = (p) => new THREE.Vector3(p[0], p[2], -p[1]); // ecliptic x,y,z (AU) 
 {
   const eg = solar.scene;
   const sunDot = makePoints(1, starFrag); const a = sunDot.geometry.attributes; a.size.array[0] = 18 * DPR; a.alpha.array[0] = 1; a.color.array.set([1, 0.93, 0.7]);
-  eg.add(sunDot);
+  eg.add(sunDot); solar.sunDot = sunDot;
   solar.dots = makePoints(PLANET_NAMES.length, starFrag);
   const da = solar.dots.geometry.attributes;
   PLANET_NAMES.forEach((n, k) => { const c = new THREE.Color(PLANET_COL[n]); da.color.array.set([c.r, c.g, c.b], k * 3); da.size.array[k] = (n === 'Earth' ? 14 : 10) * DPR; da.alpha.array[k] = 1; });
@@ -908,6 +943,30 @@ function solarSetRate(r) { solarResetClock(solarNow()); solar.clock.rate = r; do
 const fmtUTC = (ms) => new Date(ms).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
 const fmtLT = (m) => m < 90 ? `${m < 10 ? m.toFixed(1) : Math.round(m)} minutes` : `${(m / 60).toFixed(1)} hours`;
 let solarOrbitJd = null;
+// The globes, the Sun and the stars of the Planets view (orrery.js), built the first time the view is used.
+function orrery() {
+  if (solar.orrery) return solar.orrery;
+  const eps = 23.4393 * DEG, ce = Math.cos(eps), se = Math.sin(eps), sp = [], sc = [];
+  for (let i = 0; i < N; i++) if (S.vis[i]) { const u = unitVec(S.ra[i], S.dec[i]), y = u[1] * ce + u[2] * se, z = -u[1] * se + u[2] * ce, v = ecl([u[0], y, z]), b = Math.max(0.18, Math.min(1, (6.6 - S.mag[i]) / 5)); sp.push(v.x, v.y, v.z); sc.push(S.rgb[i * 3] * b, S.rgb[i * 3 + 1] * b, S.rgb[i * 3 + 2] * b); }
+  solar.orrery = makeOrrery({ scene: solar.scene, camera: solar.cam, controls: solar.controls, names: PLANET_NAMES, maps: GLOBE_MAPS, stars: { pos: new Float32Array(sp), col: new Float32Array(sc) }, reduceMotion });
+  solar.dots.visible = false; solar.sunDot.visible = false; solar.orbits.forEach((l) => { l.visible = false; });
+  fetch('data/coast.json').then((r) => r.json()).then((d) => { const u = solar.orrery.globes.Earth.uni; u.uMap.value = earthTexture(d); u.uHas.value = 1; }).catch(() => {});
+  return solar.orrery;
+}
+// Tap a globe to fly to it (its card opens); tap empty space to come back.
+{
+  let down = null;
+  renderer.domElement.addEventListener('pointerdown', (e) => { down = view === 'solar' ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (!down || view !== 'solar' || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || performance.now() - down.t > 700) { down = null; return; }
+    down = null; solarFocus(orrery().pick(e.clientX, e.clientY));
+  });
+}
+function solarFocus(name) {
+  const o = orrery(); if (!name && !o.focused) return; o.flyTo(name);
+  if (!name) { $('info').classList.remove('on'); return; }
+  if (name === 'Sun') showBody('sun'); else { const q = sky.planets.data && sky.planets.data.find((x) => x.name === name); if (q) showPlanet(q); else $('info').classList.remove('on'); }
+}
 function updateSolar(full = true) { // positions every frame; orbit lines and the text a few times a second (orbits shift only ~0.003 AU per century)
   const ms = solarNow(), jd = julianDate(new Date(ms)), P = planetPositions(jd);
   const pos = solar.dots.geometry.attributes.position.array;
@@ -915,10 +974,11 @@ function updateSolar(full = true) { // positions every frame; orbit lines and th
   const redraw = solarOrbitJd == null || Math.abs(jd - solarOrbitJd) > 3650;
   PLANET_NAMES.forEach((n, k) => {
     const v = ecl(P[n].xyz); pos.set([v.x, v.y, v.z], k * 3); solar.pos[n] = v;
-    if (redraw) solar.orbits[k].geometry.setFromPoints(P[n].orbit(240).map(ecl));
+    if (redraw) { const op = P[n].orbit(240).map(ecl); solar.orbits[k].geometry.setFromPoints(op); orrery().setOrbit(n, op); }
   });
   if (redraw) solarOrbitJd = jd;
   solar.dots.geometry.attributes.position.needsUpdate = true;
+  orrery().update(solar.pos);
   // the signal ring: a circle of radius c * (time since sent), centred where Earth was, in the ecliptic plane
   const sg = solar.signal, ring = solar.signalRing;
   if (sg) {
@@ -1727,6 +1787,8 @@ function azAlt(i) { const p = sky.stars.geometry.attributes.position.array, x = 
 const COMPASS8 = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 // "Show me in the sky": turn the sky view smoothly to a star, mark it with a pulsing ring and say where it is. Resolves true when the star is above the horizon.
 let skyFly = 0;
+// the next animation frame, or a tenth of a second later where the browser holds frames back, so that a turn always finishes
+const nextFrame = (fn) => { let done = false; const go = () => { if (!done) { done = true; fn(); } }; requestAnimationFrame(go); setTimeout(go, 100); };
 function skyNote(text) { document.querySelector('.skynote')?.remove(); const n = document.createElement('div'); n.className = 'skynote'; n.setAttribute('role', 'status'); n.textContent = text; document.body.appendChild(n); setTimeout(() => n.remove(), Math.max(5200, text.length * 85)); }
 async function showInSky(i) {
   document.getElementById('info')?.classList.remove('on'); $('settings')?.classList.remove('open');
@@ -1734,7 +1796,8 @@ async function showInSky(i) {
   selected = i; placeMarker();
   const a = azAlt(i), up = a.alt > 0, y0 = yaw, p0 = pitch, ty = a.az * DEG, tp = (up ? Math.max(6, Math.min(70, a.alt)) : 6) * DEG;
   const dy = ((ty - y0) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI, id = ++skyFly, T = reduceMotion ? 1 : Math.min(2200, 700 + Math.abs(dy) * 520), t0 = performance.now();
-  await new Promise((res) => { const step = () => { if (id !== skyFly) return res(); const k = Math.min(1, (performance.now() - t0) / T), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; yaw = y0 + dy * e; pitch = p0 + (tp - p0) * e; applySkyCam(); placeMarker(); if (k < 1) requestAnimationFrame(step); else res(); }; step(); });
+  await new Promise((res) => { const step = () => { if (id !== skyFly) return res(); const k = Math.min(1, (performance.now() - t0) / T), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; yaw = y0 + dy * e; pitch = p0 + (tp - p0) * e; applySkyCam(); placeMarker(); if (k < 1) nextFrame(step); else res(); }; step(); });
+  if (!skyDate && up && a.alt >= MIN_ALT && i === dailyPick().i) patch('look', nightOf(Date.now(), lon)); // you turned the sky to tonight's star while it is really up
   const dir = COMPASS8[Math.round(a.az / 45) % 8];
   skyNote(up ? `${S.name[i]} is ${Math.round(a.alt)}° above your horizon, toward the ${dir}${skyDate ? ' (on that night)' : ''}.` : `${S.name[i]} is below your horizon ${skyDate ? 'on that night' : 'right now'}, toward the ${dir}. ${skyDate ? 'Try another time of night to see it.' : whenToLook(i)}`);
   if (up && !reduceMotion) { const p = starOnScreen(i); if (p) { const r = document.createElement('div'); r.className = 'skyping'; r.style.left = p.x + 'px'; r.style.top = p.y + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 3400); } }
@@ -1776,16 +1839,32 @@ function whenToLook(i, ms = Date.now()) { // exact times, from the real position
   return `Look for it at ${clockWord(nl.start, ms)}: it comes up in the ${compassOf(nl.startAz)}, is highest around ${fmtClock(nl.peak, lon)} (${hi}), and is gone by ${fmtClock(nl.end, lon)}.`;
 }
 function altAzNow(i, ms) { const e = eqOfDate(S.ra[i], S.dec[i], ms); return altAz(e, ms, lat, lon); }
+// The star's height through tonight's dark hours, drawn as a small curve: the stretch above MIN_ALT is shaded, so "when to look" can be seen at a glance.
+function nightCurve(i, win) {
+  const W = 300, H = 74, e = eqOfDate(S.ra[i], S.dec[i], (win.start + win.end) / 2), pts = []; let nowX = null;
+  const x = (t) => 6 + ((t - win.start) / (win.end - win.start)) * (W - 12), top = Math.max(30, ...[0, 0.25, 0.5, 0.75, 1].map((f) => altAz(e, win.start + f * (win.end - win.start), lat, lon).alt + 4)), y = (a) => H - 14 - (Math.max(0, Math.min(top, a)) / top) * (H - 22); // scaled to how high this star gets, so the rise and fall can be seen
+  for (let t = win.start; t <= win.end + 1; t += 10 * 60000) pts.push([x(Math.min(t, win.end)), y(altAz(e, t, lat, lon).alt), altAz(e, t, lat, lon).alt]);
+  const now = Date.now(); if (now >= win.start && now <= win.end) nowX = x(now);
+  const line = pts.map((q, k) => (k ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' '), up = pts.filter((q) => q[2] >= MIN_ALT);
+  const shade = up.length > 1 ? 'M' + up[0][0].toFixed(1) + ' ' + y(MIN_ALT).toFixed(1) + ' ' + up.map((q) => 'L' + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ') + ' L' + up[up.length - 1][0].toFixed(1) + ' ' + y(MIN_ALT).toFixed(1) + ' Z' : '';
+  return `<svg class="nightcurve" viewBox="0 0 ${W} ${H}" role="img" aria-label="How high ${escHtml(S.name[i])} climbs tonight, from ${fmtClock(win.start, lon)} to ${fmtClock(win.end, lon)}"><line x1="6" x2="${W - 6}" y1="${y(MIN_ALT).toFixed(1)}" y2="${y(MIN_ALT).toFixed(1)}" class="hz"/>${shade ? `<path d="${shade}" class="up"/>` : ''}<path d="${line}" class="ln" pathLength="1"/>${nowX != null ? `<line x1="${nowX.toFixed(1)}" x2="${nowX.toFixed(1)}" y1="6" y2="${H - 14}" class="now"/>` : ''}<text x="6" y="${H - 2}">${fmtClock(win.start, lon)}</text><text x="${W - 6}" y="${H - 2}" text-anchor="end">${fmtClock(win.end, lon)}</text></svg>`;
+}
+const crewLooks = () => { try { return JSON.parse(localStorage.getItem('heard-us-crew')).looks || []; } catch (_) { return []; } };
+async function shareTonight(i) { // one line a friend can use: when and where to look, with the link
+  const nl = nextLook(S.ra[i], S.dec[i], lat, lon, Date.now(), 40), text = tonightLine(S.name[i], nl, lon, Date.now()) + ' Who has heard us?', url = publicBase(location.origin + location.pathname);
+  if (navigator.share) { try { await navigator.share({ title: 'Star of the day', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text + ' ' + url); toast('Copied: ' + text); } catch (_) { window.prompt('Copy this and send it:', text + ' ' + url); }
+}
 function showDaily() {
   const pick = dailyPick(), i = pick.i, d = S.d50[i], now = nowYear(), reachedUpTo = now - d; // broadcasts aired up to this year have passed the star
   showInfo(i);
   const last = [...BROADCASTS].reverse().find((b) => b[0] <= reachedUpTo), next = BROADCASTS.find((b) => b[0] > reachedUpTo);
   const story = `<h3>Star of the day</h3><p class="explain"><b>${S.name[i]}</b>, ${d.toFixed(d < 20 ? 1 : 0)} light-years away. ${reachedUpTo >= BROADCASTS[0][0] ? `Broadcasts sent up to the year <b>${Math.floor(reachedUpTo)}</b> have passed it.` : 'No TV broadcast has reached it yet, because the first one left Earth in 1936.'} ${last ? `The most recent on our short list is ${last[1]} (${Math.floor(last[0])}), which passed it in ${Math.floor(last[0] + d)}.` : 'Nothing on our short list has got there yet.'} ${next ? `${next[1][0].toUpperCase() + next[1].slice(1)} (${Math.floor(next[0])}) arrives in ${Math.floor(next[0] + d)}.` : ''}${S.planets[i].length ? ` It has ${S.planets[i].length === 1 ? 'a known planet' : S.planets[i].length + ' known planets'}.` : ''}${S.etz[i] ? ' From there, Earth can be seen crossing the Sun.' : ''}</p>`;
   const why = pick.win.polar === 'day' ? 'The sky does not get properly dark where you are at this time of year, so this is simply the star that is highest around midnight.' : `Picked from the named stars for being up longest after dark tonight where you are: ${Math.floor(pick.minutes / 60)} h ${pick.minutes % 60 ? (pick.minutes % 60) + ' min' : ''} above ${MIN_ALT}°, between ${fmtClock(pick.win.start, lon)} and ${fmtClock(pick.win.end, lon)}. A different star every night, and none comes round again within six months.`;
-  const info = $('info'), close = info.querySelector('.close'); close.insertAdjacentHTML('afterend', story + `<p class="explain look"><b>When to look.</b> ${escHtml(whenToLook(i))} <span class="muted">${escHtml(why)}</span></p>`);
+  const info = $('info'), close = info.querySelector('.close'); close.insertAdjacentHTML('afterend', story + `<p class="explain look"><b>When to look.</b> ${escHtml(whenToLook(i))} <span class="muted">${escHtml(why)}</span></p>${pick.win.polar === 'day' ? '' : nightCurve(i, pick.win)}<p class="explain" id="lookLine">${(() => { const run = lookStreak(crewLooks(), nightOf(Date.now(), lon)); return run >= 2 ? `You have looked for the star of the day ${run} nights in a row. Look again tonight to keep it going.` : run === 1 ? 'You looked for the star of the day last night. Look again tonight to start a streak.' : 'Turn the sky to it while it is up and tonight counts as a look: it earns a patch in the crew log.'; })()}</p><p><button class="linkbtn" id="dailyShare" data-share="${i}">Send tonight's star to a friend</button></p>`);
   if (view === 'sky') { const a = azAlt(i); if (a.alt > 0) { yaw = a.az * DEG; pitch = Math.max(5, Math.min(70, a.alt)) * DEG; applySkyCam(); } }
 }
-document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') showDaily(); });
+document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') showDaily(); else if (e.target && e.target.dataset && e.target.dataset.share != null) shareTonight(+e.target.dataset.share); });
 
 // ---------- a message to a star: a keepsake card only. NOTHING is transmitted; the card says when a real message sent today would arrive ----------
 function msgBox(i, occId = null, dateText = '') {
@@ -1793,7 +1872,7 @@ function msgBox(i, occId = null, dateText = '') {
   const d = S.d50[i], year = Math.floor(nowYear() + d), lo = Math.floor(nowYear() + (S.d16[i] || d)), hi = Math.ceil(nowYear() + (S.d84[i] || d));
   const box = document.createElement('div'); box.id = 'msgBox';
   box.innerHTML = `<div class="card glass" role="dialog" aria-modal="true" aria-label="Message to a star"><h2>A message to ${escHtml(S.name[i])}</h2>
-    <p>Write a few words and watch them travel to the star. Nothing is transmitted: at the end you can save a card (a picture) saying when a real radio message sent today would get there, <b>around ${year}</b>.</p>
+    <p>Write a few words and watch them travel to the star. Nothing is transmitted: at the end you can save a card (a picture) saying when a real radio message sent today would get there, <b>around ${year}</b>. You can also share a link that plays your message for someone else: the words travel inside the link itself, not to any server.</p>
     <div class="occ" role="group" aria-label="What is it for?">${OCC.map((o, k) => `<button type="button" data-o="${k}" aria-pressed="${k === first}">${o.label}</button>`).join('')}</div><div class="sug" id="msgSug"></div><input id="msgTo" maxlength="24" placeholder="For (a name, if you like)" aria-label="Who the message is for" autocomplete="off"><textarea maxlength="140" rows="3" placeholder="Hello from Earth…" aria-label="Your message"></textarea><div class="muted fine"><span id="msgN">0</span>/140</div>
     <div class="row"><button data-a="x">Cancel</button><button class="go" data-a="go">Send it on its way</button></div></div>`;
   document.body.appendChild(box); const ta = box.querySelector('textarea'); ta.focus();
@@ -1810,11 +1889,38 @@ function starOnScreen(i) { // where a star is on the screen now (even when it is
   else return null;
   const flip = p.z > 1 ? -1 : 1; return { x: innerWidth / 2 + flip * p.x * innerWidth / 2, y: innerHeight / 2 - flip * p.y * innerHeight / 2 };
 }
-async function startFlight(i, text, to, year, lo, hi) {
+async function startFlight(i, text, to, year, lo, hi, received = false) {
   await cardFonts();
   const T = S.teff[i], rgb = T > 0 ? tempToRGB(T) : [1, 0.93, 0.8], pos = [], col = [], mag = []; // the real star field, so the trip passes the same stars the sky shows
   for (let k = 0; k < N; k++) if (S.vis[k]) { pos.push(...unitVec(S.ra[k], S.dec[k])); col.push(S.rgb[k * 3], S.rgb[k * 3 + 1], S.rgb[k * 3 + 2]); mag.push(S.mag[k]); }
-  playFlight({ name: S.name[i], text, to, ly: S.d50[i], year, rgb, field: { pos: new Float32Array(pos), col: new Float32Array(col), mag: new Float32Array(mag) }, aim: unitVec(S.ra[i], S.dec[i]), reduceMotion, onSave: () => msgCard(i, text, year, lo, hi, to) });
+  playFlight({ name: S.name[i], text, to, ly: S.d50[i], year, rgb, field: { pos: new Float32Array(pos), col: new Float32Array(col), mag: new Float32Array(mag) }, aim: unitVec(S.ra[i], S.dec[i]), reduceMotion, received, onSave: () => msgCard(i, text, year, lo, hi, to), onLink: () => shareMessage(i, text, to), onReply: () => { document.querySelector('#flight [data-a=close]')?.click(); msgBox(i); }, onClose: () => { if (received && decodeMessage(location.hash)) history.replaceState(null, '', location.pathname + location.search); } });
+}
+// Share a message as a link (share.js): the browser's own share sheet where there is one, otherwise the clipboard.
+async function shareMessage(i, text, to) {
+  const url = shareUrl(publicBase(location.href), { star: S.name[i], text, to }), title = 'Who has heard us?', say = `A message to ${S.name[i]}${to ? ', for ' + to : ''}`;
+  if (navigator.share) { try { await navigator.share({ title, text: say, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(url); toast('Link copied. Whoever opens it sees your message travel to ' + S.name[i] + '.'); } catch (_) { window.prompt('Copy this link and send it:', url); }
+}
+// Opening such a link: a short welcome, then the same film.
+function openShared() {
+  const m = decodeMessage(location.hash); if (!m) return false;
+  const i = S.name.indexOf(m.star); if (i < 0) { toast('That message is for a star this sky does not know.'); return true; }
+  const d = S.d50[i], year = Math.floor(nowYear() + d), lo = Math.floor(nowYear() + (S.d16[i] || d)), hi = Math.ceil(nowYear() + (S.d84[i] || d)), box = document.createElement('div'); box.id = 'msgBox';
+  box.innerHTML = `<div class="card glass" role="dialog" aria-modal="true" aria-label="A message for you"><h2>${m.to ? 'For ' + escHtml(m.to) : 'A message for you'}</h2><p>Someone wrote to <b>${escHtml(S.name[i])}</b>, ${d.toFixed(d < 20 ? 1 : 0)} light-years away, and sent it to you as a link. Watch it travel.</p><div class="row"><button data-a="x">Not now</button><button class="go" data-a="go">Open it</button></div></div>`;
+  document.body.appendChild(box); box.querySelector('.go').focus();
+  box.addEventListener('click', async (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x' || e.target === box) box.remove(); else if (a === 'go') { box.remove(); await startFlight(i, m.text, m.to, year, lo, hi, true); } });
+  return true;
+}
+// A star on the keepsake card: a glowing ball with fine, bright granulation and a soft rim (the film's star, painted in 2D).
+function drawStarDisc(g, cx, cy, R, rgb) {
+  const c = (k, a = 1) => `rgba(${Math.round(255 * Math.min(1, rgb[0] * k))},${Math.round(255 * Math.min(1, rgb[1] * k))},${Math.round(255 * Math.min(1, rgb[2] * k))},${a})`;
+  const halo = g.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 1.7); halo.addColorStop(0, c(1, 0.34)); halo.addColorStop(1, c(1, 0)); g.fillStyle = halo; g.beginPath(); g.arc(cx, cy, R * 1.7, 0, 7); g.fill();
+  g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 7); g.clip();
+  const body = g.createRadialGradient(cx - R * 0.15, cy - R * 0.2, R * 0.1, cx, cy, R); body.addColorStop(0, c(1.12)); body.addColorStop(0.7, c(0.95)); body.addColorStop(1, c(0.62)); g.fillStyle = body; g.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 2600; k++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * R, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d, r = 5 + rnd() * 16; g.fillStyle = rnd() < 0.5 ? `rgba(255,255,255,${0.04 + rnd() * 0.05})` : c(0.7, 0.05 + rnd() * 0.05); g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  const rim = g.createRadialGradient(cx, cy, R * 0.82, cx, cy, R); rim.addColorStop(0, c(0.6, 0)); rim.addColorStop(1, c(0.5, 0.35)); g.fillStyle = rim; g.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  g.restore();
 }
 async function msgCard(i, text, year, lo, hi, to = '') {
   await cardFonts();
@@ -1822,20 +1928,34 @@ async function msgCard(i, text, year, lo, hi, to = '') {
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 420; k++) { g.fillStyle = `rgba(232,236,247,${0.25 + rnd() * 0.6})`; g.beginPath(); g.arc(rnd() * W, rnd() * Hh, rnd() * 1.6 + 0.3, 0, 7); g.fill(); }
   const serif = 'Fraunces, Georgia, serif', sans = 'Nunito, system-ui, sans-serif', cx = W / 2; g.textAlign = 'center';
   const wrap = (txt, y, maxW, lh) => { let line = ''; for (const w of txt.split(' ')) { if (g.measureText(line + w).width > maxW && line) { g.fillText(line.trim(), cx, y); y += lh; line = ''; } line += w + ' '; } g.fillText(line.trim(), cx, y); return y + lh; };
-  g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText(to ? `A MESSAGE FOR ${to.toUpperCase()}, TO` : 'A MESSAGE TO', cx, 130);
-  g.fillStyle = '#e8ecf7'; g.font = `400 84px ${serif}`; g.fillText(S.name[i], cx, 235);
-  g.fillStyle = '#8d97b5'; g.font = `400 32px ${sans}`; g.fillText(`${S.d50[i].toFixed(S.d50[i] < 100 ? 1 : 0)} light-years away`, cx, 295);
-  g.fillStyle = '#e8ecf7'; g.font = `italic 400 54px ${serif}`; wrap(text, 520, 860, 76);
-  g.fillStyle = '#8d97b5'; g.font = `400 32px ${sans}`; g.fillText('would arrive around', cx, 930);
-  g.fillStyle = '#7fd6ff'; g.font = `400 170px ${serif}`; g.fillText(String(year), cx, 1090);
-  g.fillStyle = '#8d97b5'; g.font = `400 26px ${sans}`; g.fillText(`(between ${lo} and ${hi}, given the uncertainty in the distance)`, cx, 1145);
-  g.fillText('A keepsake: nothing was sent. Passed, not necessarily heard.', cx, 1230);
+  g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText(to ? `A MESSAGE FOR ${to.toUpperCase()}, TO` : 'A MESSAGE TO', cx, 105);
+  g.fillStyle = '#e8ecf7'; g.font = `400 78px ${serif}`; g.fillText(S.name[i], cx, 195);
+  g.fillStyle = '#8d97b5'; g.font = `400 30px ${sans}`; g.fillText(`${S.d50[i].toFixed(S.d50[i] < 100 ? 1 : 0)} light-years away`, cx, 247);
+  // the star itself, with the words written on it as the film ends
+  const T = S.teff[i], c0 = T > 0 ? tempToRGB(T) : [1, 0.93, 0.8], lum = (c0[0] + c0[1] + c0[2]) / 3, rgb = c0.map((v) => Math.max(0, Math.min(1, lum + (v - lum) * 2.1))), R = 285, sy = 600;
+  drawStarDisc(g, cx, sy, R, rgb);
+  const ink = '#1c0e04'; let fs = 62, lines = []; for (; fs >= 28; fs -= 2) { g.font = `italic 400 ${fs}px ${serif}`; lines = wrapLines((x) => g.measureText(x).width, text, R * 1.22); if (lines.length * fs * 1.28 <= R * 1.2) break; }
+  g.font = `italic 400 ${fs}px ${serif}`; g.fillStyle = ink; const y0 = sy - ((lines.length - 1) * fs * 1.28) / 2 + fs * 0.3; lines.forEach((ln, k) => g.fillText(ln, cx, y0 + k * fs * 1.28));
+  g.fillStyle = '#8d97b5'; g.font = `400 30px ${sans}`; g.fillText('would arrive around', cx, 1012);
+  g.fillStyle = '#7fd6ff'; g.font = `400 140px ${serif}`; g.fillText(String(year), cx, 1150);
+  g.fillStyle = '#8d97b5'; g.font = `400 24px ${sans}`; if (hi > lo) g.fillText(`(between ${lo} and ${hi}, given the uncertainty in the distance)`, cx, 1200);
+  g.fillText('A keepsake: nothing was sent. Reached, not necessarily heard.', cx, 1250);
   g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + location.host, cx, 1295);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png')), file = new File([blob], 'message-to-a-star.png', { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Who has heard us?', text: `A message to ${S.name[i]} would arrive around ${year}.` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 document.addEventListener('click', (e) => { if (e.target && e.target.id === 'msgOpen' && selected != null) msgBox(selected); });
+
+// ---------- arriving: the view starts low on the horizon and lifts into the stars (not in test mode, not with reduced motion; any touch takes over) ----------
+setTimeout(() => {
+  if (DRIVE || reduceMotion || view !== 'sky' || /^#m=/.test(location.hash)) return;
+  const to = pitch, from = 2 * DEG, T = 3600; let t0 = null, stop = false;
+  const end = () => { stop = true; for (const ev of ['pointerdown', 'wheel', 'keydown']) removeEventListener(ev, end, true); };
+  for (const ev of ['pointerdown', 'wheel', 'keydown']) addEventListener(ev, end, true);
+  const step = (now) => { if (stop || view !== 'sky') return end(); if (t0 === null) t0 = now; const k = Math.min(1, (now - t0) / T), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; pitch = from + (to - from) * e; applySkyCam(); if (k < 1) requestAnimationFrame(step); else end(); };
+  pitch = from; applySkyCam(); requestAnimationFrame(step);
+}, 0);
 
 // ---------- an occasional shooting star across the sky view (never in test mode, never with reduced motion) ----------
 setTimeout(() => { if (DRIVE || reduceMotion) return; // after the module has finished loading, when DRIVE exists
@@ -1921,7 +2041,7 @@ function drawLabels() {
   const sx = () => (v3.x + 1) / 2 * innerWidth, sy = () => (1 - v3.y) / 2 * innerHeight;
   if (view === 'sky') {
     const pos = sky.stars.geometry.attributes.position.array, re = sky.stars.geometry.attributes.reached.array;
-    for (const k of ['sun', 'moon']) { const b = bodies[k]; if (!b.mesh.visible) continue; v3.copy(b.mesh.position).project(sky.cam); if (onScreen()) put(sx(), sy() - 8, k === 'sun' ? 'Sun' : 'Moon', 'reached'); }
+    for (const k of ['sun', 'moon']) { const b = bodies[k]; if (!b.mesh.visible) continue; v3.copy(b.mesh.position).project(sky.cam); if (onScreen()) put(sx(), sy() - 8 - (b.shownRad || b.rad) * (innerHeight / 2 / Math.tan(sky.cam.fov * DEG / 2)), k === 'sun' ? 'Sun' : 'Moon', 'reached'); }
     for (const pl of sky.planets.shown) { v3.copy(pl.v).project(sky.cam); if (onScreen()) put(sx(), sy() - 9, pl.name, 'planet'); }
     for (const q of sky.comets.shown.slice(0, 8)) { v3.copy(q.v).project(sky.cam); if (onScreen()) put(sx(), sy() - 12, q.name.replace(/\s*\(.*\)/, ''), 'planet'); }
     for (const c of compass) { v3.copy(c.v).project(sky.cam); if (onScreen()) put(sx() - 4, sy() - 12, c.t, 'compass'); }
@@ -1937,7 +2057,7 @@ function drawLabels() {
     }
   } else if (view === 'solar') {
     v3.set(0, 0, 0).project(solar.cam); if (onScreen()) put(sx(), sy(), 'Sun', 'home');
-    for (const n of PLANET_NAMES) { v3.copy(solar.pos[n]).project(solar.cam); if (onScreen()) put(sx(), sy(), n, n === 'Earth' ? 'reached' : ''); }
+    for (const n of PLANET_NAMES) { v3.copy(solar.pos[n]).project(solar.cam); const r = solar.orrery ? solar.orrery.globes[n].px : 0, f = solar.orrery && solar.orrery.focused === n; if (onScreen()) put(sx() + (f ? 0 : Math.max(0, r - 4)), sy() + (f ? r + 14 : 0), n, n === 'Earth' ? 'reached' : ''); } // beside the globe, or under the one in focus
     for (const r of solar.rings) { v3.copy(r.v).project(solar.cam); if (onScreen()) put(sx(), sy(), `${r.h} light-hour${r.h > 1 ? 's' : ''}`, 'ring'); }
   } else {
     v3.set(0, 0, 0).project(space.cam);
@@ -2015,7 +2135,7 @@ function frame() {
       if (spaceYear >= end) { playing = false; $('play').textContent = 'Play'; if (race.on) raceDone(); }
       refresh(); if (race.on || race.hudUntil) raceHud();
     } else if (race.hudUntil) raceHud();
-    space.controls.update();
+    space.controls.update(); spreadRipples(); sizeSpaceSun();
     if (NO_BLOOM) renderer.render(space.scene, space.cam); else space.composer.render();
   } else if (view === 'solar') {
     solar.controls.update();
@@ -2027,6 +2147,7 @@ function frame() {
     if (performance.now() - lastSkyUpdate > 30000) { updateSkyPositions(); updateWhere(); placeMarker(); lastSkyUpdate = performance.now(); } // the sky turns
     const camDir = new THREE.Vector3(); sky.cam.getWorldDirection(camDir);
     starTiles.update(camDir, sky.cam.fov * DEG, sky.cam.aspect, celestial.matrix, Math.min(magLimitForFov(sky.cam.fov), sky.limMag + 0.5));
+    sizeSun();
     if (NO_BLOOM) renderer.render(sky.scene, sky.cam); else sky.composer.render();
   }
   drawLabels();
@@ -2034,5 +2155,6 @@ function frame() {
 }
 // debug: ?drive renders on a timer, for automated checks in a background page where animation frames don't fire
 const DRIVE = new URLSearchParams(location.search).has('drive');
-if (DRIVE) { setInterval(frame, 120); window.__heard = { dailyPick, whenToLook, dailyPool, showDaily, showBody, showPlanet, showYourDay, coast, setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
+if (DRIVE) { setInterval(frame, 120); window.__heard = { solarFocus, orrery, openShared, shareMessage, shareTonight, msgCard, dailyPick, whenToLook, dailyPool, showDaily, showBody, showPlanet, showYourDay, coast, setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();
+openShared(); // a link that carries a message to a star plays it here
