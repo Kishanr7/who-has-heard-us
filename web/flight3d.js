@@ -81,7 +81,7 @@ function makeEnvelope(textures) {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.01, 10, 36), sealM); ring.position.z = 0.012; seal.add(ring); pivot.add(seal); // (the seal turns with the flap)
   const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.1), new THREE.MeshBasicMaterial({ map: canvasTex(64, 64, (g) => { g.fillStyle = 'rgba(255,214,150,.9)'; star5(g, 32, 34, 26); g.fill(); }), transparent: true, depthWrite: false })); mark.rotation.x = -Math.PI / 2; mark.position.y = 0.0125; seal.add(mark);
   mats.push(mark.material, flapIn.material);
-  return { grp, pivot, letter, seal, mats, setFlap: (k) => { pivot.rotation.x = lerp(-1.06 * Math.PI, 0, k); }, setOpacity: (a) => mats.forEach((m) => { m.transparent = a < 1; m.opacity = a; }) };
+  return { grp, pivot, letter, seal, mats, setFlap: (k) => { pivot.rotation.x = lerp(-1.06 * Math.PI, 0, k); }, setOpacity: (a) => mats.forEach((m) => { if (m === letter.material) return; m.transparent = a < 1; m.opacity = a; }) }; // (the letter fades on its own, as it flies to the star)
 }
 
 export function playFlight(o) {
@@ -154,7 +154,7 @@ export function playFlight(o) {
     const sc = new THREE.Color(rgb[0], rgb[1], rgb[2]), starGroup = new THREE.Group(); starGroup.position.set(0, 0, -DW); scene.add(starGroup); const uCol = { value: new THREE.Vector3(rgb[0], rgb[1], rgb[2]) };
     const starMat = new THREE.ShaderMaterial({ uniforms: { uCol, uTime: uT }, vertexShader: 'varying vec3 vObj, vW, vN; void main(){ vObj=position; vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: `${NOISE} uniform vec3 uCol; uniform float uTime; varying vec3 vObj, vW, vN;
       void main(){ vec3 n=normalize(vN), V=normalize(cameraPosition-vW), o=normalize(vObj); float mu=max(dot(n,V),0.); vec3 q=o*3.2; float w=fbm(q+vec3(uTime*.04)); float g=fbm(q*2.4+w*1.6+vec3(0.,uTime*.06,0.)); float spots=smoothstep(.62,.7,fbm(o*2.1+7.));
-        float limb=pow(mu,.6); vec3 tint=pow(uCol,vec3(1.35)); vec3 c=mix(tint*.7,tint*1.5,g)*(.5+.75*limb); c*=1.-.4*spots; c+=tint*pow(1.-mu,3.)*.3; gl_FragColor=vec4(c*.62,1.); }` });
+        float limb=pow(mu,.6); vec3 tint=pow(uCol,vec3(1.35)); float white=min(uCol.r,min(uCol.g,uCol.b))/max(max(uCol.r,max(uCol.g,uCol.b)),.001); /* white-hot stars show fine bright granulation and no dark patches, so they do not look like a moon */ float fine=fbm(q*7.+w*2.5+vec3(0.,uTime*.12,0.)); float gr=mix(g,fine,.55*white+.15); tint=mix(tint,tint*vec3(.82,.93,1.12),white); vec3 c=mix(tint*mix(.7,.8,white),tint*mix(1.5,1.55,white),smoothstep(.3,.8,gr))*(.58+.7*limb); c*=1.-.4*spots*(1.-.9*white); c+=normalize(uCol+.05)*pow(1.-mu,2.5)*.34*(.4+.6*white); gl_FragColor=vec4(c*.62,1.); }` });
     const starBall = new THREE.Mesh(new THREE.SphereGeometry(R_STAR, 96, 64), starMat); starGroup.add(starBall);
     const gt = glowTexture(), glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, color: sc, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); glow.scale.setScalar(R_STAR * 9); starGroup.add(glow);
     const glow2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 })); glow2.scale.setScalar(R_STAR * 3.2); starGroup.add(glow2);
@@ -204,8 +204,9 @@ export function playFlight(o) {
       const tilt = (1 - kFlip) * (1 - kArr) * 0.18; env.grp.rotateY(tilt * Math.sin(Math.min(1, t) * 1.2)); env.grp.rotateX(-0.07 * (1 - kLay)); env.grp.position.set(0, bob * (1 - kLay), 0); env.grp.scale.setScalar(lerp(0.35, 1, born)); env.setOpacity(born < 1 ? Math.max(0.01, born) : 1);
       const out = ease(seg(t, sched.arrive + 0.55, sched.arrive + TIMES.arrive + 0.15)), fly = ease(seg(t, sched.print, sched.print + Math.min(1.0, printSeconds(text.length) * 0.55)));
       if (t >= sched.arrive + 0.55) { env.letter.position.set(0, lerp(0, 0.78, out), lerp(0, 0.1, out)); }
-      if (fly > 0) { const dz = (dEnv - R_STAR - 1.4) * fly; env.letter.position.set(0, lerp(0.78, 0.35, fly), 0.1 - dz); env.letter.scale.setScalar(1 - 0.35 * fly); env.letter.material.opacity = 1 - clamp01((fly - 0.7) / 0.3); env.letter.material.transparent = true; } else { env.letter.scale.setScalar(1); env.letter.material.opacity = 1; env.letter.material.transparent = false; }
-      const fade = ease(seg(t, sched.print + 0.15, sched.print + 0.7)); env.grp.visible = fade < 1; if (fade > 0) { env.grp.position.y -= fade * 0.9; env.grp.position.z += fade * 1.5; env.setOpacity(1 - fade); }
+      if (fly > 0) { const dz = (dEnv - R_STAR - 1.4) * fly; env.letter.position.set(0, lerp(0.78, 0.35, fly), 0.1 - dz); env.letter.scale.setScalar(1 - 0.35 * fly); env.letter.material.opacity = 1 - clamp01((fly - 0.7) / 0.3); env.letter.material.transparent = true; env.letter.visible = env.letter.material.opacity > 0.02; } else { env.letter.visible = true; env.letter.scale.setScalar(1); env.letter.material.opacity = 1; env.letter.material.transparent = false; }
+      // (the envelope is gone a little early, so no pale ghost of it hangs under the star)
+      const fade = ease(seg(t, sched.print + 0.1, sched.print + 0.45)); env.grp.visible = fade < 0.85; if (fade > 0) { env.grp.position.y -= fade * 0.9; env.grp.position.z += fade * 1.5; env.setOpacity(1 - fade); }
       trail.material.opacity = (calm ? 0.12 : 0.28) * Math.min(1, warp * 1.6); trail.scale.setScalar(1.2 + warp * 1.0); trail.position.set(0, 0, 0.4);
       // the cameras: face-on while it is made, then swinging round behind it, then in close to the star as the envelope opens
       const kg = ease(seg(t, sched.launch - 0.1, sched.launch + 1.0)), kc = ease(seg(t, sched.launch + 0.5, sched.launch + 2.5)), ka = ease(seg(t, sched.arrive - 0.2, sched.arrive + 1.1)), kp = ease(seg(t, sched.print, sched.done));
