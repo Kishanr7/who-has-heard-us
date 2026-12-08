@@ -10,13 +10,16 @@ import { precessionMatrix, applyMat, unitVec, julianDate, refractionDeg, airmass
 import { StarTiles, magLimitForFov, teffFromBprp, tempToRGB } from './tiles.js';
 import { makeGlow } from './glow.js';
 import { renderBall } from './starball.js';
+import { createFlightSound } from './flight-sound.js';
 import { playFlight } from './flight3d.js';
 import { makeOrrery, earthTexture } from './orrery.js';
 import { makeSun } from './sun.js';
 import { wrapLines } from './flight.js';
+import { dateToYear, replyRadius, loadCatalogue } from './signal.js';
+import { initDatePicker, momentLabel } from './date-picker.js';
 import { OCCASIONS, datedOccasions } from './occasions.js';
 import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, compass as compassOf, eqOfDate, altAz, tonightLine, MIN_ALT } from './nightwatch.js';
-import { encodeMessage, shareUrl, publicBase, decodeMessage } from './share.js';
+import { encodeMessage, shareUrl, publicBase, decodeMessage, dailyUrl, decodeDaily } from './share.js';
 import { lookStreak } from './looks.js';
 import { phaseTime, phaseDisc, elongation } from './moonphase.js';
 import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
@@ -33,11 +36,6 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- time helpers ----------
 const nowYear = () => dateToYear(new Date());
-function dateToYear(d) {
-  const y = d.getUTCFullYear();
-  const start = Date.UTC(y, 0, 1), end = Date.UTC(y + 1, 0, 1);
-  return y + (d.getTime() - start) / (end - start);
-}
 function yearToDate(t) {
   const y = Math.floor(t);
   const start = Date.UTC(y, 0, 1), end = Date.UTC(y + 1, 0, 1);
@@ -54,18 +52,14 @@ function fmtWhen(t, width) {
 const fmtNum = (n) => n.toLocaleString('en-US');
 
 // ---------- load data ----------
-const [starsJson, hygJson, eventsJson, conJson, manifest, broadcastsJson] = await Promise.all([
-  fetch('data/stars.json').then((r) => r.json()),
-  fetch('data/stars-hyg.json').then((r) => r.json()), // HYG-derived values, kept in their own CC BY-SA file
+const [starsJson, eventsJson, conJson, manifest, broadcastsJson] = await Promise.all([
+  loadCatalogue(),
   fetch('data/events.json').then((r) => r.json()),
   fetch('data/constellations.json').then((r) => r.json()),
   fetch('data/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : { layers: [], glow: false, build: '0' })),
   fetch('data/broadcasts.json').then((r) => (r.ok ? r.json() : { broadcasts: [] })).catch(() => ({ broadcasts: [] })), // famous broadcasts by calendar day, each with its source
 ]);
-const C = Object.fromEntries(starsJson.cols.map((c, i) => [c, i]));
-const R = starsJson.rows;
-// merge the HYG values back in, row for row (null = no HYG value for that star)
-hygJson.rows.forEach((h, i) => { if (h) hygJson.cols.forEach((c, k) => { if (h[k] != null) R[i][C[c]] = h[k]; }); });
+const { columns: C, rows: R } = starsJson;
 const N = R.length;
 const S = {
   ra: new Float64Array(N + 1), dec: new Float64Array(N + 1), mag: new Float32Array(N + 1), vis: new Uint8Array(N + 1),
@@ -408,8 +402,7 @@ sky.scene.add(celestial);
 // millions of fainter Gaia stars, streamed by zoom and direction (see tiles.js)
 const starTiles = new StarTiles(celestial, SKY_R * 0.999, Math.min(devicePixelRatio, 2), manifest);
 // the Milky Way's diffuse light, computed from Gaia's faint stars (see glow.js)
-let glowMesh = null;
-makeGlow(celestial, SKY_R * 0.996, (bprp) => tempToRGB(teffFromBprp(bprp)), manifest).then((m) => { glowMesh = m; if (m) { m.visible = showMW; updateAtmosphere(); } });
+let glowMesh = null, glowRequested = false;
 {
   // (The Milky Way photo was removed: the Milky Way is to be drawn from real Gaia stars plus a data-derived glow.)
 
@@ -456,13 +449,13 @@ const bodies = {
 };
 for (const k of ['sun', 'moon']) { bodies[k].mesh.visible = false; sky.scene.add(bodies[k].mesh); }
 
-let lat = 20.6, lon = 78.9; // default if we can't guess; user can change
+let lat = 20.6, lon = 78.9, approximatePlace = true; // default if we can't guess; user can change
 try {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
   const guess = { 'Asia/Kolkata': [20.6, 78.9], 'Asia/Calcutta': [20.6, 78.9], 'Europe/London': [51.5, -0.1], 'America/New_York': [40.7, -74.0], 'America/Los_Angeles': [34.0, -118.2], 'Europe/Berlin': [52.5, 13.4], 'Asia/Singapore': [1.35, 103.8], 'Australia/Sydney': [-33.9, 151.2] }[tz];
   if (guess) [lat, lon] = guess;
 } catch (_) { /* keep default */ }
-try { const sv = JSON.parse(localStorage.getItem('heard-us-pos') || 'null'); if (sv && Math.abs(sv[0]) <= 90 && Math.abs(sv[1]) <= 180) [lat, lon] = sv; } catch (_) { /* no saved place */ }
+try { const sv = JSON.parse(localStorage.getItem('heard-us-pos') || 'null'); if (Array.isArray(sv) && sv.length === 2 && sv.every(Number.isFinite) && Math.abs(sv[0]) <= 90 && Math.abs(sv[1]) <= 180) { [lat, lon] = sv; approximatePlace = false; } } catch (_) { /* no saved place */ }
 $('lat').value = lat; $('lon').value = lon;
 
 let showFaint = false;
@@ -479,8 +472,9 @@ function lstRad(date, lonDeg) {
 let skyDate = null;
 const skyAt = () => skyDate || new Date();
 const skyYear = () => dateToYear(skyAt());
-let skyLabel = '';
+let skyLabel = '', skyMomentEvent = null;
 function setSkyMoment(ev) {
+  skyMomentEvent = ev;
   if (!ev || ev.t == null || ev.kind === 'now') { skyDate = null; }
   else {
     const d = yearToDate(ev.t);
@@ -709,6 +703,12 @@ function updateAtmosphere() {
   const ph = wph > 0 ? skyRadiance(alt, 2, 90) : hor;      // haze on the land matches the sky at the horizon, side-on to the Sun
   sky.light.hz.value.set(...hor.map((x, i) => (x + (ph[i] - x) * wph) * 0.9));
   sky.limMag = limitingMag(alt);
+  if (manifest.glow && showMW && sky.limMag > 2 && !glowRequested) {
+    glowRequested = true;
+    makeGlow(celestial, SKY_R * 0.996, (bprp) => tempToRGB(teffFromBprp(bprp)), manifest).then((m) => {
+      glowMesh = m; if (m) { m.visible = showMW; updateAtmosphere(); }
+    }).catch(() => { glowRequested = false; });
+  }
   if (glowMesh) glowMesh.material.uniforms.uGain.value = 0.55 * Math.max(0, Math.min(1, (sky.limMag - 2) / 4.5)); // the Milky Way fades with the star limit as the sky brightens
   if (sky.composer) sky.composer.passes[1].strength = 0.55 * Math.max(0, Math.min(1, 1 - (alt + 8) / 10)); // no star glow against a bright sky
   const day = Math.max(0, Math.min(1, (alt + 6) / 12)); sky.day = day; sky.moonDay.value = day;     // 0 at night, 1 with the Sun well up
@@ -904,6 +904,15 @@ const shellMat = new THREE.ShaderMaterial({
 });
 const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), shellMat);
 space.scene.add(shell);
+// The apparent limb of the reply sphere, drawn at half the outward radius.
+const replyPoints = Array.from({ length: 192 }, (_, k) => {
+  const angle = 2 * Math.PI * k / 192;
+  return new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0);
+});
+const replyRing = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(replyPoints),
+  new THREE.LineBasicMaterial({ color: '#a7efaf', transparent: true, opacity: 0.95, depthTest: false }));
+replyRing.renderOrder = 2;
+space.scene.add(replyRing);
 // Radio ripples: three faint wavefronts that keep leaving Earth and run out to the edge of the signal, so the bubble reads as something spreading (still with reduced motion).
 const ripples = [0, 1, 2].map(() => { const m = new THREE.Mesh(shell.geometry, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uCol: shellMat.uniforms.uCol, uA: { value: 0 } }, vertexShader: shellMat.vertexShader, fragmentShader: 'uniform vec3 uCol; uniform float uA; varying vec3 vN; varying vec3 vV; void main(){ float e = 1.0 - abs(dot(vN, vV)); gl_FragColor = vec4(uCol, uA * pow(e, 5.0)); }' })); m.visible = false; space.scene.add(m); return m; });
 function spreadRipples() {
@@ -1108,6 +1117,9 @@ function updateSpace() {
   const r = ev && ev.t != null ? Math.max(0, spaceYear - ev.t) : 0;
   const leak = ev && ev.kind === 'leak' && ev.t != null;
   shell.visible = leak && r > 0; shell.scale.setScalar(Math.max(r, 0.001));
+  $('replyKey').hidden = !leak;
+  replyRing.visible = shell.visible && $('replyRing').checked;
+  replyRing.scale.setScalar(replyRadius(ev.t, spaceYear));
   const beamed = ev && ev.kind === 'beamed';
   beam.visible = beamHead.visible = beamed && r > 0;
   if (beamed) {
@@ -1129,51 +1141,44 @@ for (const ev of events) {
   if (ev.id === 'birthday') {
     b.textContent = 'Your date';   // opens the date and time picker in the settings box (native selects inside a button misbehave on some browsers)
   }
-  b.addEventListener('click', () => { if (ev.t != null) { select(ev); setSkyMoment(ev); if (ev.id === 'birthday' && ev.exact) showYourDay(ev); } else { $('settings').classList.add('open'); const dp = $('dtPick'); dp.open = true; dp.scrollIntoView?.({ block: 'nearest' }); $('dtD').focus(); } });
+  b.addEventListener('click', () => {
+    if (ev.id === 'birthday') {
+      if (ev.exact) setView('sky', () => { select(ev); setSkyMoment(ev); showYourDay(ev); });
+      else openDatePicker();
+      return;
+    }
+    select(ev); setSkyMoment(ev);
+  });
   evBar.appendChild(b);
 }
-// ---------- date and time picker ----------
-{
-  const D = $('dtD'), M = $('dtM'), Y = $('dtY'), H = $('dtH'), Mi = $('dtMin'), Z = $('dtZ'), msg = $('dtMsg'), pad = (n) => String(n).padStart(2, '0');
-  for (let i = 1; i <= 31; i++) D.add(new Option(i, i));
-  MONTHS.forEach((m, i) => M.add(new Option(m, i + 1)));
-  for (let i = 0; i < 24; i++) H.add(new Option(pad(i), i));
-  for (let i = 0; i < 60; i++) Mi.add(new Option(pad(i), i));
-  const fill = (d) => { D.value = d.getDate(); M.value = d.getMonth() + 1; Y.value = d.getFullYear(); H.value = d.getHours(); Mi.value = d.getMinutes(); };
-  fill(new Date());
-  const zoneName = Intl.DateTimeFormat().resolvedOptions().timeZone || 'device';
-  { // clock: this device's time zone is the default, then UTC, sun time at the place, and every other time zone by name
-    Z.innerHTML = ''; const dev = zoneName === 'device' ? 'UTC' : zoneName;
-    Z.add(new Option(dev.replace(/_/g, ' '), 'tz:' + dev)); Z.add(new Option('UTC', 'utc')); Z.add(new Option('Sun time at the place', 'solar'));
-    let zones = []; try { zones = Intl.supportedValuesOf('timeZone'); } catch (e) { zones = ['Europe/London', 'Europe/Berlin', 'Asia/Kolkata', 'Asia/Tokyo', 'Australia/Sydney', 'America/New_York', 'America/Chicago', 'America/Los_Angeles']; }
-    for (const z of zones) if (z !== dev) Z.add(new Option(z.replace(/_/g, ' '), 'tz:' + z));
-  }
-  const tzOffsetMs = (ts, tz) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(ts)).map((x) => [x.type, +x.value])); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ts / 1000) * 1000; };
-  const inZone = (y, m, d, h, mi, tz) => { const guess = Date.UTC(y, m - 1, d, h, mi); let t = guess - tzOffsetMs(guess, tz); t = guess - tzOffsetMs(t, tz); return new Date(t); }; // wall-clock time in that zone to an instant (daylight-saving changes handled by the second pass)
-  const apply = () => {
-    const y = Math.round(+Y.value), m = +M.value, d = +D.value, h = +H.value, mi = +Mi.value, z = Z.value;
-    msg.classList.remove('bad');
-    if (!(y >= 1900 && y <= 2100)) { msg.textContent = 'Choose a year from 1900 to 2100.'; msg.classList.add('bad'); return; }
-    const chk = new Date(Date.UTC(y, m - 1, d, h, mi));
-    if (chk.getUTCMonth() !== m - 1 || chk.getUTCDate() !== d) { msg.textContent = 'That day does not exist in that month.'; msg.classList.add('bad'); return; }
-    let dt, how;
-    if (z.startsWith('tz:')) { dt = inZone(y, m, d, h, mi, z.slice(3)); how = z.slice(3).replace(/_/g, ' '); }
-    else if (z === 'utc') { dt = chk; how = 'UTC'; }
-    else { dt = new Date(chk.getTime() - (lon / 15) * 3600000); how = 'sun time at the place'; }
-    skyLabelFor(dt, y, m, d, h, mi, how);
-  };
-  function skyLabelFor(dt, y, m, d, h, mi, how) {
-    const label = `${d} ${MONTHS[m - 1]} ${y}, ${pad(h)}:${pad(mi)} (${how})`;
-    const bd = events.find((e) => e.id === 'birthday');
-    if (dt <= new Date() && bd) { bd.t = dateToYear(dt); bd.exact = dt; bd.exactLabel = label; bd.ymd = [y, m, d]; bd.wiki = null; select(bd); setSkyMoment(bd); if (nowYear() - bd.t >= nearestStarLy) showYourDay(bd); msg.textContent = `UTC ${dt.toISOString().slice(0, 16).replace('T', ' ')}. Signals sent from this date on are counted below.`; }
-    else { skyDate = dt; skyLabel = label; updateSkyPositions(); updateWhere(); solarResetClock(dt.getTime()); globe.viewRA = null; if (view === 'solar') updateSolar(); msg.textContent = `UTC ${dt.toISOString().slice(0, 16).replace('T', ' ')}. A date in the future: the sky only, no signals counted.`; }
-  }
-  $('dtGo').addEventListener('click', apply);
-  // On a phone the "Your day" sheet covers this picker, so applying after every single field would hide it before the month and year could be set: there the button applies the date.
-  const phoneLayout = matchMedia('(max-width: 720px), (max-height: 520px)'), live = () => { if (!phoneLayout.matches) apply(); };
-  for (const el of [D, M, H, Mi, Z]) el.addEventListener('change', live);
-  Y.addEventListener('change', live); Y.addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(); });
+function openDatePicker(save = false) {
+  $('info').querySelector('.close')?.click();
+  setView('sky', () => {
+    $('settings').classList.add('open');
+    $('dtPick').open = true;
+    if (save) $('savedDates').open = true;
+    $(save ? 'savedName' : 'dtD').focus();
+  });
 }
+$('shortSolarDate').onclick = () => openDatePicker();
+addEventListener('heard-date', () => openDatePicker());
+initDatePicker(() => lon, (moment) => {
+  const { y, m, d, instant } = moment, dt = new Date(instant), label = momentLabel(moment);
+  const utc = 'UTC ' + dt.toISOString().slice(0, 16).replace('T', ' ');
+  const bd = events.find((e) => e.id === 'birthday');
+  if (instant <= Date.now()) {
+    Object.assign(bd, { t: dateToYear(dt), exact: dt, exactLabel: label, ymd: [y, m, d], wiki: null });
+    select(bd); setSkyMoment(bd);
+    $('dtMsg').textContent = utc + '. The card shows the signal from this date.';
+    showYourDay(bd);
+  } else {
+    $('info').querySelector('.close')?.click();
+    skyDate = dt; skyLabel = label; skyMomentEvent = null;
+    updateSkyPositions(); updateWhere(); solarResetClock(instant); globe.viewRA = null;
+    if (view === 'solar') updateSolar();
+    $('dtMsg').textContent = utc + '. A future date shows the sky at that time.';
+  }
+});
 function select(ev) {
   active = ev;
   evBar.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.id === ev.id));
@@ -1185,18 +1190,21 @@ function select(ev) {
   refresh();
 }
 function computeStats(ev, year) {
-  let all = 0, naked = 0, planetSys = 0, planets = 0, etz = 0, latest = -1, latestT = -Infinity;
+  let all = 0, naked = 0, planetSys = 0, planets = 0, etz = 0, replyStars = 0, replyHosts = 0, latest = -1, latestT = -Infinity;
+  const radius = replyRadius(ev.t, year);
   for (let i = 0; i < N; i++) {
     if (reachedState(i, ev, year) !== 1) continue;
     all++; if (S.vis[i]) naked++;
+    if (ev.kind === 'leak' && S.d84[i] <= radius) { replyStars++; if (S.planets[i].length) replyHosts++; }
     if (S.planets[i].length) { planetSys++; planets += S.planets[i].length; }
     if (S.etz[i]) etz++;
     const a = arrival(i, ev);
     if ((S.vis[i] || S.planets[i].length) && a.t > latestT && !S.name[i].startsWith('Gaia')) { latestT = a.t; latest = i; }
   }
-  return { all, naked, planetSys, planets, etz, latest, latestT };
+  return { all, naked, planetSys, planets, etz, latest, latestT, replyStars, replyHosts };
 }
 let lastRefresh = null;
+$('replyRing').addEventListener('change', () => refresh());
 function refresh() {
   const ev = active;
   const year = view === 'space' ? spaceYear : nowYear();
@@ -1210,9 +1218,14 @@ function refresh() {
   } else if (ev.id === 'birthday' && ev.exact && radius < nearestStarLy) {
     $('stat').innerHTML = `A signal sent on that date has gone <b>${fmtLightDist(radius)}</b> from Earth. That is still inside our own neighbourhood: it has not reached any star yet. The nearest, ${nearestStarName} (4.2 light-years), gets it around <b>${Math.round(nowYear() + nearestStarLy - radius)}</b>.`;
   } else {
-    const L = st.latest >= 0 ? ` Most recently: <b>${S.name[st.latest]}</b> (${fmtWhen(st.latestT, (S.d84[st.latest] - S.d16[st.latest]) || null)}).` : '';
+    const L = st.latest >= 0 ? ` Recent highlight: <b>${S.name[st.latest]}</b> (${fmtWhen(st.latestT, (S.d84[st.latest] - S.d16[st.latest]) || null)}).` : '';
     const edge = radius >= NEAR_LY - 0.05 ? ' <span class="caveat">Our star census is complete only out to 130 light-years, so we stop counting there.</span>' : '';
-    $('stat').innerHTML = `${when}, the ${ev.id === 'birthday' ? 'signals from your birthday are' : 'signal is'} <b>${radius.toFixed(1)} light-years</b> from Earth. It has passed <b>${fmtNum(st.all)} stars</b>, <b>${fmtNum(st.planetSys)} planetary systems</b> (${fmtNum(st.planets)} known planets) and <b>${st.naked} of the ${fmtNum(nakedTotal)} stars</b> you can see with the naked eye. <b>${st.etz}</b> of them could see Earth cross the Sun.${L}<span class="caveat">${ev.caveat}</span>${edge}${ev.id === 'birthday' && ev.exact ? ' <button class="linkbtn" id="bdOpen">See your day and share it</button>' : ''}`;
+    $('stat').innerHTML = `${when}, the ${ev.id === 'birthday' ? 'signals from your date are' : 'signal is'} <b>${radius.toFixed(1)} light-years</b> from Earth. It has passed <b>${fmtNum(st.all)} stars</b>, <b>${fmtNum(st.planetSys)} planetary systems</b> (${fmtNum(st.planets)} known planets) and <b>${st.naked} of the ${fmtNum(nakedTotal)} stars</b> you can see with the naked eye. Of all ${fmtNum(st.all)} reached stars, <b>${st.etz}</b> could see Earth cross the Sun.${L}<span class="caveat">${ev.caveat}</span>${edge}${ev.id === 'birthday' && ev.exact ? ' <button class="linkbtn" id="bdOpen">See your day and share it</button>' : ''}`;
+  }
+  if (view === 'space' && ev.kind === 'leak' && $('replyRing').checked) {
+    const line = document.createElement('div'); line.className = 'replyResult';
+    line.textContent = `Immediate light-speed reply · ${replyRadius(ev.t, year).toFixed(1)} light-years · ${fmtNum(st.replyStars)} stars, ${fmtNum(st.replyHosts)} with known planets`;
+    $('stat').prepend(line);
   }
   if (view === 'sky') updateSkyStyle(); else if (view === 'space') updateSpace();
   $('yearLbl').textContent = Math.floor(spaceYear);
@@ -1244,15 +1257,15 @@ function seasonOf(t) {
   return `${m < 4 ? 'early' : m < 8 ? 'mid' : 'late'} ${yr}`;
 }
 // one mini timeline per star: each event's journey from Earth to this star, with the uncertainty
-function timelineSvg(i) {
+function timelineSvg(i, referenceYear) {
   const rows = events.filter((e) => e.t != null).map((e) => ({ e, a: arrival(i, e) }));
   const ends = rows.filter((r) => r.a).map((r) => r.a.hi);
-  const t0 = 1930, t1 = Math.min(2200, Math.max(2060, ...ends.map((x) => Math.ceil(x / 10) * 10 + 10)));
+  const t0 = Math.min(1930, ...rows.map((r) => Math.floor(r.e.t))), t1 = Math.max(Math.ceil(referenceYear) + 5, Math.min(2500, Math.max(2060, ...ends.map((x) => Math.ceil(x / 10) * 10 + 10))));
   const W = 290, H = 22 * rows.length + 26, x = (t) => 8 + (Math.min(t1, Math.max(t0, t)) - t0) / (t1 - t0) * (W - 16);
   let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="When each signal reaches this star">`;
-  const now = nowYear();
+  const now = referenceYear;
   s += `<line x1="${x(now)}" x2="${x(now)}" y1="4" y2="${H - 18}" stroke="#ffffff" stroke-opacity=".35" stroke-dasharray="2 3"/>`;
-  s += `<text x="${x(now)}" y="${H - 6}" fill="#8d97b5" font-size="9" text-anchor="middle">today</text>`;
+  s += `<text x="${x(now)}" y="${H - 6}" fill="#8d97b5" font-size="9" text-anchor="middle">${view === 'space' ? Math.floor(now) : 'today'}</text>`;
   s += `<text x="8" y="${H - 6}" fill="#8d97b5" font-size="9">${t0}</text><text x="${W - 8}" y="${H - 6}" fill="#8d97b5" font-size="9" text-anchor="end">${t1}</text>`;
   rows.forEach(({ e, a }, k) => {
     const y = 12 + k * 22;
@@ -1349,20 +1362,21 @@ function showInfo(i) {
   else tags.push(S.vis[i] ? '<span class="tag">You can see it without a telescope</span>' : '<span class="tag">Too faint to see without a telescope</span>');
   if (S.planets[i].length) tags.push(`<span class="tag hot">${S.planets[i].length} known planet${S.planets[i].length > 1 ? 's' : ''}</span>`);
   if (S.etz[i]) tags.push('<span class="tag hot">Can see Earth cross the Sun</span>');
+  const referenceYear = view === 'space' ? spaceYear : nowYear();
   let evHtml = '';
   for (const ev of events) {
     if (ev.t == null) continue;
     const a = arrival(i, ev);
     if (!a) { evHtml += `<div class="ev"><b>${ev.label}</b><br><span class="muted">Beamed at ${ev.target}, not at this star, so it will never arrive here.</span></div>`; continue; }
     const width = a.err ? a.hi - a.lo : null;
-    const now = nowYear();
+    const now = referenceYear;
     const past = (a.err ? a.hi : a.t) <= now, maybe = a.err && a.lo <= now && a.hi > now;
     const when = fmtWhen(a.t, width);
     const ago = Math.round(now - a.t), wait = Math.round(a.t - now);
     const txt = past ? `Reached it <span class="when">${when}</span>${ago >= 1 ? ` <span class="muted">(${ago} year${ago > 1 ? 's' : ''} ago)</span>` : ''}`
       : maybe ? `Arriving <span class="when">right about now</span> <span class="muted">(${when})</span>`
       : `Will reach it <span class="when future">${when}</span> <span class="muted">(in ${wait} year${wait > 1 ? 's' : ''})</span>`;
-    evHtml += `<div class="ev"><b>${ev.label}</b> <span class="muted">· ${ev.id === 'birthday' ? 'your birthday' : new Date(ev.date).getUTCFullYear()}</span><br>${txt}</div>`;
+    evHtml += `<div class="ev"><b>${ev.label}</b> <span class="muted">· ${ev.id === 'birthday' ? 'your date' : new Date(ev.date).getUTCFullYear()}</span><br>${txt}</div>`;
   }
   const where = view === 'sky' ? (sky.alt[i] > 0 ? `${(sky.alt[i] / DEG).toFixed(0)}° above your horizon ${skyDate ? 'that night' : 'right now'}` : `below your horizon ${skyDate ? 'that night' : 'right now'}`) : '';
   const src = S.src[i] === 'GDR3' ? 'Gaia space telescope (ESA), as a distance estimate by Bailer-Jones et al. 2021,' : S.src[i] === 'GCNS' ? 'Gaia space telescope (ESA)' : S.src[i] === 'HIP2' ? 'Hipparcos satellite (ESA)' : S.src[i] === 'CURATED' ? 'Gaia measurement of its companion star (see credits)' : 'HYG star catalogue';
@@ -1378,8 +1392,8 @@ function showInfo(i) {
     <p class="explain">A light-year is how far light travels in a year. Light from ${isCatalogue(i) ? 'this star' : S.name[i]} takes ${dTxt} years to reach us, so ${skyDate ? 'that night you would see' : 'tonight you see'} it as it was in <b>${seasonOf(skyYear() - d)}</b>.</p>
     <p class="explain">That is about <b>${fmtBig(d * KM_PER_LY)} km</b>. Voyager 1, the fastest spacecraft leaving the Solar System, would need about <b>${fmtBig(d * VOYAGER_YEARS_PER_LY)} years</b> to get there.</p>
     <p class="explain muted">${err != null ? `Measured by the ${src} to within ± ${fmtErr(err)}.` : `Distance from the ${src}; less precise than Gaia, so arrival dates are approximate.`}</p>
-    <h3>When our signals get there</h3>
-    ${timelineSvg(i)}
+    <h3>When our signals get there${view === 'space' ? ' · as of ' + Math.floor(referenceYear) : ''}</h3>
+    ${timelineSvg(i, referenceYear)}
     ${evHtml}
     <h3>Could they hear us?</h3>
     ${hearHtml(d)}
@@ -1388,6 +1402,29 @@ function showInfo(i) {
   $('info').classList.add('on'); countUp($('info'));
   $('info').querySelector('.close').onclick = () => { $('info').classList.remove('on'); selected = null; placeMarker(); };
 }
+
+// Named-object lookup also works without pointing at a canvas pixel.
+const lookup = $('findStar');
+const knownNames = S.name.slice(0, N).map((name, i) => ({ name, i, lower: name.toLowerCase() }));
+function starMatches() {
+  const query = lookup.value.trim().toLowerCase();
+  if (!query) return [];
+  const matches = knownNames.filter((s) => s.lower.includes(query));
+  matches.sort((a, b) => Number(b.lower === query) - Number(a.lower === query) || Number(b.lower.startsWith(query)) - Number(a.lower.startsWith(query)) || a.name.localeCompare(b.name));
+  return matches;
+}
+lookup.oninput = () => {
+  $('findStatus').textContent = '';
+  $('starMatches').replaceChildren(...starMatches().slice(0, 12).map((s) => new Option(s.name, s.name)));
+};
+function openFoundStar() {
+  const matches = starMatches();
+  const star = matches.find((s) => s.lower === lookup.value.trim().toLowerCase()) || (matches.length === 1 ? matches[0] : null);
+  if (!star) { $('findStatus').textContent = matches.length ? 'Choose a matching star name.' : 'No matching star in this catalogue.'; return; }
+  showInfo(star.i); $('info').querySelector('.close').focus();
+}
+$('findStarGo').onclick = openFoundStar;
+lookup.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); openFoundStar(); } };
 
 // ---------- picking ----------
 const v3 = new THREE.Vector3();
@@ -1589,19 +1626,45 @@ renderer.domElement.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 $('tonight').addEventListener('click', () => setSkyMoment(null));
-$('lat').addEventListener('change', () => { lat = +$('lat').value; updateSkyPositions(); updateWhere(); });
-$('lon').addEventListener('change', () => { lon = +$('lon').value; if (skyDate) setSkyMoment(active); else { updateSkyPositions(); updateWhere(); } });
-function applyPosition(p) { // the place stays on this device (rounded to about 1 km), never sent anywhere
-  lat = +p.coords.latitude.toFixed(2); lon = +p.coords.longitude.toFixed(2);
+let positionRequest = 0;
+function usePlace(latitude, longitude) {
+  lat = latitude; lon = longitude; approximatePlace = false;
   $('lat').value = lat; $('lon').value = lon;
-  try { localStorage.setItem('heard-us-pos', JSON.stringify([lat, lon])); } catch (_) { /* private mode */ }
-  updateSkyPositions(); if (skyDate) setSkyMoment(active); else updateWhere();
+  try { localStorage.setItem('heard-us-pos', JSON.stringify([lat, lon])); } catch { /* The current session still has the place. */ }
+  if (skyMomentEvent && !skyMomentEvent.exact) setSkyMoment(skyMomentEvent);
+  else { updateSkyPositions(); updateWhere(); globe.viewRA = null; }
+  if (view === 'solar') updateSolar();
 }
-$('geo').addEventListener('click', () => navigator.geolocation?.getCurrentPosition(applyPosition, () => {}, { timeout: 15000 }));
-// default place = this device's place: ask once on arrival (the browser shows its own permission prompt; if refused, the time-zone guess stays)
-if (navigator.geolocation && !new URLSearchParams(location.search).has('drive')) {
-  const ask = () => navigator.geolocation.getCurrentPosition(applyPosition, () => {}, { maximumAge: 3600000, timeout: 15000 });
-  if (navigator.permissions?.query) navigator.permissions.query({ name: 'geolocation' }).then((r) => { if (r.state !== 'denied') ask(); }).catch(ask); else ask();
+function manualPlace() {
+  positionRequest++;
+  const latitude = $('lat').valueAsNumber, longitude = $('lon').valueAsNumber;
+  if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude) || Math.abs(longitude) > 180) {
+    $('geoStatus').textContent = 'Enter a latitude from −90 to 90 and longitude from −180 to 180.'; return;
+  }
+  $('geoStatus').textContent = '';
+  usePlace(latitude, longitude);
+}
+$('lat').addEventListener('change', manualPlace);
+$('lon').addEventListener('change', manualPlace);
+function locate(explicit) {
+  const request = ++positionRequest;
+  if (!navigator.geolocation) { if (explicit) $('geoStatus').textContent = 'Location is unavailable. Enter coordinates here.'; return; }
+  if (explicit) $('geoStatus').textContent = 'Finding your location…';
+  navigator.geolocation.getCurrentPosition((p) => {
+    if (request !== positionRequest) return;
+    $('geoStatus').textContent = '';
+    usePlace(+p.coords.latitude.toFixed(2), +p.coords.longitude.toFixed(2));
+  }, (err) => {
+    if (explicit && request === positionRequest) $('geoStatus').textContent = err.code === 1
+      ? 'Location permission is off. Enter coordinates or allow location in your browser.'
+      : 'Could not determine your location. Enter coordinates or try Locate again.';
+  }, { maximumAge: 3600000, timeout: 15000 });
+}
+$('geo').addEventListener('click', () => locate(true));
+if (approximatePlace && navigator.geolocation && !new URLSearchParams(location.search).has('drive')) {
+  const ask = () => { if (approximatePlace && !positionRequest) locate(false); };
+  if (navigator.permissions?.query) navigator.permissions.query({ name: 'geolocation' }).then((r) => { if (r.state !== 'denied') ask(); }).catch(ask);
+  else ask();
 }
 $('day').addEventListener('change', () => { showDaylight = $('day').checked; updateSkyPositions(); updateWhere(); });
 // ---------- point your phone at the sky (device orientation) ----------
@@ -1637,9 +1700,9 @@ $('faint').addEventListener('change', () => { showFaint = $('faint').checked; up
 $('lines').addEventListener('change', () => { showLines = $('lines').checked; sky.conLines.visible = showLines; });
 if (!manifest.glow) $('mw').closest('label').style.display = 'none'; // no glow map in this build: hide its toggle
 $('clouds').addEventListener('change', () => { sky.cloudMesh.visible = $('clouds').checked; });
-$('mw').addEventListener('change', () => { showMW = $('mw').checked; if (glowMesh) glowMesh.visible = showMW; });
+$('mw').addEventListener('change', () => { showMW = $('mw').checked; if (glowMesh) glowMesh.visible = showMW; updateAtmosphere(); });
 function updateWhere() {
-  const place = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
+  const place = `${approximatePlace ? 'Approx. ' : ''}${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
   if (skyDate) $('where').textContent = `The sky on ${skyLabel} · ${place}`;
   else $('where').textContent = `Your sky at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${place}`;
   if (bodies.sun.alt > 0) $('where').textContent += ' · Daytime sky';
@@ -1653,12 +1716,13 @@ let scopeOn = false, savedFov = 70;
 const EYE_APPARENT_DEG = 50;
 const minFov = () => 0.02; // scroll or pinch all the way in: the old telescope toggle is folded into the zoom
 function applyScope() { zoomReadout(); }
-let view = 'sky';
-function setView(v) {
-  if (v === view) return;
+let view = 'sky', viewTimer;
+function setView(v, ready) {
+  clearTimeout(viewTimer);
   const fade = $('fade');
+  if (v === view) { fade.classList.remove('on'); ready?.(); return; }
   fade.classList.add('on');
-  setTimeout(() => {
+  viewTimer = setTimeout(() => {
     view = v;
     $('vSky').setAttribute('aria-pressed', v === 'sky'); $('vSpace').setAttribute('aria-pressed', v === 'space'); $('vSolar').setAttribute('aria-pressed', v === 'solar');
     space.controls.enabled = v === 'space'; solar.controls.enabled = v === 'solar';
@@ -1671,6 +1735,7 @@ function setView(v) {
     applyScope();
     refresh(); placeMarker();
     fade.classList.remove('on');
+    ready?.();
   }, reduceMotion ? 0 : 260);
 }
 $('vSky').onclick = () => setView('sky');
@@ -1688,7 +1753,7 @@ $('play').addEventListener('click', () => {
 const SIGNS = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
 const SIGN_GLYPH = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
 const nearestStarLy = 4.25, nearestStarName = 'Proxima Centauri'; // the nearest star to the Sun, 4.24 light-years (the catalogue's own distances for the very brightest neighbours are not as good)
-const fmtLightDist = (ly) => { const days = ly * 365.25; return days < 1 ? `${Math.max(1, Math.round(days * 24))} light-hours` : days < 60 ? `${days.toFixed(0)} light-days` : `${ly.toFixed(2)} light-years`; };
+const fmtLightDist = (ly) => { const days = Math.max(0, ly) * 365.25; if (days < 1 / 24) { const minutes = Math.floor(days * 1440); return minutes < 1 ? 'less than one light-minute' : minutes + (minutes === 1 ? ' light-minute' : ' light-minutes'); } const hours = Math.round(days * 24); return days < 1 ? `${hours} light-hour${hours === 1 ? '' : 's'}` : days < 60 ? `${days.toFixed(0)} light-days` : `${ly.toFixed(2)} light-years`; };
 const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function signOf(lon) { const k = Math.floor(lon / 30) % 12, into = lon - Math.floor(lon / 30) * 30; return { k, name: SIGNS[k], edge: into < 0.5 ? SIGNS[(k + 11) % 12] : into > 29.5 ? SIGNS[(k + 1) % 12] : null }; }
 const broadcastOn = (ymd) => { const k = `${ymd[0]}-${String(ymd[1]).padStart(2, '0')}-${String(ymd[2]).padStart(2, '0')}`; return broadcastsJson.broadcasts.find((b) => b.dates.includes(k)) || null; }; // a famous broadcast made on this calendar day, if one is listed
@@ -1699,7 +1764,7 @@ function dayFacts(ev) {
   if (ageYears > 4.5) { let plain = null; for (let i = 0; i < N; i++) { if (!S.vis[i] || /^(HIP|Gaia|Gl |GJ)/.test(S.name[i]) || !(S.d50[i] > 0)) continue; const df = Math.abs(S.d50[i] - ageYears); if (!star || df < star.df) star = { i, df }; if (!/^\d/.test(S.name[i]) && (!plain || df < plain.df)) plain = { i, df }; } if (plain && plain.df <= Math.max(0.6, 0.03 * ageYears)) star = plain; } // prefer a star with a proper or Bayer name over a bare catalogue number such as "1 Centauri" when both fit
   const [y, m, d] = ev.ymd, wd = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   const el = ((moon.lon - sun.lon) % 360 + 360) % 360;
-  return { wd, date: `${d} ${MONTHS[m - 1]} ${y}`, longDate: ev.exact.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), days: Math.floor((Date.now() - ev.exact.getTime()) / 86400000), sun: signOf(sun.lon), moonSign: signOf(moon.lon),
+  return { wd, date: `${d} ${MONTHS[m - 1]} ${y}`, longDate: new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }), days: Math.floor((Date.now() - ev.exact.getTime()) / 86400000), sun: signOf(sun.lon), moonSign: signOf(moon.lon),
     phase: phaseName(moon.illum, moon.waxing), illum: Math.round(moon.illum * 100), moonAge: el / 360 * 29.530588, star, ageYears, st, radius: nowYear() - ev.t };
 }
 // only cheerful or curious events are shown: anything about killing, war, disaster or the like is dropped, and an event must also mention something positive (a launch, discovery, opening, record, premiere...)
@@ -1717,6 +1782,12 @@ function showYourDay(ev) {
   const near = !recent && f.star && f.star.df <= Math.max(0.6, 0.03 * f.ageYears), sn = f.star ? S.name[f.star.i] : '', sdist = f.star ? S.d50[f.star.i].toFixed(S.d50[f.star.i] < 100 ? 1 : 0) : '';
   const bc = broadcastOn(ev.ymd);
   const onday = bc ? `<div class="onday"><h3>Sent that day</h3><p class="explain"><b>${escHtml(bc.label)}.</b> ${escHtml(bc.blurb)} Its signal is now <b>${recent ? fmtLightDist(f.radius) : `${f.radius.toFixed(0)} light-years`}</b> from Earth.</p><p class="muted fine">${bc.sources.map((u) => `<a href="${escHtml(u)}" target="_blank" rel="noopener noreferrer">source</a>`).join(' · ')}</p></div>` : '';
+  let next = -1;
+  for (let i = 0; i < N; i++) {
+    if (!S.vis[i] || !S.name[i] || /^(HIP|Gaia|Gl |GJ)\b/.test(S.name[i]) || !(S.d50[i] > f.radius)) continue;
+    if (next < 0 || S.d50[i] < S.d50[next]) next = i;
+  }
+  const milestone = next < 0 ? '' : `<h3>Next bright star along the way</h3><p class="explain"><button class="starlink" data-sky="${next}">${escHtml(S.name[next])}</button> · estimated arrival ${fmtWhen(ev.t + S.d50[next], S.hasErr[next] ? S.d84[next] - S.d16[next] : null)}.</p><p class="explain muted">${escHtml(whenToLook(next))}</p>`;
   const lead = recent ? '' : `<p class="lead">Whatever was playing on the radio that day is still travelling. ${near ? `It is passing <button class="starlink" data-sky="${f.star.i}">${sn}</button> right now.` : `It is <b>${f.radius.toFixed(0)} light-years</b> out now.`}</p>`;
   const wiki = ev.wiki ? `<h3>On this date in history</h3>${ev.wiki.length ? '' : '<p class="explain muted">Nothing cheerful turned up for this date.</p>'}${ev.wiki.map((e) => `<p class="explain"><b>${e.year}</b> ${escHtml(e.text)}</p>`).join('')}<p class="muted fine">From Wikipedia (CC BY-SA 4.0), shown for the same month and day in the nearest years to yours. Only cheerful or curious events are kept: anything about killing, war or disaster is filtered out (an automatic filter, so a few odd ones may slip through or good ones be missed).</p>` : '<p><button class="linkbtn" id="bdWiki">Add what happened on this date (asks Wikipedia)</button></p>';
   selected = null; placeMarker();
@@ -1725,7 +1796,7 @@ function showYourDay(ev) {
     ${near ? `<p class="explain">${sn} is ${sdist} light-years away, so the light you can see from it tonight left it around the year of that day.</p>` : f.star && !recent ? `<p class="explain">The nearest bright star to that distance is <b>${sn}</b>, ${sdist} light-years away.</p>` : ''}
     ${f.star && !recent ? `<p class="actions"><button class="shareBtn" data-sky="${f.star.i}">Show me ${escHtml(sn)} in the sky</button> </p><p class="muted fine">Send ${escHtml(sn)} a message for this date:</p><p class="actions occs">${[['birthday', 'Birthday'], ['anniversary', 'Anniversary'], ['memory', 'In memory'], ['baby', 'New baby'], ['other', 'Something else']].map(([id, lb]) => `<button class="shareBtn" data-msg="${f.star.i}" data-occ="${id}" data-date="${escHtml(f.longDate)}">${lb}</button>`).join(' ')}</p>` : ''}
     ${recent ? `<p class="explain">A signal sent from Earth then has gone <b>${fmtLightDist(f.radius)}</b>: it has not reached any star yet. The nearest, ${nearestStarName} (4.2 light-years), gets it around <b>${Math.round(nowYear() + nearestStarLy - f.radius)}</b>. Pick an earlier date, such as a birthday, to see how many stars its signal has passed.</p>` : `<p class="explain">A signal sent from Earth that day has gone <b data-to="${f.radius.toFixed(0)}">${f.radius.toFixed(0)}</b> light-years and passed <b data-to="${f.st.all}">${fmtNum(f.st.all)}</b> stars, <b data-to="${f.st.planetSys}">${fmtNum(f.st.planetSys)}</b> with known planets (passed, not necessarily heard).</p>`}
-    ${recent ? '' : wiki}${recent ? '' : '<p><button id="bdShare" class="shareBtn">Share this as a picture</button></p>'}
+    ${milestone}${recent ? '' : wiki}<p class="actions"><button id="bdShare" class="shareBtn">Share this as a picture</button> <button id="bdSave" class="shareBtn">Save or edit this date</button></p>
     <p class="muted fine">Moon and Sun positions from the Meeus series used elsewhere on this page (the Moon's sign is good to about half a degree). Astrology is not astronomy: the signs are a convention, not a measurement of anything about you.</p>`;
   $('info').classList.add('on'); $('info').querySelector('.close').onclick = () => $('info').classList.remove('on'); countUp($('info'));
 }
@@ -1737,7 +1808,7 @@ function countUp(root) {
 const cardFonts = () => Promise.race([Promise.all(['600 40px Fraunces', 'italic 400 32px Fraunces', '400 28px Nunito', '500 28px Nunito', '600 32px Nunito'].map((x) => document.fonts.load(x))), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}); // the picture is drawn on a canvas, which does not wait for web fonts by itself
 async function birthdayCard() {
   const ev = events.find((e) => e.id === 'birthday'); if (!ev || !ev.exact) return;
-  const f = dayFacts(ev), W = 1080, Hh = 1440, st = f.st; if (f.radius < nearestStarLy) return;
+  const f = dayFacts(ev), W = 1080, Hh = 1440, st = f.st; const recent = f.radius < nearestStarLy;
   await cardFonts();
   const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d');
   g.fillStyle = '#03050b'; g.fillRect(0, 0, W, Hh);
@@ -1755,11 +1826,11 @@ async function birthdayCard() {
   g.fillText(`Sun in ${f.sun.name} ${SIGN_GLYPH[f.sun.k]} · Moon in ${f.moonSign.name} ${SIGN_GLYPH[f.moonSign.k]}`, cx, 282);
   g.fillStyle = '#7fd6ff'; g.font = `500 140px ${serif}`; g.fillText(fmtNum(st.all), cx, 1030);
   g.fillStyle = '#e8ecf7'; g.font = `500 42px ${sans}`; g.fillText('stars passed so far', cx, 1085);
-  g.fillStyle = '#8d97b5'; g.font = `400 31px ${sans}`; g.fillText(`${f.radius.toFixed(0)} light-years out · ${fmtNum(st.planetSys)} stars with known planets`, cx, 1140);
+  g.fillStyle = '#8d97b5'; g.font = `400 31px ${sans}`; g.fillText(`${recent ? fmtLightDist(f.radius) : f.radius.toFixed(0) + ' light-years'} out · ${fmtNum(st.planetSys)} stars with known planets`, cx, 1140);
   let y = 1205; g.font = `400 27px ${sans}`;
   const nearC = f.star && f.star.df <= Math.max(0.6, 0.03 * f.ageYears);
   g.fillStyle = '#e8ecf7'; g.font = `italic 400 32px ${serif}`;
-  y = wrap(`Whatever was playing on the radio that day is still travelling.${nearC ? ` It is passing ${S.name[f.star.i]} now.` : ''}`, y, 880, 42, 2);
+  y = wrap(recent ? `The first star, ${nearestStarName}, is about ${nearestStarLy.toFixed(1)} light-years away. The signal reaches it around ${Math.round(ev.t + nearestStarLy)}.` : `Whatever was playing on the radio that day is still travelling.${nearC ? ` It is passing ${S.name[f.star.i]} now.` : ''}`, y, 880, 42, 2);
   const bcc = broadcastOn(ev.ymd);
   g.fillStyle = '#ffc978'; g.font = `400 27px ${sans}`;
   if (bcc) y = wrap(`Sent that day: ${bcc.label}.`, y + 4, 900, 34, 2);
@@ -1767,11 +1838,12 @@ async function birthdayCard() {
   g.fillStyle = '#8d97b5'; g.font = `400 24px ${sans}`; g.fillText('Passed, not necessarily heard.' + (ev.wiki ? '  On-this-day text: Wikipedia, CC BY-SA 4.0.' : ''), cx, 1352);
   g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + location.host, cx, 1405);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png')), file = new File([blob], 'my-birthday-signal.png', { type: 'image/png' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Who has heard us?', text: `A signal sent the day I was born has passed ${fmtNum(st.all)} stars.` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Who has heard us?', text: `A signal sent on ${f.longDate} has passed ${fmtNum(st.all)} stars.` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 document.addEventListener('click', (e) => {
   const id = e.target && e.target.id; if (id === 'bdShare') birthdayCard();
+  else if (id === 'bdSave') openDatePicker(true);
   else if (id === 'bdWiki') { const ev = events.find((x) => x.id === 'birthday'); e.target.textContent = 'Asking Wikipedia…'; loadWiki(ev).then(() => showYourDay(ev)).catch(() => { e.target.textContent = 'Could not reach Wikipedia; try again later'; }); }
   else if (id === 'bdOpen') { const ev = events.find((x) => x.id === 'birthday'); if (ev && ev.exact) showYourDay(ev); }
 });
@@ -1856,26 +1928,31 @@ function nightCurve(i, win) {
   return `<svg class="nightcurve" viewBox="0 0 ${W} ${H}" role="img" aria-label="How high ${escHtml(S.name[i])} climbs tonight, from ${fmtClock(win.start, lon)} to ${fmtClock(win.end, lon)}"><line x1="6" x2="${W - 6}" y1="${y(MIN_ALT).toFixed(1)}" y2="${y(MIN_ALT).toFixed(1)}" class="hz"/>${shade ? `<path d="${shade}" class="up"/>` : ''}<path d="${line}" class="ln" pathLength="1"/>${nowX != null ? `<line x1="${nowX.toFixed(1)}" x2="${nowX.toFixed(1)}" y1="6" y2="${H - 14}" class="now"/>` : ''}<text x="6" y="${H - 2}">${fmtClock(win.start, lon)}</text><text x="${W - 6}" y="${H - 2}" text-anchor="end">${fmtClock(win.end, lon)}</text></svg>`;
 }
 const crewLooks = () => { try { return JSON.parse(localStorage.getItem('heard-us-crew')).looks || []; } catch (_) { return []; } };
-async function shareTonight(i) { // one line a friend can use: when and where to look, with the link
-  const nl = nextLook(S.ra[i], S.dec[i], lat, lon, Date.now(), 40), text = tonightLine(S.name[i], nl, lon, Date.now()) + ' Who has heard us?', url = publicBase(location.origin + location.pathname);
+async function shareTonight(i, date = localDay()) { // one line a friend can use: when and where to look, with the link
+  const nl = nextLook(S.ra[i], S.dec[i], lat, lon, Date.now(), 40), text = tonightLine(S.name[i], nl, lon, Date.now()) + ' Who has heard us?', url = dailyUrl(publicBase(location.origin + location.pathname), S.name[i], date);
   if (navigator.share) { try { await navigator.share({ title: 'Star of the day', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(text + ' ' + url); toast('Copied: ' + text); } catch (_) { window.prompt('Copy this and send it:', text + ' ' + url); }
 }
-function showDaily() {
-  const pick = dailyPick(), i = pick.i, d = S.d50[i], now = nowYear(), reachedUpTo = now - d; // broadcasts aired up to this year have passed the star
+function localDay() { return new Date((nightOf(Date.now(), lon)) * 86400000).toISOString().slice(0, 10); }
+function showDaily(shared) {
+  const pick = dailyPick(), i = shared ? starIndexByName.get(shared.star) : pick.i, d = S.d50[i], now = nowYear(), reachedUpTo = now - d; // broadcasts aired up to this year have passed the star
   showInfo(i);
   const last = [...BROADCASTS].reverse().find((b) => b[0] <= reachedUpTo), next = BROADCASTS.find((b) => b[0] > reachedUpTo);
-  const story = `<h3>Star of the day</h3><p class="explain"><b>${S.name[i]}</b>, ${d.toFixed(d < 20 ? 1 : 0)} light-years away. ${reachedUpTo >= BROADCASTS[0][0] ? `Broadcasts sent up to the year <b>${Math.floor(reachedUpTo)}</b> have passed it.` : 'No TV broadcast has reached it yet, because the first one left Earth in 1936.'} ${last ? `The most recent on our short list is ${last[1]} (${Math.floor(last[0])}), which passed it in ${Math.floor(last[0] + d)}.` : 'Nothing on our short list has got there yet.'} ${next ? `${next[1][0].toUpperCase() + next[1].slice(1)} (${Math.floor(next[0])}) arrives in ${Math.floor(next[0] + d)}.` : ''}${S.planets[i].length ? ` It has ${S.planets[i].length === 1 ? 'a known planet' : S.planets[i].length + ' known planets'}.` : ''}${S.etz[i] ? ' From there, Earth can be seen crossing the Sun.' : ''}</p>`;
+  const story = `<h3>${shared ? 'Shared star · ' + shared.date : 'Star of the day'}</h3><p class="explain"><b>${escHtml(S.name[i])}</b>, ${d.toFixed(d < 20 ? 1 : 0)} light-years away. ${reachedUpTo >= BROADCASTS[0][0] ? `Broadcasts sent up to the year <b>${Math.floor(reachedUpTo)}</b> have passed it.` : 'Even the 1936 Berlin Olympics broadcast is still travelling toward it.'} ${last ? `The most recent on our short list is ${last[1]} (${Math.floor(last[0])}), which passed it in ${Math.floor(last[0] + d)}.` : 'Nothing on our short list has got there yet.'} ${next ? `${next[1][0].toUpperCase() + next[1].slice(1)} (${Math.floor(next[0])}) arrives in ${Math.floor(next[0] + d)}.` : ''}${S.planets[i].length ? ` It has ${S.planets[i].length === 1 ? 'a known planet' : S.planets[i].length + ' known planets'}.` : ''}${S.etz[i] ? ' From there, Earth can be seen crossing the Sun.' : ''}</p>`;
   const why = pick.win.polar === 'day' ? 'The sky does not get properly dark where you are at this time of year, so this is simply the star that is highest around midnight.' : `Picked from the named stars for being up longest after dark tonight where you are: ${Math.floor(pick.minutes / 60)} h ${pick.minutes % 60 ? (pick.minutes % 60) + ' min' : ''} above ${MIN_ALT}°, between ${fmtClock(pick.win.start, lon)} and ${fmtClock(pick.win.end, lon)}. A different star every night, and none comes round again within six months.`;
-  const info = $('info'), close = info.querySelector('.close'); close.insertAdjacentHTML('afterend', story + `<p class="explain look"><b>When to look.</b> ${escHtml(whenToLook(i))} <span class="muted">${escHtml(why)}</span></p>${pick.win.polar === 'day' ? '' : nightCurve(i, pick.win)}<p class="explain" id="lookLine">${(() => { const run = lookStreak(crewLooks(), nightOf(Date.now(), lon)); return run >= 2 ? `You have looked for the star of the day ${run} nights in a row. Look again tonight to keep it going.` : run === 1 ? 'You looked for the star of the day last night. Look again tonight to start a streak.' : 'Turn the sky to it while it is up and tonight counts as a look: it earns a patch in the crew log.'; })()}</p><p><button class="linkbtn" id="dailyShare" data-share="${i}">Send tonight's star to a friend</button></p>`);
+  const info = $('info'), close = info.querySelector('.close'); close.insertAdjacentHTML('afterend', story + `<p class="explain look"><b>When to look.</b> ${escHtml(whenToLook(i))} <span class="muted">${shared ? 'Viewing times use your current place and night.' : escHtml(why)}</span></p>${pick.win.polar === 'day' ? '' : nightCurve(i, pick.win)}<p class="explain" id="lookLine">${shared ? '' : (() => { const run = lookStreak(crewLooks(), nightOf(Date.now(), lon)); return run >= 2 ? `You have looked for the star of the day ${run} nights in a row. Look again tonight to keep it going.` : run === 1 ? 'You looked for the star of the day last night. Look again tonight to start a streak.' : 'Turn the sky to it while it is up and tonight counts as a look: it earns a patch in the crew log.'; })()}</p><p><button class="linkbtn" id="dailyShare" data-share="${i}" data-share-date="${shared?.date || localDay()}">Send this star to a friend</button></p>`);
   if (view === 'sky') { const a = azAlt(i); if (a.alt > 0) { yaw = a.az * DEG; pitch = Math.max(5, Math.min(70, a.alt)) * DEG; applySkyCam(); } }
 }
-document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') showDaily(); else if (e.target && e.target.dataset && e.target.dataset.share != null) shareTonight(+e.target.dataset.share); });
+document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') showDaily(); else if (e.target && e.target.dataset && e.target.dataset.share != null) shareTonight(+e.target.dataset.share, e.target.dataset.shareDate); });
 
 // ---------- a message to a star: a keepsake card only. NOTHING is transmitted; the card says when a real message sent today would arrive ----------
+function arrivalYears(i, sentAt) {
+  const departure = dateToYear(new Date(sentAt)), d = S.d50[i];
+  return { year: Math.floor(departure + d), lo: Math.floor(departure + S.d16[i]), hi: Math.ceil(departure + S.d84[i]) };
+}
 function msgBox(i, occId = null, dateText = '') {
   const OCC = dateText ? datedOccasions(dateText) : OCCASIONS, first = Math.max(0, OCC.findIndex((o) => o.id === occId));
-  const d = S.d50[i], year = Math.floor(nowYear() + d), lo = Math.floor(nowYear() + (S.d16[i] || d)), hi = Math.ceil(nowYear() + (S.d84[i] || d));
+  const { year } = arrivalYears(i, Date.now());
   const box = document.createElement('div'); box.id = 'msgBox';
   box.innerHTML = `<div class="card glass" role="dialog" aria-modal="true" aria-label="Message to a star"><h2>A message to ${escHtml(S.name[i])}</h2>
     <p>Write a few words and watch them travel to the star. Nothing is transmitted: at the end you can save a card (a picture) saying when a real radio message sent today would get there, <b>around ${year}</b>. You can also share a link that plays your message for someone else: the words travel inside the link itself, not to any server.</p>
@@ -1886,7 +1963,7 @@ function msgBox(i, occId = null, dateText = '') {
   const showOcc = (k) => { box.querySelectorAll('[data-o]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.o === k)); sug.innerHTML = OCC[k].lines.map((l, j) => `<button type="button" data-s="${k}:${j}">${escHtml(l)}</button>`).join(''); };
   showOcc(first); ta.addEventListener('input', count);
   box.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-o],[data-s]'); if (!b) return; if (b.dataset.o != null) showOcc(+b.dataset.o); else { const [k, j] = b.dataset.s.split(':').map(Number); ta.value = OCC[k].lines[j]; count(); ta.focus(); } });
-  box.addEventListener('click', async (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x' || e.target === box) box.remove(); else if (a === 'go') { const text = ta.value.trim() || 'Hello from Earth.', to = box.querySelector('#msgTo').value.trim(); box.remove(); await startFlight(i, text, to, year, lo, hi); } });
+  box.addEventListener('click', async (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x' || e.target === box) box.remove(); else if (a === 'go') { const text = ta.value.trim() || 'Hello from Earth.', to = box.querySelector('#msgTo').value.trim(); box.remove(); await startFlight(i, text, to, Date.now()); } });
 }
 function starOnScreen(i) { // where a star is on the screen now (even when it is off the edge), or null
   const p = new THREE.Vector3();
@@ -1895,26 +1972,34 @@ function starOnScreen(i) { // where a star is on the screen now (even when it is
   else return null;
   const flip = p.z > 1 ? -1 : 1; return { x: innerWidth / 2 + flip * p.x * innerWidth / 2, y: innerHeight / 2 - flip * p.y * innerHeight / 2 };
 }
-async function startFlight(i, text, to, year, lo, hi, received = false) {
+async function startFlight(i, text, to, sentAt, received = false) {
+  const sound = createFlightSound(); // Open audio during the Send/Open gesture, before fonts finish loading.
+  const { year, lo, hi } = arrivalYears(i, sentAt);
+  const sentLabel = new Date(sentAt).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }) + ' UTC';
   await cardFonts();
   const T = S.teff[i], rgb = T > 0 ? tempToRGB(T) : [1, 0.93, 0.8], pos = [], col = [], mag = []; // the real star field, so the trip passes the same stars the sky shows
   for (let k = 0; k < N; k++) if (S.vis[k]) { pos.push(...unitVec(S.ra[k], S.dec[k])); col.push(S.rgb[k * 3], S.rgb[k * 3 + 1], S.rgb[k * 3 + 2]); mag.push(S.mag[k]); }
-  playFlight({ name: S.name[i], text, to, ly: S.d50[i], year, rgb, field: { pos: new Float32Array(pos), col: new Float32Array(col), mag: new Float32Array(mag) }, aim: unitVec(S.ra[i], S.dec[i]), reduceMotion, received, onSave: () => msgCard(i, text, year, lo, hi, to), onLink: () => shareMessage(i, text, to), onReply: () => { document.querySelector('#flight [data-a=close]')?.click(); msgBox(i); }, onClose: () => { if (received && decodeMessage(location.hash)) history.replaceState(null, '', location.pathname + location.search); } });
+  playFlight({ name: S.name[i], text, to, ly: S.d50[i], year, sentLabel, sound, rgb, field: { pos: new Float32Array(pos), col: new Float32Array(col), mag: new Float32Array(mag) }, aim: unitVec(S.ra[i], S.dec[i]), reduceMotion, received, onSave: () => msgCard(i, text, year, lo, hi, to, sentLabel), onLink: () => shareMessage(i, text, to, sentAt), onReply: () => { document.querySelector('#flight [data-a=close]')?.click(); msgBox(i); }, onClose: () => { if (received && decodeMessage(location.hash)) history.replaceState(null, '', location.pathname + location.search); } });
 }
 // Share a message as a link (share.js): the browser's own share sheet where there is one, otherwise the clipboard.
-async function shareMessage(i, text, to) {
-  const url = shareUrl(publicBase(location.href), { star: S.name[i], text, to }), title = 'Who has heard us?', say = `A message to ${S.name[i]}${to ? ', for ' + to : ''}`;
+async function shareMessage(i, text, to, sentAt = Date.now()) {
+  const url = shareUrl(publicBase(location.origin + location.pathname), { star: S.name[i], text, to, sentAt }), title = 'Who has heard us?', say = `A message to ${S.name[i]}${to ? ', for ' + to : ''}`;
   if (navigator.share) { try { await navigator.share({ title, text: say, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(url); toast('Link copied. Whoever opens it sees your message travel to ' + S.name[i] + '.'); } catch (_) { window.prompt('Copy this link and send it:', url); }
 }
 // Opening such a link: a short welcome, then the same film.
 function openShared() {
+  const day = decodeDaily(location.hash);
+  if (day) {
+    if (starIndexByName.has(day.star)) showDaily(day); else toast('This catalogue does not contain the shared star.');
+    return true;
+  }
   const m = decodeMessage(location.hash); if (!m) return false;
   const i = S.name.indexOf(m.star); if (i < 0) { toast('That message is for a star this sky does not know.'); return true; }
-  const d = S.d50[i], year = Math.floor(nowYear() + d), lo = Math.floor(nowYear() + (S.d16[i] || d)), hi = Math.ceil(nowYear() + (S.d84[i] || d)), box = document.createElement('div'); box.id = 'msgBox';
+  const d = S.d50[i], box = document.createElement('div'); box.id = 'msgBox';
   box.innerHTML = `<div class="card glass" role="dialog" aria-modal="true" aria-label="A message for you"><h2>${m.to ? 'For ' + escHtml(m.to) : 'A message for you'}</h2><p>Someone wrote to <b>${escHtml(S.name[i])}</b>, ${d.toFixed(d < 20 ? 1 : 0)} light-years away, and sent it to you as a link. Watch it travel.</p><div class="row"><button data-a="x">Not now</button><button class="go" data-a="go">Open it</button></div></div>`;
   document.body.appendChild(box); box.querySelector('.go').focus();
-  box.addEventListener('click', async (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x' || e.target === box) box.remove(); else if (a === 'go') { box.remove(); await startFlight(i, m.text, m.to, year, lo, hi, true); } });
+  box.addEventListener('click', async (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x' || e.target === box) box.remove(); else if (a === 'go') { box.remove(); await startFlight(i, m.text, m.to, m.sentAt ?? Date.now(), true); } });
   return true;
 }
 // A star on the keepsake card: a glowing ball with fine, bright granulation and a soft rim (the film's star, painted in 2D).
@@ -1928,7 +2013,7 @@ function drawStarDisc(g, cx, cy, R, rgb) {
   const rim = g.createRadialGradient(cx, cy, R * 0.82, cx, cy, R); rim.addColorStop(0, c(0.6, 0)); rim.addColorStop(1, c(0.5, 0.35)); g.fillStyle = rim; g.fillRect(cx - R, cy - R, 2 * R, 2 * R);
   g.restore();
 }
-async function msgCard(i, text, year, lo, hi, to = '') {
+async function msgCard(i, text, year, lo, hi, to = '', sentLabel = '') {
   await cardFonts();
   const W = 1080, Hh = 1350, c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d'); g.fillStyle = '#03050b'; g.fillRect(0, 0, W, Hh);
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 420; k++) { g.fillStyle = `rgba(232,236,247,${0.25 + rnd() * 0.6})`; g.beginPath(); g.arc(rnd() * W, rnd() * Hh, rnd() * 1.6 + 0.3, 0, 7); g.fill(); }
@@ -1942,7 +2027,7 @@ async function msgCard(i, text, year, lo, hi, to = '') {
   drawStarDisc(g, cx, sy, R, rgb);
   const ink = '#1c0e04'; let fs = 62, lines = []; for (; fs >= 28; fs -= 2) { g.font = `italic 400 ${fs}px ${serif}`; lines = wrapLines((x) => g.measureText(x).width, text, R * 1.22); if (lines.length * fs * 1.28 <= R * 1.2) break; }
   g.font = `italic 400 ${fs}px ${serif}`; g.fillStyle = ink; const y0 = sy - ((lines.length - 1) * fs * 1.28) / 2 + fs * 0.3; lines.forEach((ln, k) => g.fillText(ln, cx, y0 + k * fs * 1.28));
-  g.fillStyle = '#8d97b5'; g.font = `400 30px ${sans}`; g.fillText('would arrive around', cx, 1012);
+  g.fillStyle = '#8d97b5'; g.font = `400 30px ${sans}`; g.fillText(sentLabel ? 'Sent ' + sentLabel + ' · would arrive around' : 'would arrive around', cx, 1012);
   g.fillStyle = '#7fd6ff'; g.font = `400 140px ${serif}`; g.fillText(String(year), cx, 1150);
   g.fillStyle = '#8d97b5'; g.font = `400 24px ${sans}`; if (hi > lo) g.fillText(`(between ${lo} and ${hi}, given the uncertainty in the distance)`, cx, 1200);
   g.fillText('A keepsake: nothing was sent. Reached, not necessarily heard.', cx, 1250);
@@ -1991,7 +2076,7 @@ function raceHud() {
   while (race.on && race.k < race.list.length && race.list[race.k].t <= spaceYear) { const m = race.list[race.k++]; if (m.big || nowT - race.capAt > 700) { $('raceC').textContent = m.text; race.capAt = nowT; } }
   if (nowT - race.capAt > 2600 && race.on) $('raceC').textContent = '';
   $('raceY').textContent = r.year >= nowYear() - 0.05 ? 'Today' : Math.floor(r.year);
-  $('raceS').innerHTML = `<b>${r.radius.toFixed(0)}</b> ${r.radius.toFixed(0) === '1' ? 'light-year' : 'light-years'} out · <b>${fmtNum(r.st.all)}</b> stars passed · <b>${fmtNum(r.st.planetSys)}</b> with planets`;
+  $('raceS').innerHTML = `<b>${r.radius.toFixed(0)}</b> ${r.radius.toFixed(0) === '1' ? 'light-year' : 'light-years'} out · <b>${fmtNum(r.st.all)}</b> stars passed · <b>${fmtNum(r.st.planetSys)}</b> with planets${$('replyRing').checked ? ' · ' + fmtNum(r.st.replyStars) + ' within reply range' : ''}`;
 }
 function raceStop() { document.body.classList.remove('racing'); if (!race.on) return; race.on = false; race.hudUntil = performance.now() + 2500; $('raceBtn').textContent = '↻ Watch it spread again'; }
 function raceDone() { patch('race'); document.body.classList.remove('racing'); race.on = false; race.hudUntil = performance.now() + 9000; $('raceC').textContent = `That is how far the signal has got. Everything inside it has been passed, not necessarily heard.`; $('raceBtn').textContent = '↻ Watch it spread again'; }
@@ -1999,7 +2084,7 @@ function startRace() {
   if (race.on) { raceStop(); playing = false; $('play').textContent = 'Play'; return; }
   const ev = events.find((e) => e.id === 'olympics1936'); if (!ev) return;
   if (active !== ev) select(ev);
-  const go = () => { spaceYear = ev.t; $('year').value = spaceYear; race.list = raceBuild(ev); race.k = 0; race.capAt = 0; race.on = true; playing = true; document.body.classList.add('racing'); $('play').textContent = 'Pause'; $('raceBtn').textContent = '■ Stop'; $('raceC').textContent = 'August 1936: the first TV pictures leave Earth'; race.capAt = performance.now(); refresh(); };
+  const go = () => { spaceYear = ev.t; $('year').value = spaceYear; race.list = raceBuild(ev); race.k = 0; race.capAt = 0; race.on = true; playing = true; document.body.classList.add('racing'); $('play').textContent = 'Pause'; $('raceBtn').textContent = '■ Stop'; $('raceC').textContent = 'August 1936: the Berlin Olympics TV broadcast leaves Earth'; race.capAt = performance.now(); refresh(); };
   if (view !== 'space') { setView('space'); setTimeout(go, reduceMotion ? 20 : 420); } else go();
 }
 $('raceBtn').addEventListener('click', startRace); addEventListener('heard-race', startRace);
@@ -2141,7 +2226,7 @@ function frame() {
       if (spaceYear >= end) { playing = false; $('play').textContent = 'Play'; if (race.on) raceDone(); }
       refresh(); if (race.on || race.hudUntil) raceHud();
     } else if (race.hudUntil) raceHud();
-    space.controls.update(); spreadRipples(); sizeSpaceSun();
+    space.controls.update(); replyRing.quaternion.copy(space.cam.quaternion); spreadRipples(); sizeSpaceSun();
     if (NO_BLOOM) renderer.render(space.scene, space.cam); else space.composer.render();
   } else if (view === 'solar') {
     solar.controls.update();
@@ -2163,4 +2248,5 @@ function frame() {
 const DRIVE = new URLSearchParams(location.search).has('drive');
 if (DRIVE) { setInterval(frame, 120); window.__heard = { solarFocus, orrery, openShared, shareMessage, shareTonight, msgCard, dailyPick, whenToLook, dailyPool, showDaily, showBody, showPlanet, showYourDay, coast, setPR, adapt, PXS, bodies, renderer, frame, look: (y, p) => { yaw = y * DEG; pitch = p * DEG; applySkyCam(); }, showInfo, setSkyDate: (d) => { skyDate = d; skyLabel = d.toISOString().slice(0, 16); updateSkyPositions(); updateWhere(); }, S, starTiles, sky, pick, bodies, setSkyMoment, events, solar, setView, applyScope }; } // handles for automated checks
 frame();
+addEventListener('hashchange', openShared);
 openShared(); // a link that carries a message to a star plays it here

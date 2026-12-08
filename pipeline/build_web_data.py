@@ -201,11 +201,21 @@ for s in out:
     hyg_rows.append([row[cols.index(c)] if c in tainted else None for c in HYG_COLS] if tainted else None)
     for c in tainted:
         row[cols.index(c)] = None
+# The HYG spectrum on the integrated Capella entry describes a companion.
+# Torres et al. 2015 measured the bright pair (doi:10.1088/0004-637X/807/1/26).
+for row, hyg, full in zip(rows, hyg_rows, merged):
+    if full[cols.index("name")] == "Capella":
+        label = "bright pair of G-type giants (G8 III and G0 III)"
+        for field, value in {"spect": "G8 III + G0 III", "type": types.setdefault(label, len(types)), "typeEst": 0}.items():
+            row[cols.index(field)] = full[cols.index(field)] = value
+            if hyg:
+                hyg[HYG_COLS.index(field)] = None
+        break
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 json.dump({"cols": cols, "rows": rows, "types": list(types), "built": "2026-12-01",
            "credits": ["ESA/Gaia/DPAC (Gaia Catalogue of Nearby Stars, Gaia Collaboration 2021)",
                        "Hipparcos new reduction (van Leeuwen 2007), ESA",
-                       "NASA Exoplanet Archive",
+                       "NASA Exoplanet Archive", "Capella bright pair: Torres et al. 2015, doi:10.1088/0004-637X/807/1/26",
                        "Earth Transit Zone geometry after Kaltenegger & Faherty 2021, Nature 594, 505"]},
           open(OUT, "w", encoding="utf-8"), separators=(",", ":"))
 HYG_OUT = os.path.join(os.path.dirname(OUT), "stars-hyg.json")

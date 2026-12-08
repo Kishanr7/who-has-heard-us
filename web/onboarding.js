@@ -5,7 +5,7 @@ const STEPS = [
   { t: 'Who has heard us?', b: 'Since the 1930s Earth has been leaking radio and TV into space. It travels at the speed of light, so by now it has swept past thousands of stars. This map shows which ones.', n: '“Reached” means the signal has arrived there, not that anyone heard it.', hl: null },
   { t: 'Pick a moment', b: 'The signal’s reach grows every year. Tap one of the moments at the bottom, such as the 1969 Moon landing, and the stars it has reached light up blue.', n: 'Choose “Your date” and enter your birthday: you get a card about your day, with the Moon, your stars and how many stars a signal sent that day has passed, that you can share as a picture.', hl: '#events' },
   { t: 'Tap a star', b: 'Tap any star to see how far away it is, whether the signal has got there yet, how faint our TV would be there, and whether it has planets that could even watch Earth cross the Sun. You can also send it a message card.', n: 'Distances come from the Gaia space telescope and come with an uncertainty.', hl: null },
-  { t: 'Things to try', b: '<b>Transit hunt</b>: find the 32 naked-eye stars from which Earth can be seen crossing the Sun. <b>Star of the day</b>: one star a day, the same for everyone. <b>Watch the signal spread</b>: the whole story from 1936 to today in thirteen seconds.', n: 'The first two are in the box at the top left; the third is a small button at the bottom.', hl: '#huntBtn, #dailyBtn, #raceBtn' },
+  { t: 'Things to try', b: '<b>Transit hunt</b>: find the 32 naked-eye stars from which Earth can be seen crossing the Sun. <b>Star of the day</b>: one star a day, chosen for tonight at your location. <b>Watch the signal spread</b>: the whole story from 1936 to today in thirteen seconds.', n: 'The first two are in the box at the top left; the third is a small button at the bottom.', hl: '#huntBtn, #dailyBtn, #raceBtn' },
   { t: 'Look around', b: 'Drag to turn the sky and scroll or pinch to zoom, all the way in to planets and the Moon. The three buttons at the top switch between your own sky, a view from above, and our solar system.', n: 'You can open this guide again with the ? button.', hl: '.views' },
 ];
 let i = 0, root = null;
@@ -28,20 +28,38 @@ function render() {
   const s = STEPS[i], last = i === STEPS.length - 1;
   clearHl(); if (s.hl) document.querySelectorAll(s.hl).forEach((e) => e.classList.add('onb-hl'));
   root.innerHTML = `<div class="card glass" role="dialog" aria-modal="true" aria-label="How this works"><h2>${s.t}</h2><p>${s.b}</p><p class="n">${s.n}</p>
-    <div class="row"><div class="dots">${STEPS.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+    ${i === 0 ? '<div class="firstActions"><button class="go" data-a="date">Use my date</button> <button data-a="race">Watch the signal</button></div>' : ''}<div class="row"><div class="dots">${STEPS.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
     <div><button data-a="skip">${last ? '' : 'Skip'}</button> ${last ? '<button data-a="close">Explore myself</button> <button class="go" data-a="race">▶ Watch it spread</button>' : '<button class="go" data-a="next">Next</button>'}</div></div></div>`;
   if (last) root.querySelector('[data-a=skip]').remove();
   root.querySelector('.go').focus();
 }
-function close() { if (!root) return; clearHl(); root.remove(); root = null; removeEventListener('keydown', onKey); try { localStorage.setItem(KEY, '1'); } catch (e) {} }
-function onKey(e) { if (e.key === 'Escape') close(); else if (e.key === 'Enter' || e.key === 'ArrowRight') { if (i < STEPS.length - 1) { i++; render(); } else close(); } else if (e.key === 'ArrowLeft' && i > 0) { i--; render(); } }
+function close() {
+  if (!root) return;
+  clearHl(); root.remove(); root = null; removeEventListener('keydown', onKey, true);
+  document.getElementById('helpBtn')?.focus();
+  try { localStorage.setItem(KEY, '1'); } catch { /* Optional preference. */ }
+}
+function onKey(e) {
+  if (!root) return;
+  if (e.key === 'Tab') {
+    const buttons = [...root.querySelectorAll('button')], first = buttons[0], last = buttons.at(-1);
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  } else if (e.key === 'Escape') { e.preventDefault(); close(); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); if (i < STEPS.length - 1) { i++; render(); } }
+  else if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); i--; render(); }
+  e.stopPropagation(); // Let focused buttons handle Enter and Space natively.
+}
 export function openIntro() {
-  if (root) return; i = 0; root = document.createElement('div'); root.id = 'onb';
-  root.addEventListener('click', (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'skip' || a === 'close') close(); else if (a === 'race') { close(); dispatchEvent(new Event('heard-race')); } else if (a === 'next') { if (i < STEPS.length - 1) { i++; render(); } else close(); } else if (e.target === root) close(); });
-  document.body.appendChild(root); addEventListener('keydown', onKey); render();
+  if (root || document.body.classList.contains('text-sky')) return; i = 0; root = document.createElement('div'); root.id = 'onb';
+  root.addEventListener('click', (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'skip' || a === 'close') close(); else if (a === 'date') { close(); dispatchEvent(new Event('heard-date')); } else if (a === 'race') { close(); dispatchEvent(new Event('heard-race')); } else if (a === 'next') { if (i < STEPS.length - 1) { i++; render(); } else close(); } else if (e.target === root) close(); });
+  document.body.appendChild(root); addEventListener('keydown', onKey, true); render();
 }
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 const right = document.querySelector('.hdr-right');
 if (right) { const b = document.createElement('button'); b.id = 'helpBtn'; b.className = 'glass'; b.textContent = '?'; b.title = 'How this works'; b.setAttribute('aria-label', 'How this works'); b.onclick = openIntro; right.insertBefore(b, right.firstChild); }
 let seen = false; try { seen = localStorage.getItem(KEY) === '1'; } catch (e) {}
-if (!seen && !new URLSearchParams(location.search).has('drive') && !/^#m=/.test(location.hash)) setTimeout(openIntro, 900);
+if (!seen && !new URLSearchParams(location.search).has('drive') && !/^#(?:m|star)=/.test(location.hash)) {
+  const start = () => setTimeout(openIntro, 250);
+  if (document.body.dataset.skyReady) start(); else addEventListener('heard-ready', start, { once: true });
+}
