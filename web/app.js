@@ -710,7 +710,7 @@ function updateAtmosphere() {
     }).catch(() => { glowRequested = false; });
   }
   if (glowMesh) glowMesh.material.uniforms.uGain.value = 0.55 * Math.max(0, Math.min(1, (sky.limMag - 2) / 4.5)); // the Milky Way fades with the star limit as the sky brightens
-  if (sky.composer) sky.composer.passes[1].strength = 0.55 * Math.max(0, Math.min(1, 1 - (alt + 8) / 10)); // no star glow against a bright sky
+  syncSkyBloom();
   const day = Math.max(0, Math.min(1, (alt + 6) / 12)); sky.day = day; sky.moonDay.value = day;     // 0 at night, 1 with the Sun well up
   sky.light.amb.value.set(0.022, 0.030, 0.042).lerp(new THREE.Vector3(0.050, 0.062, 0.085), day);
   if (alt > -4) { // the Sun is the main light on the landscape
@@ -1069,8 +1069,12 @@ function makeComposer(scene, cam, strength) {
   c.addPass(new OutputPass());
   return c;
 }
-sky.composer = makeComposer(sky.scene, sky.cam, 0.55);
-space.composer = makeComposer(space.scene, space.cam, 0.4);
+function syncSkyBloom() {
+  if (!sky.composer) return;
+  const bloom = sky.composer.passes[1];
+  bloom.strength = 0.55 * Math.max(0, Math.min(1, 1 - (sky.atm.uSunAlt.value + 8) / 10));
+  bloom.enabled = bloom.strength > 0;
+}
 
 // ---------- selection marker (a thin white ring around the chosen star) ----------
 function makeMarker() {
@@ -2093,17 +2097,19 @@ $('raceBtn').addEventListener('click', startRace); addEventListener('heard-race'
 let sizedW = 0, sizedH = 0;
 function fitToWindow() {
   const w = innerWidth, h = innerHeight;
-  if (!w || !h || (w === sizedW && h === sizedH)) return;
-  const firstReal = sizedW === 0;
+  if (!w || !h) return false;
+  if (w === sizedW && h === sizedH) return true;
   sizedW = w; sizedH = h;
   renderer.setSize(w, h);
-  if (firstReal) {
-    // buffers created while the page had no size can stay broken: rebuild them once a real size exists
-    sky.composer = makeComposer(sky.scene, sky.cam, 0.55);
+  if (!sky.composer) {
+    // Wait for a real viewport, then use the atmosphere already calculated for this place and time.
+    sky.composer = makeComposer(sky.scene, sky.cam, 0);
     space.composer = makeComposer(space.scene, space.cam, 0.4);
+    syncSkyBloom();
   }
   sky.composer.setSize(w, h); space.composer.setSize(w, h);
   for (const c of [sky.cam, space.cam, solar.cam]) { c.aspect = w / h; c.updateProjectionMatrix(); }
+  return true;
 }
 addEventListener('resize', fitToWindow);
 
@@ -2210,7 +2216,10 @@ function frame() {
   if (document.querySelector('#flight:not([data-sky])')) { clock.getDelta(); if (!DRIVE) requestAnimationFrame(frame); return; } // the message film covers the sky: do not draw it
   if (FPS) fpsTick();
   if (!(PR_FIXED > 0)) adaptTick();
-  fitToWindow();
+  if (!fitToWindow()) {
+    if (!DRIVE) requestAnimationFrame(frame);
+    return;
+  }
   const dt = clock.getDelta(), t = clock.elapsedTime;
   for (const m of [sky.stars.material, space.stars.material]) m.uniforms.uTime.value = t;
   sky.light.time.value = t; stepWalk(dt, shiftDown); gyroStep(dt); if (sky.cam.fov !== lastPlanetFov) { zoomReadout(); planetSizes(); if (sky.lastArgs) updateComets(sky.lastJd, ...sky.lastArgs); } updateGlobes();
