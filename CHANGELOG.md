@@ -5,6 +5,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Save named birthdays and anniversaries on this device, reopen their sky, and see the next bright star on the signal’s path.
+- From above shows an optional green ring for an immediate light-speed reply, with star and known-planet-host counts at the selected year.
+- Envelope flights have paper folds, a launch and travel sound, and an arrival chord. The in-flight sound control remembers the device’s preference.
+- Fixed date entry across views, recent-date cards, manual locations, timeline years, catalogue count labels, Capella’s classification and the Berlin Olympics caption. Daily-star links keep their target and new message links keep their send date. Keyboard lookup and a text view support exploring stars without a canvas.
 - On opening, the view lifts from the horizon into the stars (any touch takes over; not with reduced motion). Panels have a soft depth, and buttons answer the pointer and the finger.
 - From above: the signal is a hollow shell of light, bright at its edge, with radio ripples that keep leaving Earth and running out to it (not with reduced motion).
 - Links you send (a message, or tonight's star) always use the public https address, and "Show me in the sky" always finishes its turn even if the browser holds back animation frames.
