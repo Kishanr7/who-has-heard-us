@@ -40,8 +40,11 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
 await ctx.addInitScript(() => { try { localStorage.setItem('heard-us-intro-seen', '1'); } catch (_) { /* ignore */ } });
 const page = await ctx.newPage(); await covStart(page); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
-await page.addInitScript(() => localStorage.setItem('heard-us-pos', '[23,72.6]'));
-await page.clock.setFixedTime(new Date('2026-12-08T11:21:00Z'));
+await page.addInitScript(() => {
+  // At the equator on the local-noon meridian, the first frame is daylight in every season.
+  const now = new Date(), longitude = 180 - 15 * (now.getUTCHours() + now.getUTCMinutes() / 60);
+  localStorage.setItem('heard-us-pos', JSON.stringify([0, longitude]));
+});
 await page.goto(BASE + '/?drive', { waitUntil: 'load' });
 await page.waitForFunction(() => window.__heard && window.__heard.S && window.__heard.sky.planets.data, null, { timeout: 90000 });
 const bloom = () => page.evaluate(() => {
@@ -52,7 +55,7 @@ const afternoon = await bloom();
 ok('the first daytime sky starts without night glow', afternoon.altitude > 10 && afternoon.strength === 0 && !afternoon.enabled);
 const setPlace = (lat, lon) => page.evaluate(([a, o]) => { for (const [id, v] of [['lat', a], ['lon', o]]) { const e = document.getElementById(id); e.value = String(v); e.dispatchEvent(new Event('change', { bubbles: true })); } }, [lat, lon]); // the boxes sit in a collapsed panel, so set them directly
 const setTime = (iso) => page.evaluate((t) => window.__heard.setSkyDate(new Date(t + 'Z')), iso.replace(' ', 'T').replace(' UT', ''));
-await setTime('2026-12-08 20:00');
+await page.evaluate(() => window.__heard.setSkyDate(new Date(Date.now() + 12 * 3600000)));
 const midnight = await bloom();
 ok('night glow returns after sunset', midnight.altitude < -10 && midnight.strength > 0 && midnight.enabled);
 const bodyAltAz = () => page.evaluate(() => { const H = window.__heard, o = { Sun: H.bodies.sun.dir, Moon: H.bodies.moon.dir }; for (const p of H.sky.planets.data) o[p.name] = p.v; return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { x: v.x, y: v.y, z: v.z }])); });
