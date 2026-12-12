@@ -44,7 +44,8 @@ for (const en of engines) {
       await page.click('#vSpace'); await page.waitForTimeout(600); await check('space');
       await page.click('#vSolar'); await page.waitForTimeout(600); await check('planets'); await page.screenshot({ path: path.join(OUT, `${en}-${w}x${h}-planets.png`) }).catch(() => {});
       await page.click('#vSky'); await page.waitForTimeout(300);
-      await page.click('#eye'); await page.waitForTimeout(1100); await check('controls hidden'); await page.click('#eye');
+      await page.click('#eye'); await page.waitForFunction(() => document.body.classList.contains('ui-hidden') && ['.brand', '#settings', '#events'].every((s) => getComputedStyle(document.querySelector(s)).opacity === '0'));
+      await check('controls hidden'); await page.click('#eye');
     } catch (e) { bad.push(`${tag} ERROR ${e.message.split('\n')[0].slice(0, 120)}`); }
     if (errs.length) bad.push(`${tag} page errors: ${[...new Set(errs)].slice(0, 2).join(' | ')}`);
     await ctx.close();

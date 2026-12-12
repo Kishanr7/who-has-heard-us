@@ -1,4 +1,5 @@
 {
+  "name": "who-has-heard-us",
   "type": "module",
   "private": true,
   "scripts": {
@@ -7,5 +8,11 @@
     "test:full": "node tests/run-all.mjs --full",
     "test:coverage": "node tests/run-all.mjs --coverage",
     "refresh-references": "node tests/fixtures/fetch-references.mjs"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "playwright": "1.61.1"
   }
 }

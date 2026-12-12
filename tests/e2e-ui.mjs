@@ -34,6 +34,11 @@ for (const t of TARGETS) {
   try { browser = await t.engine.launch(); } catch (e) { res.fail.push('launch: ' + e.message.split('\n')[0]); report.push(res); continue; }
   const ctx = await browser.newContext({ ...t.dev, geolocation: { latitude: 48.86, longitude: 2.35 }, permissions: ['geolocation'] });
   await ctx.addInitScript(() => { try { localStorage.setItem('heard-us-intro-seen', '1'); } catch (_) { /* ignore */ } setInterval(() => document.body && document.body.classList.remove('ui-idle'), 250); });
+  await ctx.addInitScript(() => {
+    const get = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+    window.locationRequests = 0;
+    navigator.geolocation.getCurrentPosition = (...args) => { window.locationRequests++; get(...args); };
+  });
   const page = await ctx.newPage(); await covStart(page);
   if (/localhost|127\.0\.0\.1/.test(BASE) && CSP) await ctx.route(BASE + '/**', async (route) => { // the live site sends this policy; the local server does not, so add it
     if (route.request().resourceType() !== 'document') return route.continue();
@@ -59,7 +64,7 @@ for (const t of TARGETS) {
     await shot('brand-hover'); await page.mouse.move(700, 450); return r.shown && r.top;
   });
   await step('views switch', async () => {
-    for (const [id, on] of [['vSpace', 'From above'], ['vSolar', 'Planets'], ['vSky', 'Your sky']]) { await page.click('#' + id); await page.waitForTimeout(700); if (id === 'vSpace') { await shot('space'); await overlapCheck('space'); } if (id === 'vSolar') { await shot('planets'); await overlapCheck('planets'); } if ((await page.getAttribute('#' + id, 'aria-pressed')) !== 'true') return false; }
+    for (const [id, on] of [['vSpace', 'From above'], ['vSolar', 'Planets'], ['vSky', 'Your sky']]) { await page.click('#' + id); await page.locator('#' + id + '[aria-pressed=true]').waitFor({ timeout: 8000 }); if (id === 'vSpace') { await shot('space'); await overlapCheck('space'); } if (id === 'vSolar') { await shot('planets'); await overlapCheck('planets'); } if ((await page.getAttribute('#' + id, 'aria-pressed')) !== 'true') return false; }
   });
   await step('names toggle', async () => {
     await page.click('#moreBtn'); await page.waitForTimeout(200);
@@ -87,10 +92,31 @@ for (const t of TARGETS) {
   await step('race plays', async () => { await page.click('#raceBtn'); await page.waitForFunction(() => !document.getElementById('raceHud').hidden, null, { timeout: 30000 }).catch(() => {}); await page.waitForTimeout(1500); const on = await page.evaluate(() => !document.getElementById('raceHud').hidden); await shot('race'); await overlapCheck('race'); await page.click('#raceBtn'); await page.waitForTimeout(300); await page.click('#vSky'); await page.waitForTimeout(500); return on; });
   await step('tap a star opens details', async () => {
     await page.evaluate(() => window.__heard.setView && window.__heard.setView('sky')); await page.waitForTimeout(300);
-    const pt = await page.evaluate(() => { const h = window.__heard; const S = h.S; for (let i = 0; i < S.n && i < 4000; i++) { if (S.name[i] && h.sky.alt[i] > 0.4) { const p = h.sky.project?.(i); if (p) return p; } } return null; });
-    if (!pt) { res.notes.push('star tap: used pick fallback'); await page.evaluate(() => window.__heard.showBody('moon')); }
-    else await page.mouse.click(pt.x, pt.y);
-    await page.waitForTimeout(500); const on = await page.evaluate(() => document.getElementById('info').classList.contains('on')); await shot('info'); await overlapCheck('info'); await page.evaluate(() => document.querySelector('#info .close')?.click()); return on;
+    // Centre a bright, unobscured catalogue star in a real night sky. This path must
+    // exercise the pointer handler. Opening an unrelated card would hide picking bugs.
+    const pt = await page.evaluate(() => {
+      const h = window.__heard;
+      h.setSkyDate(new Date(Date.UTC(2026, 11, 5, 22) - Number(document.getElementById('lon').value) * 240000));
+      const p = h.sky.stars.geometry.attributes.position.array;
+      const bright = h.S.name.map((_, i) => i).filter((i) => h.S.name[i] && h.S.mag[i] < 3 &&
+        h.sky.alt[i] > .35 && h.sky.alt[i] < 1.25 && !h.sky.hid[i]).sort((i,j) => h.S.mag[i] - h.S.mag[j]);
+      const i = bright[0];
+      if (i == null) throw new Error('No bright star above the horizon');
+      h.look(Math.atan2(p[i*3], -p[i*3+2]) * 180/Math.PI, h.sky.alt[i] * 180/Math.PI);
+      h.frame();
+      return { x: innerWidth / 2, y: innerHeight / 2, name: h.S.name[i] };
+    });
+    const obscured = await page.evaluate(({x,y}) => document.elementFromPoint(x,y) !== window.__heard.renderer.domElement, pt);
+    if (obscured) await page.click('#eye');
+    const target = await page.evaluate(({x,y}) => document.elementFromPoint(x,y)?.tagName, pt);
+    if (target !== 'CANVAS') throw new Error('star covered by ' + target);
+    await page.mouse.click(pt.x, pt.y);
+    await page.waitForTimeout(500);
+    const title = await page.locator('#info.on h2').textContent({ timeout: 4000 });
+    await shot('info'); await overlapCheck('info');
+    await page.evaluate(() => document.querySelector('#info .close')?.click());
+    if (obscured) await page.click('#eye');
+    if (!title.includes(pt.name)) throw new Error(`aimed at ${pt.name}, got ${title}`);
   });
   await step('crew log: patches are awarded and listed', async () => {
     await page.evaluate(() => window.__heard.showBody('moon')); await page.waitForTimeout(300); await page.evaluate(() => document.querySelector('#info .close')?.click());
@@ -109,11 +135,18 @@ for (const t of TARGETS) {
     res.notes.push(`? slide ${Math.round(before.hx)}->${Math.round(mid.hx)}->${Math.round(after.hx)} (gap ${mid.gap}px)`);
     return hidden && mid.gap >= 0 && mid.gap <= 16 && Math.abs(after.hx - before.hx) < 2 && mid.hx > before.hx + 30;
   });
-  await step('device location used', async () => { const p = new URL(BASE + '/'); const pg = await ctx.newPage(); await pg.goto(p.href, { waitUntil: 'load' }); await pg.waitForFunction(() => /48\.9|48\.86/.test(document.getElementById('where').textContent), null, { timeout: 60000 }); await pg.close(); });
+  await step('location requires an explicit request', async () => {
+    if (await page.evaluate(() => window.locationRequests !== 0)) return false;
+    if (!await page.isVisible('#settings .opts summary')) await page.click('#moreBtn');
+    if (!await page.isVisible('#geo')) await page.click('#settings .opts summary');
+    await page.click('#geo');
+    await page.waitForFunction(() => /48\.9|48\.86/.test(document.getElementById('where').textContent), null, { timeout: 10000 });
+    return page.evaluate(() => window.locationRequests === 1);
+  });
+  await covStop(page, 'ui-' + t.name, BASE + '/');
   if (errors.length) bad('console errors', [...new Set(errors)].slice(0, 3).join(' | ')); else ok('no console errors');
   if (failed.length) res.notes.push('failed requests: ' + [...new Set(failed)].slice(0, 3).join(', '));
   report.push(res);
-  await covStop(page, 'ui-' + t.name, BASE + '/');
   await browser.close();
 }
 for (const r of report) {
