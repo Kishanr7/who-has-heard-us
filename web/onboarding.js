@@ -1,10 +1,10 @@
 // About: short cards (what this is, pick a moment, tap a star, things to try, look around), opened by the About button.
 // New visitors start on the birthday screen (start.js) instead; nothing here opens by itself.
 const STEPS = [
-  { t: 'Who has heard us?', b: 'Since the first TV broadcast in 1936, Earth has been leaking TV and radar signals into space. It travels at the speed of light, so by now it has swept past thousands of stars. This map shows which ones.', n: '“Reached” means the signal has arrived there, not that anyone heard it.', hl: null },
+  { t: 'Who has heard us?', b: 'TV and radar signals travel at the speed of light. We start the clock at the Berlin Olympics broadcast on 1 August 1936. Earlier TV experiments existed.', n: '“Reached” means the signal has arrived there, not that anyone heard it.', hl: null },
   { t: 'Pick a moment', b: 'The signal’s reach grows every year. Tap one of the moments at the bottom, such as the 1969 Moon landing, and the stars it has reached light up blue.', n: 'Choose “Your date” and enter your birthday: you get a card about your day, with the Moon, your stars and how many stars a signal sent that day has passed, that you can share as a picture.', hl: '#events' },
-  { t: 'Tap a star', b: 'Tap any star to see how far away it is, whether the signal has got there yet, how faint our TV would be there, and whether it has planets that could even watch Earth cross the Sun. You can also send it a message card.', n: 'Distances come from the Gaia space telescope and come with an uncertainty.', hl: null },
-  { t: 'Things to try', b: '<b>Transit hunt</b>: find the 32 naked-eye stars from which Earth can be seen crossing the Sun. <b>Daily Ping</b>: one star a day, the same for everyone; guess the year our first TV signal reached it. <b>Watch the signal spread</b>: the whole story from 1936 to today in thirteen seconds.', n: 'The first two are in the box at the top left; the third is a small button at the bottom.', hl: '#huntBtn, #dailyBtn, #raceBtn' },
+  { t: 'Tap a star', b: 'Tap any star to see how far away it is, whether the signal has got there yet, how faint our TV would be there, and whether it has planets that could even watch Earth cross the Sun. You can also send it a message card.', n: 'We use several star catalogues, including Gaia. A star counts as reached once the signal passes the far end of its quoted range, or the listed distance if no range is available.', hl: null },
+  { t: 'Things to try', b: '<b>Transit hunt</b>: find the 32 naked-eye stars from which Earth can be seen crossing the Sun. <b>Daily Ping</b>: one star a day, the same for everyone; guess when the Berlin Olympics signal reached it. <b>Watch the signal spread</b>: the whole story from 1936 to today in about fourteen seconds.', n: 'The first two are in the box at the top left; the third is a small button at the bottom.', hl: '#huntBtn, #dailyBtn, #raceBtn' },
   { t: 'Look around', b: 'Drag to turn the sky and scroll or pinch to zoom, all the way in to planets and the Moon. The three buttons at the top switch between your own sky, a view from above, and our solar system.', n: 'You can open this guide again with the About button.', hl: '.views' },
 ];
 let i = 0, root = null;
@@ -50,9 +50,12 @@ function onKey(e) {
 }
 export function openIntro() {
   if (root) return; i = 0; root = document.createElement('div'); root.id = 'onb';
-  root.addEventListener('click', (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'skip' || a === 'close') close(); else if (a === 'date') { close(); import('./start.js').then((m) => m.reopen(window.heardBoot)); } else if (a === 'race') { close(); dispatchEvent(new Event('heard-race')); } else if (a === 'next') { if (i < STEPS.length - 1) { i++; render(); } else close(); } else if (e.target === root) close(); });
+  root.addEventListener('click', (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'skip' || a === 'close') close(); else if (a === 'date') { close(); history.replaceState(null, '', location.pathname + location.search); import('./start.js').then((m) => m.reopen(window.heardBoot)); } else if (a === 'race') { close();
+    if (document.body.classList.contains('welcome') || document.body.classList.contains('text-sky')) {
+      import('./start.js').then((m) => m.watchRace());
+    } else dispatchEvent(new Event('heard-race')); } else if (a === 'next') { if (i < STEPS.length - 1) { i++; render(); } else close(); } else if (e.target === root) close(); });
   document.body.appendChild(root); addEventListener('keydown', onKey, true); render();
 }
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 const right = document.querySelector('.hdr-right');
-if (right) { const b = document.createElement('button'); b.id = 'helpBtn'; b.className = 'glass'; b.textContent = 'About'; b.title = 'About this map and how it works'; b.onclick = openIntro; right.insertBefore(b, right.firstChild); }
+if (right) { const b = document.createElement('button'); b.id = 'helpBtn'; b.className = 'glass'; b.setAttribute('aria-label','About'); b.innerHTML = '<span>About</span>'; b.title = 'About this map and how it works'; b.onclick = openIntro; right.insertBefore(b, right.firstChild); }

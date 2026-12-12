@@ -1,0 +1,105 @@
+// Exercise the real first visit. The sky layout suite uses ?drive, which skips this flow.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+
+const { chromium, webkit } = createRequire(path.resolve(process.env.PW_DIR || '.', 'x.js'))('playwright');
+const base = process.argv[2] || 'http://localhost:8765';
+const engines = { chromium, webkit };
+
+for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
+  const browser = await engines[name].launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 568, height: 320 }, hasTouch: true });
+    const errors = [], requests = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('request', (q) => { if (/\/data\/birthday(-hyg)?\.json/.test(q.url())) requests.push(q.url()); });
+    await page.clock.setFixedTime(new Date('2026-12-12T12:00:00Z'));
+    await page.addInitScript(() => Object.defineProperty(navigator, 'deviceMemory', { value: 2 }));
+    await page.addInitScript(() => {
+      window.locationRequests = 0;
+      navigator.geolocation.getCurrentPosition = () => { window.locationRequests++; };
+    });
+    await page.route('**/app.js', (route) => route.abort()); // Simulate a rendering dependency failing.
+    await page.goto(base);
+    await page.waitForSelector('#wDate[max]');
+    if (await page.evaluate(() => window.heardBoot.canGL)) {
+      await page.click('#orbitEarth');
+      await page.waitForSelector('#earthPlay');
+      assert.equal(await page.innerText('#earthTime'), '2026-12-12 12:00 UTC');
+      const globe = page.locator('.earth-stage canvas');
+      assert.ok(await globe.evaluate((el) => el.width > 100 && el.height > 100));
+      await globe.press('ArrowLeft');
+      await page.click('#earthClouds');
+      assert.equal(await page.getAttribute('#earthClouds', 'aria-pressed'), 'false');
+      await page.click('#earthCities');
+      assert.equal(await page.getAttribute('#earthCities', 'aria-pressed'), 'false');
+      await page.locator('#earthMinute').fill('720');
+      assert.equal(await page.innerText('#earthTime'), '2026-12-13 00:00 UTC');
+      assert.match(await page.innerText('#earthOverhead'), /17[5-9]\.\d°[EW]/);
+      await page.click('#earthPlay');
+      await page.waitForFunction(() => Number(document.querySelector('#earthMinute').value) > 721);
+      await page.click('#earthNow');
+      assert.equal(await page.inputValue('#earthMinute'), '0');
+      await page.keyboard.press('Escape');
+      await globe.waitFor({ state: 'detached' });
+      assert.ok(await page.isHidden('#earthViewer'));
+    }
+    await page.fill('#wDate', '2022-09-18');
+    await page.click('#wForm .go');
+    await page.waitForSelector('#wCount');
+    assert.equal(await page.innerText('#wCount'), '0');
+    assert.match(await page.innerText('#wResult'), /Proxima Centauri/);
+    for (const [width, height] of [[568,320], [667,375], [280,520], [390,844], [1280,720]]) {
+      await page.setViewportSize({ width, height });
+      const fits = await page.locator('#welcome').evaluate((panel) => {
+        panel.scrollTop = 0;
+        const top = panel.querySelector('h2').getBoundingClientRect().top;
+        panel.scrollTop = panel.scrollHeight;
+        const bottom = panel.querySelector('#wResult [data-w=about]').getBoundingClientRect().bottom;
+        return top >= 0 && bottom <= innerHeight + 1 && panel.scrollWidth <= panel.clientWidth + 1;
+      });
+      assert.ok(fits, name + ' clipped the result at ' + width + 'x' + height);
+    }
+    await page.click('#wResult [data-w=ping]');
+    await page.waitForSelector('#pingGuess');
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await page.locator('#pingBox [data-p=close]').evaluate((el) => el === document.activeElement));
+    await page.keyboard.press('Tab');
+    assert.ok(await page.locator('#pingGuess').evaluate((el) => el === document.activeElement));
+    await page.keyboard.press('Escape');
+    await page.goto(base + '/#y=2099');
+    await page.waitForSelector('#wError:not(:empty)');
+    assert.equal(await page.locator('#wCount').count(), 0);
+    await page.goto(base + '/#b=1938-09-08');
+    await page.getByRole('heading', { name: 'Born 8 September 1938' }).waitFor();
+    assert.equal(await page.innerText('#wCount'), '6,617');
+    assert.equal(requests.length, 2, 'one download for each birthday file');
+    await page.click('[data-w=change]');
+    await page.click('[data-event=apollo11]');
+    await page.waitForSelector('#textStars li');
+    assert.match(await page.innerText('#textResult'), /Moon landing/);
+    if (await page.isVisible('#textLoad3d')) {
+      await page.click('#textLoad3d');
+      await page.locator('#textLoad3d').filter({ hasText: 'reload' }).waitFor();
+      assert.ok(await page.isVisible('#textStars li'));
+      await page.fill('#textSearch', 'Proxima');
+      assert.match(await page.innerText('#textStars'), /Proxima Centauri/);
+    }
+    if (await page.evaluate(() => window.heardBoot.canGL)) {
+      await page.unroute('**/app.js');
+      await page.goto(base + '/?3d#b=1990-05-17');
+      await page.click('#wPlay');
+      assert.equal(await page.evaluate(() => window.locationRequests), 0);
+      await page.waitForSelector('body.racing #raceHud');
+      assert.match(await page.innerText('#raceY'), /^199/);
+      assert.equal(await page.isVisible('#info'), false);
+      assert.equal(await page.isVisible('.skynote'), false);
+      assert.equal(await page.getAttribute('[data-id=birthday]', 'aria-pressed'), 'true');
+      await page.click('#raceBtn');
+      assert.equal(await page.locator('body.racing').count(), 0);
+    }
+    assert.deepEqual(errors, []);
+    console.log(name + ' welcome, Earth, dates, keyboard, archive, fallback and playback passed');
+  } finally { await browser.close(); }
+}

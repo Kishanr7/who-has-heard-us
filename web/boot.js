@@ -15,21 +15,35 @@
 
   let skyPromise = null;
   function load3d() {
-    if (skyPromise) return skyPromise;
-    document.body.classList.remove('text-sky');
+    if (skyPromise) return skyPromise.then(() => document.body.classList.remove('text-sky'));
     const wait = setTimeout(() => { if (hint.isConnected) hint.textContent = 'Still loading the sky…'; }, 12000);
-    skyPromise = import('./app.js').then(() => { document.body.dataset.skyReady = '1'; dispatchEvent(new Event('heard-ready')); })
+    skyPromise = import('./app.js').then(() => { document.body.classList.remove('text-sky'); document.body.dataset.skyReady = '1'; dispatchEvent(new Event('heard-ready')); })
       .finally(() => clearTimeout(wait));
     skyPromise.catch(() => { skyPromise = null; });
     return skyPromise;
   }
-  async function textSky(reason, ymd) {
+  async function textSky(reason, ymd, eventId) {
     document.body.classList.add('text-sky');
     document.getElementById('textReason').textContent = reason;
     const more = document.getElementById('textLoad3d');
     more.hidden = !canGL;
-    more.onclick = () => { more.disabled = true; more.textContent = 'Loading the 3D sky…'; load3d().catch(() => { more.textContent = 'The 3D sky could not start here.'; }); };
-    try { const module = await import('./text-sky.js'); await module.startTextSky(ymd); }
+    more.disabled = false;
+    more.textContent = 'Load the 3D sky';
+    more.onclick = async () => {
+      more.disabled = true;
+      more.textContent = 'Loading the 3D sky…';
+      try {
+        await load3d();
+        if (eventId) document.querySelector('#events [data-id="' + eventId + '"]')?.click();
+        else if (ymd) dispatchEvent(new CustomEvent('heard-birthday', { detail: { ymd } }));
+      } catch {
+        // A rejected dynamic module import stays cached for this document.
+        more.textContent = '3D unavailable · reload to try again';
+        more.disabled = false;
+        more.onclick = () => location.reload();
+      }
+    };
+    try { const module = await import('./text-sky.js'); await module.startTextSky(ymd, eventId); }
     catch { document.getElementById('textResult').textContent = 'Could not load the star catalogue. Reload when connected.'; }
   }
   const boot = window.heardBoot = { canGL, slow, load3d, textSky };
@@ -43,7 +57,7 @@
   if (hash === '#ping' && !welcome) ping();
   if (welcome) {
     // Fetch the small star index and the birthday modules side by side, not one after another.
-    boot.index = Promise.all(['birthday', 'birthday-hyg'].map((f) => fetch(`data/${f}.json?v=20261212`).then((r) => { if (!r.ok) throw Error('index ' + r.status); return r.json(); })));
+    boot.index = Promise.all(['birthday', 'birthday-hyg'].map((f) => fetch(`data/${f}.json?v=20261212c`).then((r) => { if (!r.ok) throw Error('index ' + r.status); return r.json(); })));
     boot.index.catch(() => {});
     for (const m of ['birthday.js', 'signal.js', 'share.js']) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = m; document.head.appendChild(l); }
     // Show the date field now; a date entered before start.js arrives is kept and used as soon as it does.

@@ -6,10 +6,39 @@ new MutationObserver(sync).observe(bar, { attributes: true, attributeFilter: ['c
 more.addEventListener('click', () => { bar.classList.toggle('open'); if (bar.classList.contains('open')) document.getElementById('dtPick').open = true; });
 new MutationObserver(() => { if (document.getElementById('info').classList.contains('on') && (innerWidth <= 720 || innerHeight <= 520)) bar.classList.remove('open'); }).observe(document.getElementById('info'), { attributes: true, attributeFilter: ['class'] }); // the details sheet and the open bar share a phone screen: the sheet wins
 bar.addEventListener('click', (e) => { if (!e.target.closest('button, a, label, input, select, summary, details')) bar.classList.toggle('open'); });
-document.getElementById('stat').addEventListener('click', e => { if (!e.target.closest('a,button')) e.currentTarget.classList.toggle('open'); });
+const summary = document.getElementById('summaryToggle');
+summary.onclick = () => {
+  const open = document.getElementById('stat').classList.toggle('open');
+  summary.setAttribute('aria-expanded', String(open));
+};
+document.getElementById('home').onclick = () => {
+  if (document.body.classList.contains('text-sky')) { document.getElementById('textBirthday').click(); return; }
+  document.getElementById('birthdayBtn').click();
+};
 
 // the ? button slides next to the eye while the controls are hidden: its travel is the width of the view tabs plus the gap
 const views = document.querySelector('.views'), help = () => document.getElementById('helpBtn');
 const setSlide = () => { const v = views.getBoundingClientRect(), h = help(); if (!h) return; const gap = parseFloat(getComputedStyle(views.parentElement).columnGap) || 8; document.documentElement.style.setProperty('--slide', Math.round(v.width + gap) + 'px'); };
 setSlide(); addEventListener('resize', setSlide); setTimeout(setSlide, 600);
 new MutationObserver(setSlide).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+// Keep the texture downloads and WebGL context off the first screen until requested.
+const earthDialog = document.getElementById('earthViewer');
+document.getElementById('earthBack').onclick = () => earthDialog.close();
+let visit = 0;
+earthDialog.addEventListener('close', () => { visit++; });
+for (const opener of document.querySelectorAll('[data-earth]')) {
+  opener.addEventListener('click', async () => {
+    const id = ++visit;
+    const message = document.getElementById('earthLoading');
+    message.textContent = 'Loading satellite imagery…';
+    earthDialog.showModal();
+    try {
+      if (!window.heardBoot.canGL) throw Error('WebGL unavailable');
+      const viewer = await import('./earth-view.js');
+      if (id === visit && earthDialog.open) viewer.viewEarth();
+    } catch {
+      if (id === visit) message.textContent = 'The globe needs a connection and WebGL 2. Close this view to return.';
+    }
+  });
+}

@@ -32,7 +32,11 @@ export function momentFromFields(fields, lon) {
   return { ...fields, instant };
 }
 
+let picker;
 export function initDatePicker(longitude, onShow) {
+  picker?.abort();
+  picker = new AbortController();
+  const optionsForListener = { signal: picker.signal };
   const ids = { y: 'dtY', m: 'dtM', d: 'dtD', h: 'dtH', minute: 'dtMin', zone: 'dtZ' };
   const now = new Date(), tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const zone = $('dtZ'), list = $('savedList'), status = $('savedStatus');
@@ -64,10 +68,10 @@ export function initDatePicker(longitude, onShow) {
     fn(value);
   }
   const apply = () => validated(onShow);
-  $('dtGo').addEventListener('click', apply);
+  $('dtGo').addEventListener('click', apply, optionsForListener);
   const compact = matchMedia('(max-width: 720px), (max-height: 520px)');
-  for (const id of Object.values(ids)) $(id).addEventListener('change', () => { if (!compact.matches) apply(); });
-  $('dtY').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+  for (const id of Object.values(ids)) $(id).addEventListener('change', () => { if (!compact.matches) apply(); }, optionsForListener);
+  $('dtY').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } }, optionsForListener);
 
   function entries() {
     const items = [];
@@ -110,6 +114,6 @@ export function initDatePicker(longitude, onShow) {
     try { localStorage.removeItem(list.value); refresh(); status.textContent = 'Removed from saved dates.'; }
     catch { status.textContent = 'This browser could not remove the saved date.'; }
   };
-  addEventListener('storage', (e) => { if (!e.key || e.key.startsWith(PREFIX)) refresh(); });
+  addEventListener('storage', (e) => { if (!e.key || e.key.startsWith(PREFIX)) refresh(); }, optionsForListener);
   refresh();
 }
