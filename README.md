@@ -1,10 +1,15 @@
 # Who Has Heard Us?
 
-An interactive map of the real night sky that shows which stars Earth's broadcasts have already reached, and when the rest will hear us.
+Enter a birth date to see how far a radio signal could have travelled since then. Watch the wave pass nearby stars in 3D, find a star in your sky, or follow the day and night boundary around Earth. Daily Ping asks when the televised Berlin Olympics opening could have reached a particular star.
 
-The signal from the day you were born has reached these stars: enter a birth date and see how many stars its TV and radar signals have passed, which well-known star they are passing now, and the sky turned to it. There is also a daily game, Daily Ping: one star a day, guess the year our first TV signal reached it.
+## What “reached” means
 
-Every TV and radar signal sent since the first TV broadcast in 1936 is still travelling outward at the speed of light (earlier AM radio mostly bounced off the ionosphere and never left). Pick a moment (the Moon landing, the 1936 Olympics on TV, the Beatles song NASA beamed at Polaris, or your birthday) and tap any star to see whether that signal has reached it yet, with honest error bars.
+The sphere represents a light-speed travel distance. Detection depends on the original transmitter, the direction of the signal and the sensitivity of the receiver. The [SETI Institute study](https://www.seti.org/news/earth-detecting-earth/) explains the differences between transmitters.
+
+- We use the [Berlin Olympics opening](https://www.bundesarchiv.de/themen-entdecken/online-entdecken/themenbeitraege/die-olympischen-sommerspiele-1936-in-rundfunk-fernsehen-und-film/) on 1 August 1936 as a reference. Earlier television experiments existed. Birthdays before that day count from the reference.
+- The timeline uses fractional calendar years, with noon UTC for dates that have no specified time. The Apollo 11 wave uses [Armstrong's first step](https://www.nasa.gov/wp-content/uploads/static/history/SP-4029.pdf#page=118) on 21 July UTC. The lander touched down on 20 July. NASA's song to Polaris is a directed beam.
+- The app counts a star when the signal clears the reported upper distance bound, or the central estimate if there is no interval. A possible reply requires twice the distance. Stars are held at their catalogue distances. Counts describe this catalogue, which is incomplete for faint stars.
+- A birthday link includes only the year by default, with 1 July used for the calculation. Sharing the full date requires opting in. Location is optional. The text catalogue remains available if the 3D renderer cannot start.
 
 ## What is in here
 
@@ -20,7 +25,7 @@ Every TV and radar signal sent since the first TV broadcast in 1936 is still tra
 ## Run it locally
 
 ```
-python -m http.server 8765 --directory web
+python -m http.server 8765 --bind 127.0.0.1 --directory web
 ```
 
 Then open http://localhost:8765. Debug switches: `?nobloom` (no glow pass), `?drive` (timer-driven frames for automated checks).
@@ -39,13 +44,19 @@ python -I pipeline/build_birthday_index.py web/data            # the small index
 ## Checks
 
 ```
-node tests/astro.test.mjs
-python -I pipeline/validate_distances.py sources/catalogues
+npm ci
+npx playwright install chromium webkit firefox
+npm run test:full
+python -I -X utf8 pipeline/validate_distances.py
 ```
 
-- Precession reproduces Meeus, *Astronomical Algorithms*, Example 21.b to 6 decimal places.
-- Distances to well-known stars match references within 0.1% (Hipparcos bright binaries excepted).
-- Stars currently in Earth's transit zone within 100 pc: 1,425 here vs 1,402 in Kaltenegger & Faherty 2021.
+See the [test guide](tests/README.md) for the reference datasets and limits. The distance check reads the same two catalogue files as the browser. A separate regression test compares the birthday index with every eligible distance and 33,006 dates through 12 December 2026.
+
+## Earth imagery
+
+The globe renders [Blue Marble topography and bathymetry](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/) from July 2004, [cloud imagery](https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/) and [2016 night lights](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/) from NASA Earth Observatory. Only the illumination changes with the simulated time. Credits appear under Data & credits.
+
+The cover illustration in [orbit-dawn.webp](web/assets/orbit-dawn.webp) was made with the built-in image generation tool. The creative brief called for a wide, realistic orbital sunrise with city lights and a fine atmospheric rim at lower right, dark space for typography at left, a restrained Milky Way and no embedded labels. The signal rings and typography are rendered separately.
 
 ## Licence
 

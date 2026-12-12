@@ -7,19 +7,20 @@ node tests/run-all.mjs            all suites except the long screen-size sweep
 node tests/run-all.mjs --unit     only the fast Node checks (no browser)
 node tests/run-all.mjs --full     also the 26-size sweep in Chromium and WebKit
 node tests/run-all.mjs --coverage collect line coverage from the Chromium runs and print which lines never ran
-SUITES=geo,uat node tests/run-all.mjs     pick suites: unit, geo, uat, ui, sizes
+SUITES=geo,uat node tests/run-all.mjs     pick suites: unit, welcome, geo, uat, ui, sizes
 PROFILES=desktop,pixel7,iphone13 ...      journeys: desktop, pixel7, iphone13, webkitDesktop, ipad, galaxyTab, firefoxDesktop
 ONLY=pixel7-chrome,mac-safari ...         UI profile suite: pick devices by name
 ```
 
-Browsers come from Playwright (`PW_DIR` = a folder containing `node_modules/playwright`, or `npm install --no-save playwright`).
+Use `npm ci` and `npx playwright install chromium webkit firefox`. Set `PW_DIR` only to use another installation. `OUT` selects a separate directory for screenshots. The reference files are local. The browser needs network access to fetch Three.js and the fonts.
 
 ## What each suite proves
 
 | Suite | What it checks | Against what |
 | --- | --- | --- |
 | `astro.test.mjs` | Sun, Moon, planets, precession, refraction, air mass, phases, orbital speed, phone orientation, comets | Meeus worked examples, USNO phase times, astropy, textbook values |
-| `data.test.mjs` | Catalogue shape (ranges, order, names); every planet host within 30 pc is present; distances agree; planet counts never exceed the archive's | NASA Exoplanet Archive (`fixtures/exohosts.json`) |
+| `data.test.mjs` | Catalogue shape, curated distances, sky positions and individual planet names within 30 pc | NASA Exoplanet Archive, nearby Gaia parallaxes |
+| `birthday.test.mjs`, `welcome.e2e.mjs` | Birthday counts, invalid links, keyboard navigation, narrow screens, Earth lighting and playback, failure recovery | Merged public catalogue, a fixed UTC clock and simulated load failures |
 | `broadcasts.test.mjs` | Every listed broadcast has a real calendar day, a label, a blurb and an https source | the file itself |
 | `flight.test.mjs` | The message-to-a-star film: timing, light-year counter, wrapping, movement and streak arithmetic | its own arithmetic |
 | `nightwatch.test.mjs` | When a star can be seen: twilight, rise and set, star of the day schedule | US Naval Observatory twilight times, closed-form hour angle |
@@ -29,14 +30,18 @@ Browsers come from Playwright (`PW_DIR` = a folder containing `node_modules/play
 | `e2e-sizes.mjs` | The same layout audit at 26 sizes in two engines | the page itself |
 | `terrain.test.mjs`, `starball.test.mjs` | Terrain and star-ball sanity | published ranges |
 
-`fixtures/fetch-references.mjs` downloads the reference data (NASA Exoplanet Archive, JPL Horizons, USNO) into `fixtures/`, so the tests run offline and repeatably. Run `npm run refresh-references` only to update them; each file records its source and retrieval date.
+`fixtures/fetch-references.mjs` downloads the reference data (NASA Exoplanet Archive, JPL Horizons, USNO) into `fixtures/`, for repeatable comparisons. Run `npm run refresh-references` only to update them; each file records its source and retrieval date.
 
 ## Tolerances are measured, not tuned
 
 - Stars: 0.02 degrees allowed; measured worst case is under 0.0001 degrees (226 checks).
-- Sun 0.05 (measured 0.006), Mercury, Venus and Mars 0.05 (measured under 0.02), Moon 0.3 (measured 0.05).
+- Sun 0.05 (measured 0.006), Mercury, Venus and Mars 0.05 (measured under 0.02), Moon 0.3 (measured 0.051).
 - Jupiter 0.15 and Saturn 0.2: the approximate orbit method (Standish mean elements) drifts by up to about 0.16 degrees for these two between 1950 and 2050. The test prints each body's worst separation on every run, so a worse result shows at once.
 - Star counts: the page counts a star as passed only when the far end of its distance range (84th percentile) has been passed; the tests recompute exactly that.
+
+The December 2026 archive snapshot has 316 hosts within 30 pc with visual magnitudes. Coordinate matching checks 531 planet names, grouping the unresolved TOI-2267 pair. NASA's [sy_pnum column](https://exoplanetarchive.ipac.caltech.edu/docs/API_TD_columns.html) counts an entire system and can repeat the same total for both stars in a binary.
+
+Of these 316 entries, 310 agree with the archive's distance within 3% or three quoted standard errors. For GJ 273, GJ 411, Gl 725 B, GJ 3222, 7 CMa and VHS J125601.92-125723.9, the app uses the Gaia Catalogue of Nearby Stars parallax with a +0.017 mas correction. The suite independently checks these six calculations and still reports the archive differences.
 
 ## Coverage
 
@@ -45,8 +50,8 @@ Browsers come from Playwright (`PW_DIR` = a folder containing `node_modules/play
 ## Not covered here
 
 - Real phones and tablets. The profiles use Playwright's device emulation (viewport, touch, user agent), not real hardware GPUs or browsers, so frame rate and memory on a low-end phone are untested.
-- The GitHub Actions workflow does not run on its own: start it from the Actions tab (Run workflow). Before merging, run `node tests/run-all.mjs` locally.
-- Firefox runs on CI only; it cannot launch on the author's machine. On CI, `tests/webgl-check.mjs` first checks that Firefox can create a WebGL context; if the runner has none, its tests are skipped with a notice instead of failing.
+- GitHub Actions runs on pull requests to main and by manual dispatch. Run the full size sweep locally.
+- Firefox requires WebGL. CI probes for support before starting its Firefox job.
 - CI splits the browser tests into eight jobs that run side by side (place and time; journeys on desktop and on phone; screens on phones and on desktops; WebKit journeys and screens; Firefox). The runners draw with software WebGL and are several times slower than a laptop, so one long job took most of an hour.
 - The streamed Gaia star tiles are checked only for loading without errors, not star by star.
 

@@ -5,15 +5,16 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Changed
-- Birthday first: a new visitor sees one field, their birth date (and optionally their place). The result shows how many stars the TV and radar signals from that day have passed, the well-known star the signal is passing now with its measured distance range, and the sky turned to that star once it has loaded. The introduction cards are behind an About button. `web/start.js`, with the counts from a small index (`web/data/birthday.json` and `birthday-hyg.json`, built by `pipeline/build_birthday_index.py`) so the result never waits for the full catalogue; `tests/birthday.test.mjs` checks the index against the catalogue.
-- The 3D sky loads after the result is on screen. Devices with Data Saver on, a 2G or 3G connection, or 4 GB of memory or less keep the text view and load the sky only when asked (`?3d` forces it).
-- Earth's outbound signal starts with the live TV broadcast of the Berlin Olympics on 1 August 1936. Earlier AM radio was mostly reflected or absorbed by the ionosphere, so the 1920 KDKA and 1922 BBC entries are gone, the "whatever was playing on the radio" line now speaks of TV and radar, and dates before August 1936 count from then. Sources: the German Federal Archives on the 1936 broadcast, and Sullivan, Brown and Wetherill 1978, *Science* 199, 377, on which transmissions leak into space.
-- Star of the day's button now opens Daily Ping; links to a star of the day still open it.
+- Redesigned the birthday form, result, sharing card, sky controls and responsive layouts. The share link and image use the year unless the visitor includes the full date.
+- Fixed the nearest star and birthday counts. The small index preserves the catalogue's precision. Alpha Centauri A and B share an orbital distance estimate and Polaris uses a Gaia DR3 estimate for its companion.
+- Checked all 15 broadcast entries and linked their sources. The timeline uses Berlin 1936 as its reference and Apollo 11’s first step for its lunar broadcast. Detection remains uncertain.
+- Location requires an explicit request. The date picker and text catalogue keep working if 3D fails. Daily Ping supports keyboard navigation.
+- Added pull request checks with locked dependencies, independent planet-name comparisons, birthday coverage and tests of the first visit.
 
 ### Added
-- Share your birthday result: one button makes a picture and a link that opens the same result for whoever clicks it. By default both give the birth year only (`#y=1990`, counted from 1 July, "born in 1990" on the picture); "Include my exact date" switches to the full date (`#b=1990-05-17`). Nothing else goes in the link.
-- Daily Ping: one real star a day, the same for everyone on that date and never repeated within six months. The stars are those 5 to 90 light-years away, which the 1936 signal had already reached by the first Ping (304 of them), so every answer is a year in the past. Guess the year Earth's first TV signal reached it, with a distance clue, three tries and later/earlier hints, and share a result that gives away neither the star nor the year. `web/daily-ping.js`, checked in `tests/daily-ping.test.mjs`.
-- The GitHub Actions test workflow runs only when started by hand; the same suites run locally with `node tests/run-all.mjs`.
+- Watch a personal signal spread from Earth, with a camera that follows the wave until the visitor takes control.
+- Orbit Earth with NASA day, night and cloud maps. Scrub or play 24 hours of calculated sunlight. Fly to planets with time-based rotation and shadows on Saturn and its rings.
+- Play Daily Ping to guess the arrival year of the Berlin TV signal. A new star appears each day, with three guesses and a spoiler-free share option.
 - MIT licence for the code. The data keep their own licences (see README).
 - Save named birthdays and anniversaries on this device, reopen their sky, and see the next bright star on the signal’s path.
 - From above shows an optional green ring for an immediate light-speed reply, with star and known-planet-host counts at the selected year.
