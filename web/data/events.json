@@ -8,8 +8,8 @@
       "datePrecision": "day",
       "kind": "leak",
       "blurb": "Berlin's television station, Fernsehsender Paul Nipkow, broadcast the opening of the Olympic Games live. The German Federal Archives call it the first live-broadcast event in television history. Just under 1,000 people watched the ceremony, in Berlin's public TV rooms.",
-      "caveat": "Early TV transmitters were weak. This shows where the wavefront is, not whether anyone could detect it.",
-      "sources": ["https://www.bundesarchiv.de/themen-entdecken/online-entdecken/themenbeitraege/die-olympischen-sommerspiele-1936-in-rundfunk-fernsehen-und-film/"]
+      "caveat": "Treated here as the first real outbound signal: earlier AM radio was mostly reflected or absorbed by the ionosphere, while TV and radar pass through it into space. Early TV transmitters were weak, so this shows where the wavefront is, not whether anyone could detect it.",
+      "sources": ["https://www.bundesarchiv.de/themen-entdecken/online-entdecken/themenbeitraege/die-olympischen-sommerspiele-1936-in-rundfunk-fernsehen-und-film/", "https://ui.adsabs.harvard.edu/abs/1978Sci...199..377S/abstract", "https://en.wikipedia.org/wiki/Skywave"]
     },
     {
       "id": "apollo11",
@@ -39,8 +39,9 @@
       "date": null,
       "datePrecision": "day",
       "kind": "leak",
-      "blurb": "Every radio, TV and radar signal on Earth that day is still travelling outward.",
-      "caveat": "Leakage from a single day is unimaginably faint by the time it reaches another star."
+      "blurb": "The TV and radar signals sent that day are still travelling outward. (AM radio mostly bounced off the ionosphere and stayed near Earth.) For dates before 1 August 1936 the count starts at the first TV broadcast.",
+      "caveat": "Leakage from a single day is unimaginably faint by the time it reaches another star.",
+      "sources": ["https://ui.adsabs.harvard.edu/abs/1978Sci...199..377S/abstract", "https://en.wikipedia.org/wiki/Skywave"]
     }
   ]
 }

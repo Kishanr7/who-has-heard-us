@@ -4,6 +4,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+- Earth's outbound signal starts with the live TV broadcast of the Berlin Olympics on 1 August 1936. Earlier AM radio was mostly reflected or absorbed by the ionosphere, so the 1920 KDKA and 1922 BBC entries are gone, the "whatever was playing on the radio" line now speaks of TV and radar, and dates before August 1936 count from then. Sources: the German Federal Archives on the 1936 broadcast, and Sullivan, Brown and Wetherill 1978, *Science* 199, 377, on which transmissions leak into space.
+
 ### Added
 - Save named birthdays and anniversaries on this device, reopen their sky, and see the next bright star on the signal’s path.
 - From above shows an optional green ring for an immediate light-speed reply, with star and known-planet-host counts at the selected year.

@@ -1,5 +1,5 @@
 import { initDatePicker, momentLabel } from './date-picker.js';
-import { dateToYear, loadCatalogue, replyRadius } from './signal.js';
+import { dateToYear, loadCatalogue, replyRadius, signalStart } from './signal.js';
 import { decodeDaily, decodeMessage } from './share.js';
 
 export async function startTextSky() {
@@ -30,7 +30,7 @@ export async function startTextSky() {
   try { longitude = JSON.parse(localStorage.getItem('heard-us-pos'))?.[1] ?? 0; } catch { /* Use Greenwich for solar time. */ }
   initDatePicker(() => longitude, (moment) => {
     $('dtMsg').textContent = 'UTC ' + new Date(moment.instant).toISOString().slice(0, 16).replace('T', ' ');
-    show(dateToYear(new Date(moment.instant)), momentLabel(moment));
+    show(signalStart(new Date(moment.instant)), momentLabel(moment));
   });
   $('settings').classList.add('open'); $('dtPick').open = true;
   $('textSearch').oninput = list;

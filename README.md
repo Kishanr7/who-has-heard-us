@@ -2,7 +2,7 @@
 
 An interactive map of the real night sky that shows which stars Earth's broadcasts have already reached, and when the rest will hear us.
 
-Every radio and TV signal ever sent is still travelling outward at the speed of light. Pick a moment (the Moon landing, the 1936 Olympics on TV, the Beatles song NASA beamed at Polaris, or your birthday) and tap any star to see whether that signal has reached it yet, with honest error bars.
+Every TV and radar signal sent since the first TV broadcast in 1936 is still travelling outward at the speed of light (earlier AM radio mostly bounced off the ionosphere and never left). Pick a moment (the Moon landing, the 1936 Olympics on TV, the Beatles song NASA beamed at Polaris, or your birthday) and tap any star to see whether that signal has reached it yet, with honest error bars.
 
 ## What is in here
 

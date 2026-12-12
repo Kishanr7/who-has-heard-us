@@ -1,20 +1,6 @@
 {
-  "note": "Famous broadcasts and deliberate transmissions, with the calendar day (local to where they were made; a second day is listed when the broadcast crossed midnight UTC). Only things that actually went out as radio, television or a radio message are listed, and every entry has a source. Everything else on that day is ordinary radio and TV that nobody wrote about. Dates were checked against the linked pages.",
+  "note": "Famous broadcasts and deliberate transmissions, with the calendar day (local to where they were made; a second day is listed when the broadcast crossed midnight UTC). Only things that actually went out as radio, television or a radio message are listed, and every entry has a source. Everything else on that day is ordinary TV and radar that nobody wrote about. The list starts in 1936: earlier AM radio was mostly reflected by the ionosphere and did not escape into space. Dates were checked against the linked pages.",
   "broadcasts": [
-    {
-      "id": "kdka1920",
-      "dates": ["1920-11-02"],
-      "label": "KDKA broadcasts the election results",
-      "blurb": "KDKA in Pittsburgh broadcast the Harding-Cox presidential election results on the evening of 2 November 1920.",
-      "sources": ["https://en.wikipedia.org/wiki/KDKA_(AM)"]
-    },
-    {
-      "id": "bbc1922",
-      "dates": ["1922-11-14"],
-      "label": "The BBC begins broadcasting",
-      "blurb": "2LO in London was transferred to the new British Broadcasting Company and began broadcasting on the medium wave, with the first news bulletin.",
-      "sources": ["https://en.wikipedia.org/wiki/British_Broadcasting_Company"]
-    },
     {
       "id": "olympics1936",
       "dates": ["1936-08-01"],
