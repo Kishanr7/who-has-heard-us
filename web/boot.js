@@ -1,20 +1,57 @@
-// Choose the text experience before downloading WebGL modules on unsupported devices.
+// What to load first. A new visitor (or a shared birthday link) gets the birthday screen at once; the 3D sky
+// follows only after the result is showing, and only where the device can take it. Older or slow devices,
+// and browsers without WebGL 2, get the text view instead, with a button to load the 3D sky anyway.
 (function () {
-  const hint = document.getElementById('hint');
-  async function textSky(reason) {
-    document.body.classList.add('text-sky');
-    document.getElementById('textReason').textContent = reason;
-    try { const module = await import('./text-sky.js'); await module.startTextSky(); }
-    catch { document.getElementById('textResult').textContent = 'Could not load the star catalogue. Reload when connected.'; }
-  }
+  // The web fonts load without holding up the first paint (the page shows system fonts until they arrive).
+  const fonts = document.getElementById('fontsCss'); if (fonts) fonts.media = 'all';
+  const hint = document.getElementById('hint'), params = new URLSearchParams(location.search), hash = location.hash;
   let gl;
   try { gl = document.createElement('canvas').getContext('webgl2'); } catch { /* Use text mode. */ }
-  if (!gl || !window.HTMLScriptElement?.supports?.('importmap')) {
-    textSky('The 3D view needs WebGL 2 and a recent browser. Explore your dates and the star catalogue here.'); return;
+  const canGL = !!gl && !!window.HTMLScriptElement?.supports?.('importmap');
+  if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext();
+  // Slow: Data Saver on, a 2G or 3G connection, or 4 GB of memory or less (browsers that report it). ?3d forces the sky.
+  const net = navigator.connection || {}, mem = navigator.deviceMemory;
+  const slow = !params.has('3d') && !params.has('drive') && (net.saveData === true || /^(slow-2g|2g|3g)$/.test(net.effectiveType || '') || (Number.isFinite(mem) && mem <= 4));
+
+  let skyPromise = null;
+  function load3d() {
+    if (skyPromise) return skyPromise;
+    document.body.classList.remove('text-sky');
+    const wait = setTimeout(() => { if (hint.isConnected) hint.textContent = 'Still loading the sky…'; }, 12000);
+    skyPromise = import('./app.js').then(() => { document.body.dataset.skyReady = '1'; dispatchEvent(new Event('heard-ready')); })
+      .finally(() => clearTimeout(wait));
+    skyPromise.catch(() => { skyPromise = null; });
+    return skyPromise;
   }
-  gl.getExtension('WEBGL_lose_context')?.loseContext();
-  const slow = setTimeout(() => { if (hint.isConnected) hint.textContent = 'Still loading the sky…'; }, 12000);
-  import('./app.js').then(() => {
-    document.body.dataset.skyReady = '1'; dispatchEvent(new Event('heard-ready'));
-  }).catch(() => textSky('The 3D view could not start. Your dates and star counts are available here.')).finally(() => clearTimeout(slow));
+  async function textSky(reason, ymd) {
+    document.body.classList.add('text-sky');
+    document.getElementById('textReason').textContent = reason;
+    const more = document.getElementById('textLoad3d');
+    more.hidden = !canGL;
+    more.onclick = () => { more.disabled = true; more.textContent = 'Loading the 3D sky…'; load3d().catch(() => { more.textContent = 'The 3D sky could not start here.'; }); };
+    try { const module = await import('./text-sky.js'); await module.startTextSky(ymd); }
+    catch { document.getElementById('textResult').textContent = 'Could not load the star catalogue. Reload when connected.'; }
+  }
+  const boot = window.heardBoot = { canGL, slow, load3d, textSky };
+
+  let seen = false; try { seen = localStorage.getItem('heard-us-intro-seen') === '1'; } catch { /* Treat as new. */ }
+  const shared = /^#(?:m=|star=)/.test(hash);
+  const welcome = (/^#[by]=/.test(hash) || (!seen && !shared)) && !params.has('drive');
+  // A birthday or Daily Ping link opened while the sky is already up.
+  const ping = () => import('./start.js').then((m) => m.openPing());
+  addEventListener('hashchange', () => { if (/^#[by]=/.test(location.hash)) import('./start.js').then((m) => m.reopen(boot)); else if (location.hash === '#ping') ping(); });
+  if (hash === '#ping' && !welcome) ping();
+  if (welcome) {
+    // Fetch the small star index and the birthday modules side by side, not one after another.
+    boot.index = Promise.all(['birthday', 'birthday-hyg'].map((f) => fetch(`data/${f}.json?v=20261212`).then((r) => { if (!r.ok) throw Error('index ' + r.status); return r.json(); })));
+    boot.index.catch(() => {});
+    for (const m of ['birthday.js', 'signal.js', 'share.js']) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = m; document.head.appendChild(l); }
+    // Show the date field now; a date entered before start.js arrives is kept and used as soon as it does.
+    document.body.classList.add('welcome'); hint.hidden = true;
+    const form = document.getElementById('wForm'), early = (e) => { e.preventDefault(); boot.pending = document.getElementById('wDate').value; };
+    form.addEventListener('submit', early); boot.dropEarly = () => form.removeEventListener('submit', early);
+    import('./start.js').then((m) => m.startWelcome(boot)).catch(() => { document.body.classList.remove('welcome'); textSky('The page could not start fully. Your dates and star counts are available here.'); }); return; }
+  if (!canGL) { textSky('The 3D view needs WebGL 2 and a recent browser. Explore your dates and the star catalogue here.'); return; }
+  if (slow) { textSky('The 3D sky is a large download, so on this device it waits until you ask. Your dates and the star catalogue are here.'); return; }
+  load3d().catch(() => textSky('The 3D view could not start. Your dates and star counts are available here.'));
 })();

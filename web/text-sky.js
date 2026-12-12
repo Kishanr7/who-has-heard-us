@@ -1,8 +1,8 @@
 import { initDatePicker, momentLabel } from './date-picker.js';
-import { dateToYear, loadCatalogue, replyRadius } from './signal.js';
+import { dateToYear, loadCatalogue, replyRadius, signalStart } from './signal.js';
 import { decodeDaily, decodeMessage } from './share.js';
 
-export async function startTextSky() {
+export async function startTextSky(ymd) {
   const $ = (id) => document.getElementById(id);
   const [{ columns: c, rows }, events] = await Promise.all([loadCatalogue(), fetch('data/events.json').then((r) => r.json())]);
   const stars = rows.filter((r) => Number.isFinite(r[c.d50])).map((r) => ({
@@ -30,12 +30,13 @@ export async function startTextSky() {
   try { longitude = JSON.parse(localStorage.getItem('heard-us-pos'))?.[1] ?? 0; } catch { /* Use Greenwich for solar time. */ }
   initDatePicker(() => longitude, (moment) => {
     $('dtMsg').textContent = 'UTC ' + new Date(moment.instant).toISOString().slice(0, 16).replace('T', ' ');
-    show(dateToYear(new Date(moment.instant)), momentLabel(moment));
+    show(signalStart(new Date(moment.instant)), momentLabel(moment));
   });
   $('settings').classList.add('open'); $('dtPick').open = true;
   $('textSearch').oninput = list;
-  const event = events.events.find((e) => e.id === 'apollo11');
-  show(dateToYear(new Date(event.date)), 'Apollo 11');
+  if (ymd) show(signalStart(new Date(ymd + 'T12:00:00Z')), ymd);
+  else { const event = events.events.find((e) => e.id === 'apollo11'); show(dateToYear(new Date(event.date)), 'Apollo 11'); }
+  $('textBirthday').onclick = () => { location.hash = ''; import('./start.js').then((m) => { document.body.classList.remove('text-sky'); m.reopen(window.heardBoot); }); };
   function shared() {
     const message = decodeMessage(location.hash), daily = decodeDaily(location.hash);
     const star = stars.find((s) => s.name === (message || daily)?.star);

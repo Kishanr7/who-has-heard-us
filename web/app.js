@@ -15,7 +15,7 @@ import { playFlight } from './flight3d.js';
 import { makeOrrery, earthTexture } from './orrery.js';
 import { makeSun } from './sun.js';
 import { wrapLines } from './flight.js';
-import { dateToYear, replyRadius, loadCatalogue } from './signal.js';
+import { dateToYear, replyRadius, loadCatalogue, signalStart, FIRST_SIGNAL } from './signal.js';
 import { initDatePicker, momentLabel } from './date-picker.js';
 import { OCCASIONS, datedOccasions } from './occasions.js';
 import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, compass as compassOf, eqOfDate, altAz, tonightLine, MIN_ALT } from './nightwatch.js';
@@ -1166,12 +1166,20 @@ function openDatePicker(save = false) {
 }
 $('shortSolarDate').onclick = () => openDatePicker();
 addEventListener('heard-date', () => openDatePicker());
+// From the birthday screen (start.js): light up what the signal from that date has reached, and turn tonight's sky to the star it is passing.
+addEventListener('heard-birthday', (e) => {
+  const { ymd, star } = e.detail || {}, m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || ''); if (!m) return;
+  const [y, mo, d] = m.slice(1).map(Number), dt = new Date(Date.UTC(y, mo - 1, d, 12)), bd = events.find((x) => x.id === 'birthday');
+  Object.assign(bd, { t: signalStart(dt), exact: dt, exactLabel: `${d} ${MONTHS[mo - 1]} ${y}`, ymd: [y, mo, d], wiki: null });
+  select(bd);
+  const i = starIndexByName.get(star); if (i != null) setView('sky', () => showInSky(i));
+});
 initDatePicker(() => lon, (moment) => {
   const { y, m, d, instant } = moment, dt = new Date(instant), label = momentLabel(moment);
   const utc = 'UTC ' + dt.toISOString().slice(0, 16).replace('T', ' ');
   const bd = events.find((e) => e.id === 'birthday');
   if (instant <= Date.now()) {
-    Object.assign(bd, { t: dateToYear(dt), exact: dt, exactLabel: label, ymd: [y, m, d], wiki: null });
+    Object.assign(bd, { t: signalStart(dt), exact: dt, exactLabel: label, ymd: [y, m, d], wiki: null });
     select(bd); setSkyMoment(bd);
     $('dtMsg').textContent = utc + '. The card shows the signal from this date.';
     showYourDay(bd);
@@ -1763,7 +1771,7 @@ function signOf(lon) { const k = Math.floor(lon / 30) % 12, into = lon - Math.fl
 const broadcastOn = (ymd) => { const k = `${ymd[0]}-${String(ymd[1]).padStart(2, '0')}-${String(ymd[2]).padStart(2, '0')}`; return broadcastsJson.broadcasts.find((b) => b.dates.includes(k)) || null; }; // a famous broadcast made on this calendar day, if one is listed
 function dayFacts(ev) {
   const jd = ev.exact.getTime() / 86400000 + 2440587.5, sun = sunPosition(jd), moon = moonPosition(jd), st = computeStats(ev, nowYear());
-  const ageYears = (Date.now() - ev.exact.getTime()) / (365.25 * 86400000);
+  const ageYears = nowYear() - ev.t; // how far the signal has travelled (dates before the first TV broadcast count from 1936)
   let star = null; // the naked-eye star whose light, reaching us now, left it about when you were born (distance in light-years = your age in years)
   if (ageYears > 4.5) { let plain = null; for (let i = 0; i < N; i++) { if (!S.vis[i] || /^(HIP|Gaia|Gl |GJ)/.test(S.name[i]) || !(S.d50[i] > 0)) continue; const df = Math.abs(S.d50[i] - ageYears); if (!star || df < star.df) star = { i, df }; if (!/^\d/.test(S.name[i]) && (!plain || df < plain.df)) plain = { i, df }; } if (plain && plain.df <= Math.max(0.6, 0.03 * ageYears)) star = plain; } // prefer a star with a proper or Bayer name over a bare catalogue number such as "1 Centauri" when both fit
   const [y, m, d] = ev.ymd, wd = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
@@ -1792,12 +1800,12 @@ function showYourDay(ev) {
     if (next < 0 || S.d50[i] < S.d50[next]) next = i;
   }
   const milestone = next < 0 ? '' : `<h3>Next bright star along the way</h3><p class="explain"><button class="starlink" data-sky="${next}">${escHtml(S.name[next])}</button> · estimated arrival ${fmtWhen(ev.t + S.d50[next], S.hasErr[next] ? S.d84[next] - S.d16[next] : null)}.</p><p class="explain muted">${escHtml(whenToLook(next))}</p>`;
-  const lead = recent ? '' : `<p class="lead">Whatever was playing on the radio that day is still travelling. ${near ? `It is passing <button class="starlink" data-sky="${f.star.i}">${sn}</button> right now.` : `It is <b>${f.radius.toFixed(0)} light-years</b> out now.`}</p>`;
+  const lead = recent ? '' : `<p class="lead">${ev.exact.getTime() < FIRST_SIGNAL ? 'Almost nothing escaped Earth before the first TV broadcast on 1 August 1936 (AM radio mostly bounced off the ionosphere), so this counts from then. ' : 'The TV and radar signals from that day are still travelling. '}${near ? `It is passing <button class="starlink" data-sky="${f.star.i}">${sn}</button> right now.` : `It is <b>${f.radius.toFixed(0)} light-years</b> out now.`}</p>`;
   const wiki = ev.wiki ? `<h3>On this date in history</h3>${ev.wiki.length ? '' : '<p class="explain muted">Nothing cheerful turned up for this date.</p>'}${ev.wiki.map((e) => `<p class="explain"><b>${e.year}</b> ${escHtml(e.text)}</p>`).join('')}<p class="muted fine">From Wikipedia (CC BY-SA 4.0), shown for the same month and day in the nearest years to yours. Only cheerful or curious events are kept: anything about killing, war or disaster is filtered out (an automatic filter, so a few odd ones may slip through or good ones be missed).</p>` : '<p><button class="linkbtn" id="bdWiki">Add what happened on this date (asks Wikipedia)</button></p>';
   selected = null; placeMarker();
   $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>${recent ? 'This day' : 'Your day'}</h3><p class="where">${f.wd} ${f.date}</p>${lead}${onday}
     <p class="explain">${f.days < 1 ? 'That is today. ' : recent ? `That was <b>${fmtNum(f.days)}</b> days ago. ` : ''}The Moon was <b>${f.phase}</b> (${f.illum}% lit, about ${f.moonAge.toFixed(0)} days into its cycle) and in <b>${sg(f.moonSign)}</b>. The Sun was in <b>${sg(f.sun)}</b> in the Western (tropical) zodiac, the sign system that astrology uses; the constellation the Sun was actually in differs by about one sign today.</p>
-    ${near ? `<p class="explain">${sn} is ${sdist} light-years away, so the light you can see from it tonight left it around the year of that day.</p>` : f.star && !recent ? `<p class="explain">The nearest bright star to that distance is <b>${sn}</b>, ${sdist} light-years away.</p>` : ''}
+    ${near ? `<p class="explain">${sn} is ${sdist} light-years away, so the light you can see from it tonight left it around ${ev.exact.getTime() < FIRST_SIGNAL ? 'the year of the first TV broadcast' : 'the year of that day'}.</p>` : f.star && !recent ? `<p class="explain">The nearest bright star to that distance is <b>${sn}</b>, ${sdist} light-years away.</p>` : ''}
     ${f.star && !recent ? `<p class="actions"><button class="shareBtn" data-sky="${f.star.i}">Show me ${escHtml(sn)} in the sky</button> </p><p class="muted fine">Send ${escHtml(sn)} a message for this date:</p><p class="actions occs">${[['birthday', 'Birthday'], ['anniversary', 'Anniversary'], ['memory', 'In memory'], ['baby', 'New baby'], ['other', 'Something else']].map(([id, lb]) => `<button class="shareBtn" data-msg="${f.star.i}" data-occ="${id}" data-date="${escHtml(f.longDate)}">${lb}</button>`).join(' ')}</p>` : ''}
     ${recent ? `<p class="explain">A signal sent from Earth then has gone <b>${fmtLightDist(f.radius)}</b>: it has not reached any star yet. The nearest, ${nearestStarName} (4.2 light-years), gets it around <b>${Math.floor(ev.t + nearestStarLy)}</b>. Pick an earlier date, such as a birthday, to see how many stars its signal has passed.</p>` : `<p class="explain">A signal sent from Earth that day has gone <b data-to="${f.radius.toFixed(0)}">${f.radius.toFixed(0)}</b> light-years and passed <b data-to="${f.st.all}">${fmtNum(f.st.all)}</b> stars, <b data-to="${f.st.planetSys}">${fmtNum(f.st.planetSys)}</b> with known planets (passed, not necessarily heard).</p>`}
     ${milestone}${recent ? '' : wiki}<p class="actions"><button id="bdShare" class="shareBtn">Share this as a picture</button> <button id="bdSave" class="shareBtn">Save or edit this date</button></p>
@@ -1834,7 +1842,7 @@ async function birthdayCard() {
   let y = 1205; g.font = `400 27px ${sans}`;
   const nearC = f.star && f.star.df <= Math.max(0.6, 0.03 * f.ageYears);
   g.fillStyle = '#e8ecf7'; g.font = `italic 400 32px ${serif}`;
-  y = wrap(recent ? `The first star, ${nearestStarName}, is about ${nearestStarLy.toFixed(1)} light-years away. The signal reaches it around ${Math.floor(ev.t + nearestStarLy)}.` : `Whatever was playing on the radio that day is still travelling.${nearC ? ` It is passing ${S.name[f.star.i]} now.` : ''}`, y, 880, 42, 2);
+  y = wrap(recent ? `The first star, ${nearestStarName}, is about ${nearestStarLy.toFixed(1)} light-years away. The signal reaches it around ${Math.floor(ev.t + nearestStarLy)}.` : `The TV and radar signals from that day are still travelling.${nearC ? ` It is passing ${S.name[f.star.i]} now.` : ''}`, y, 880, 42, 2);
   const bcc = broadcastOn(ev.ymd);
   g.fillStyle = '#ffc978'; g.font = `400 27px ${sans}`;
   if (bcc) y = wrap(`Sent that day: ${bcc.label}.`, y + 4, 900, 34, 2);
@@ -1947,7 +1955,7 @@ function showDaily(shared) {
   const info = $('info'), close = info.querySelector('.close'); close.insertAdjacentHTML('afterend', story + `<p class="explain look"><b>When to look.</b> ${escHtml(whenToLook(i))} <span class="muted">${shared ? 'Viewing times use your current place and night.' : escHtml(why)}</span></p>${pick.win.polar === 'day' ? '' : nightCurve(i, pick.win)}<p class="explain" id="lookLine">${shared ? '' : (() => { const run = lookStreak(crewLooks(), nightOf(Date.now(), lon)); return run >= 2 ? `You have looked for the star of the day ${run} nights in a row. Look again tonight to keep it going.` : run === 1 ? 'You looked for the star of the day last night. Look again tonight to start a streak.' : 'Turn the sky to it while it is up and tonight counts as a look: it earns a patch in the crew log.'; })()}</p><p><button class="linkbtn" id="dailyShare" data-share="${i}" data-share-date="${shared?.date || localDay()}">Send this star to a friend</button></p>`);
   if (view === 'sky') { const a = azAlt(i); if (a.alt > 0) { yaw = a.az * DEG; pitch = Math.max(5, Math.min(70, a.alt)) * DEG; applySkyCam(); } }
 }
-document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') showDaily(); else if (e.target && e.target.dataset && e.target.dataset.share != null) shareTonight(+e.target.dataset.share, e.target.dataset.shareDate); });
+document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') { import('./start.js').then((m) => m.openPing()); } else if (e.target && e.target.id === 'birthdayBtn') { if (location.hash) history.replaceState(null, '', location.pathname + location.search); import('./start.js').then((m) => m.reopen(window.heardBoot)); } else if (e.target && e.target.dataset && e.target.dataset.share != null) shareTonight(+e.target.dataset.share, e.target.dataset.shareDate); });
 
 // ---------- a message to a star: a keepsake card only. NOTHING is transmitted; the card says when a real message sent today would arrive ----------
 function arrivalYears(i, sentAt) {
