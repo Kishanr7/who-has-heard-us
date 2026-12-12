@@ -41,14 +41,76 @@ for (const pname of chosen) {
   const openPicker = ensurePicker, openForm = ensurePicker;
   const setDay = async (page, d, m, y) => { await ensurePicker(page); await page.selectOption('#dtD', String(d)); await page.selectOption('#dtM', String(m)); await page.fill('#dtY', String(y)); await page.selectOption('#dtZ', 'utc'); await page.selectOption('#dtH', '12'); await page.selectOption('#dtMin', '0'); await page.click('#dtGo'); await page.waitForTimeout(500); };
 
-  // ---------- 1. first visit: the intro walks through and remembers it was seen
+  // ---------- 1. birthday first: one date field, the result in under 3 seconds, the sky after it, links that reopen it
+  const yearOf = (ms) => { const d = new Date(ms), y = d.getUTCFullYear(), a = Date.UTC(y, 0, 1); return y + (ms - a) / (Date.UTC(y + 1, 0, 1) - a); };
+  const resultText = (page) => page.innerText('#wResult');
   { const { ctx, page, errs } = await fresh(true);
-    await step('first visit shows the intro, Next walks to the end, and it is not shown again', async () => {
-      await page.goto(BASE + '/', { waitUntil: 'load' }); await page.waitForSelector('[role=dialog]', { timeout: 30000 }); // (the intro stays out of the way in ?drive test mode)
-      let n = 0; for (; n < 12; n++) { const next = page.getByRole('button', { name: /^(Next|Start|Done|Explore)/ }); if (!(await next.count())) break; await next.first().click(); await page.waitForTimeout(150); if (!(await page.locator('[role=dialog]:visible').count())) break; }
-      await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(2500); return (await page.locator('[role=dialog]:visible').count()) === 0;
+    await step('first visit: only the birth date is asked, no intro cards', async () => {
+      await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#wDate', { state: 'visible', timeout: 15000 });
+      const r = await page.evaluate(() => ({ inputs: [...document.querySelectorAll('#wAsk input:not([type=hidden])')].filter((i) => i.offsetParent).length, dialogs: document.querySelectorAll('[role=dialog]').length, header: getComputedStyle(document.querySelector('header')).display }));
+      if (r.inputs !== 1 || r.dialogs || r.header !== 'none') throw new Error(JSON.stringify(r)); return true;
     });
-    ok('the intro caused no page errors', errs.length === 0, errs.slice(0, 2).join(' | ')); await ctx.close(); }
+    await step('the result appears within 3 seconds and its star count equals the catalogue', async () => {
+      await page.fill('#wDate', '1990-05-17'); const t0 = Date.now(); await page.click('#wForm .go');
+      await page.waitForSelector('#wCount', { timeout: 3000 }); const ms = Date.now() - t0;
+      const txt = await resultText(page), shown = +(await page.innerText('#wCount')).replace(/,/g, ''), radius = yearOf(Date.now()) - yearOf(Date.UTC(1990, 4, 17, 12));
+      const lo = countWithin(radius - 0.01).all, hi = countWithin(radius + 0.01).all;
+      if (!(shown >= lo && shown <= hi)) throw new Error(`shown ${shown}, catalogue ${lo}-${hi}`);
+      if (!/passing|passed|about to reach/.test(txt) || !/between [\d.]+ and [\d.]+/.test(txt) || !/not that anyone heard it/.test(txt)) throw new Error(txt.slice(0, 400));
+      if (process.env.TIMING) console.log(`  result in ${ms} ms`); return true;
+    });
+    await step('the 3D sky loads behind the result and turns to the star', async () => {
+      await page.waitForFunction(() => document.body.dataset.skyReady === '1' && document.body.classList.contains('sky-behind') && !document.getElementById('wSky').disabled, null, { timeout: 90000 });
+      await page.click('#wSky'); await page.waitForTimeout(300);
+      return page.evaluate(() => !document.body.classList.contains('welcome') && getComputedStyle(document.querySelector('header')).display !== 'none');
+    });
+    await step('a reload after the result skips the welcome', async () => { await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1500); return !(await page.evaluate(() => document.body.classList.contains('welcome'))); });
+    ok('the birthday screen caused no page errors', errs.length === 0, errs.slice(0, 2).join(' | ')); await ctx.close(); }
+  { const { ctx, page, errs } = await fresh(false);
+    await step('a shared #b= link opens the same result, even for a returning visitor', async () => {
+      await page.goto(BASE + '/#b=1969-07-21', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#wCount', { timeout: 5000 });
+      const txt = await resultText(page); return /Born 21 July 1969/.test(txt);
+    });
+    await step('a year-only #y= link opens the result for 1 July of that year, without a date in the field', async () => {
+      await page.goto(BASE + '/#y=1990', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#wCount', { timeout: 5000 });
+      const txt = await resultText(page), shown = +(await page.innerText('#wCount')).replace(/,/g, ''), radius = yearOf(Date.now()) - yearOf(Date.UTC(1990, 6, 1, 12));
+      return /Born in 1990/.test(txt) && /1 July 1990/.test(txt) && (await page.inputValue('#wDate')) === '' && (await page.locator('#wExact').count()) === 0 && shown >= countWithin(radius - 0.01).all && shown <= countWithin(radius + 0.01).all;
+    });
+    await step('a date before 1936 counts from the first TV broadcast', async () => {
+      await page.click('[data-w=change]'); await page.fill('#wDate', '1920-11-02'); await page.click('#wForm .go'); await page.waitForSelector('#wCount');
+      const txt = await resultText(page), shown = +(await page.innerText('#wCount')).replace(/,/g, ''), radius = yearOf(Date.now()) - yearOf(Date.UTC(1936, 7, 1, 12));
+      return /1 August 1936/.test(txt) && shown >= countWithin(radius - 0.01).all && shown <= countWithin(radius + 0.01).all;
+    });
+    await step('share makes a picture and a #b= link', async () => {
+      await page.evaluate(() => { window.__shared = null; navigator.share = async (d) => { window.__shared = { text: d.text, url: d.url, files: (d.files || []).map((f) => [f.name, f.type, f.size]) }; }; navigator.canShare = () => true; });
+      await page.click('[data-w=share]'); await page.waitForFunction(() => window.__shared, null, { timeout: 10000 });
+      const sh = await page.evaluate(() => window.__shared);
+      if (!/#y=1920$/.test(sh.text) || /1920-11-02|#b=/.test(sh.text) || !/^My birthday signal /.test(sh.text) || sh.files[0]?.[1] !== 'image/png' || !(sh.files[0][2] > 20000)) throw new Error(JSON.stringify(sh)); return true;
+    });
+    await step('"Include my exact date" switches the shared link to the full date', async () => {
+      await page.check('#wExact'); await page.evaluate(() => { window.__shared = null; }); await page.click('[data-w=share]'); await page.waitForFunction(() => window.__shared, null, { timeout: 10000 });
+      const sh = await page.evaluate(() => window.__shared); if (!/#b=1920-11-02$/.test(sh.text)) throw new Error(sh.text); return true;
+    });
+    await step('About opens the intro cards', async () => { await page.click('#wResult [data-w=about]'); await page.waitForSelector('#onb [role=dialog]', { timeout: 5000 }); await page.keyboard.press('Escape'); return (await page.locator('#onb').count()) === 0; });
+    await step('Daily Ping: three tries with later/earlier hints, then the answer and a spoiler-free share line', async () => {
+      await page.click('#wResult [data-w=ping]'); await page.waitForSelector('#pingGuess');
+      const name = await page.innerText('#pingBox h2 + p b');
+      for (const g of ['1936', String(new Date().getFullYear()), '1937']) { await page.fill('#pingGuess', g); await page.press('#pingGuess', 'Enter'); await page.waitForTimeout(150); if (!(await page.locator('#pingGuess').count())) break; }
+      const txt = await page.innerText('#pingBox'); if (!/reach(ed|es) .* in \d{4}/.test(txt)) throw new Error(txt.slice(0, 300));
+      await page.evaluate(() => { window.__line = null; navigator.share = async (d) => { window.__line = d.text; }; }); await page.click('#pingBox [data-p=share]'); await page.waitForFunction(() => window.__line);
+      const line = await page.evaluate(() => window.__line); if (!/^Who has heard us\? Daily Ping #\d+ [⬆️⬇️🎯]+ (\d|X)\/3\n.*#ping$/u.test(line) || line.includes(name)) throw new Error(line);
+      await page.reload({ waitUntil: 'domcontentloaded' }); await page.goto(BASE + '/#ping'); await page.waitForSelector('#pingBox'); const again = await page.innerText('#pingBox'); await page.click('#pingBox [data-p=close]');
+      return /Share result/.test(again); // today's game is remembered on this device
+    });
+    ok('shared links and Daily Ping caused no page errors', errs.length === 0, errs.slice(0, 2).join(' | ')); await ctx.close(); }
+  { const ctx = await browser.newContext({ ...P.ctx }); await ctx.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => 2 }); }); const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await step('a low-memory phone keeps the text result and loads the 3D sky only when asked', async () => {
+      await page.goto(BASE + '/#b=2000-01-01', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#wCount', { timeout: 5000 }); await page.waitForTimeout(2500);
+      const before = await page.evaluate(() => ({ ready: document.body.dataset.skyReady, btn: document.getElementById('wSky').textContent }));
+      if (before.ready || before.btn !== 'Load the 3D sky') throw new Error(JSON.stringify(before));
+      await page.click('#wSky'); await page.waitForFunction(() => document.body.dataset.skyReady === '1', null, { timeout: 90000 }); return true;
+    });
+    ok('the low-memory path caused no page errors', errs.length === 0, errs.slice(0, 2).join(' | ')); await ctx.close(); }
 
   const { ctx, page, errs } = await fresh(false); await ready(page);
 
@@ -166,7 +228,7 @@ for (const pname of chosen) {
   });
   await step('star of the day: a different star each night, each up for hours after dark, and the card gives exact times to look', async () => {
     const r = await page.evaluate(() => { const H = window.__heard, t0 = Date.UTC(2026, 11, 6, 18), seen = new Set(); let minMin = 1e9, polar = 0; for (let k = 0; k < 12; k++) { const p = H.dailyPick(t0 + k * 86400000); seen.add(p.i); if (p.win.polar) polar++; else minMin = Math.min(minMin, p.minutes); } return { distinct: seen.size, minMin, polar }; });
-    await page.evaluate(() => document.getElementById('dailyBtn').click()); await page.waitForTimeout(600); const txt = await page.innerText('#info'), withClock = /When to look\.[^\n]*\d{1,2}:\d{2} (am|pm)/.test(txt);
+    await page.evaluate(() => window.__heard.showDaily()); await page.waitForTimeout(600); const txt = await page.innerText('#info'), withClock = /When to look\.[^\n]*\d{1,2}:\d{2} (am|pm)/.test(txt);
     if (!(r.distinct === 12 && (r.minMin >= 120 || r.polar === 12) && withClock)) throw new Error(JSON.stringify({ r, withClock, txt: txt.slice(0, 500) })); return true;
   });
   // ---------- 6. message to a star: a short film (envelope, flight with a light-year counter, words printed on the star), then a keepsake that says nothing was sent

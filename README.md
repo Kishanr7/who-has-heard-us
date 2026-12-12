@@ -2,6 +2,8 @@
 
 An interactive map of the real night sky that shows which stars Earth's broadcasts have already reached, and when the rest will hear us.
 
+The signal from the day you were born has reached these stars: enter a birth date and see how many stars its TV and radar signals have passed, which well-known star they are passing now, and the sky turned to it. There is also a daily game, Daily Ping: one star a day, guess the year our first TV signal reached it.
+
 Every TV and radar signal sent since the first TV broadcast in 1936 is still travelling outward at the speed of light (earlier AM radio mostly bounced off the ionosphere and never left). Pick a moment (the Moon landing, the 1936 Olympics on TV, the Beatles song NASA beamed at Polaris, or your birthday) and tap any star to see whether that signal has reached it yet, with honest error bars.
 
 ## What is in here
@@ -31,6 +33,7 @@ python -I pipeline/build_web_data.py sources/catalogues web/data/stars.json
 python -I pipeline/fetch_gaia_sync.py sources/gaia L2 L3 D1 D2 D3   # one request at a time; be kind to GAVO
 python -I pipeline/build_tiles.py sources/gaia sources/catalogues/gcns_45pc.tsv web/tiles L1 L2 L3
 python -I pipeline/build_glow.py sources/gaia web/data
+python -I pipeline/build_birthday_index.py web/data            # the small index behind the birthday screen and Daily Ping
 ```
 
 ## Checks
@@ -49,7 +52,7 @@ python -I pipeline/validate_distances.py sources/catalogues
 - Gaia DR3 (Gaia Collaboration, Vallenari et al. 2023, A&A 674, A1) and the Gaia Catalogue of Nearby Stars (Gaia Collaboration 2021), ESA/Gaia/DPAC: [CC BY-NC 3.0 IGO](https://www.cosmos.esa.int/web/gaia-users/license). Non-commercial use only; the sky tiles round positions, brightnesses and colours.
 - Gaia EDR3 distances, Bailer-Jones et al. 2021, AJ 161, 147: CC BY 4.0 (stored in light-years).
 - Hipparcos new reduction (van Leeuwen 2007), ESA.
-- HYG Database v4.1 (astronexus): CC BY-SA 4.0. Every value taken or derived from HYG lives in its own file, `web/data/stars-hyg.json` (same licence), row for row with `stars.json`; the browser merges them. This keeps ShareAlike data apart from Gaia's NonCommercial data.
+- HYG Database v4.1 (astronexus): CC BY-SA 4.0. Every value taken or derived from HYG lives in its own file, `web/data/stars-hyg.json` (same licence), row for row with `stars.json`; the browser merges them. The birthday index follows the same split: `web/data/birthday-hyg.json` (CC BY-SA 4.0) holds only HYG values and `web/data/birthday.json` only the others. This keeps ShareAlike data apart from Gaia's NonCommercial data.
 - NASA/JPL Small-Body Database (comet orbital elements, ssd-api.jpl.nasa.gov; a December 2026 snapshot, `web/data/comets.json`, fetched by `pipeline/fetch_comets.py`); NASA Exoplanet Archive; d3-celestial constellation data (Olaf Frohn, BSD-3-Clause); Earth transit zone after Kaltenegger & Faherty 2021, Nature 594, 505.
 - Natural Earth 110m coastlines (public domain, naturalearthdata.com), rounded to 0.1 degree, for the Earth globe.
 - Star images: ESO/M. Montargès et al. (eso2003a, Betelgeuse), ESO/K. Ohnaka (eso1726a, Antares), ALMA (ESO/NAOJ/NRAO)/W. Vlemmings et al. (eso2412b, R Doradus), all CC BY 4.0, cropped and reduced (`web/assets/star_*.jpg`).

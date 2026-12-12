@@ -18,7 +18,7 @@
 <meta name="theme-color" content="#03050b">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Nunito:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Nunito:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" id="fontsCss">
 <style>
   :root {
     --bg: #03050b; --ink: #f0ebe3; --muted: #a29db6; --line: rgba(190,175,230,.17);
@@ -343,6 +343,32 @@
   body.text-sky #textSky { padding: 16px; }
   #textSky h2 { font: 600 21px Fraunces, Georgia, serif; }
   #textSky li { margin: 4px 0; }
+
+  /* Birthday first: the welcome screen, then the result card over the sky. */
+  body.welcome :is(header,footer,#settings,#legend,#credits,#info,#hint,#solarPanel,#zoomRead,.skynote) { display: none !important; }
+  #welcome { position: fixed; inset: 0; z-index: 20; display: none; overflow-y: auto; background: radial-gradient(ellipse at 50% 120%, #0c1a33 0%, var(--bg) 60%); }
+  body.welcome #welcome { display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+  body.welcome.sky-behind #welcome { background: linear-gradient(to top, rgba(3,5,11,.78), rgba(3,5,11,0) 60%); align-items: flex-end; pointer-events: none; }
+  body.welcome.sky-behind #welcome > * { pointer-events: auto; }
+  #welcome .panel { width: min(460px, 100%); padding: 24px 22px 18px; }
+  #welcome h1 { font: 600 28px Fraunces, Georgia, serif; margin: 0 0 6px; }
+  #welcome h2 { font: 600 22px Fraunces, Georgia, serif; margin: 0 0 4px; }
+  #welcome .hook { font-size: 16px; line-height: 1.45; margin: 0 0 18px; }
+  #welcome label.big { display: block; font-size: 14px; color: var(--muted); }
+  #welcome input[type=date] { display: block; width: 100%; margin: 6px 0 12px; font: inherit; font-size: 18px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); color-scheme: dark; }
+  #welcome button, #welcome .linkish { font: inherit; font-size: 14px; border-radius: 12px; padding: 10px 16px; cursor: pointer; border: 1px solid var(--line); background: none; color: var(--ink); min-height: 44px; }
+  #welcome .go { color: #03050b; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+  #welcome .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  #welcome .small { font-size: 13px; color: var(--muted); margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  #welcome .small button { border: 0; padding: 6px 0; min-height: 32px; color: var(--accent); background: none; }
+  #welcome details { margin: 0 0 12px; font-size: 14px; color: var(--muted); } #welcome summary { cursor: pointer; min-height: 32px; }
+  #welcome .count { font: 600 44px Fraunces, Georgia, serif; color: var(--accent); margin: 8px 0 0; line-height: 1; }
+  #welcome p { line-height: 1.5; }
+  #welcome .note { font-size: 13px; color: var(--muted); }
+  #welcome .bar { display: block; width: 100%; height: 34px; margin: 6px 0 2px; }
+  #welcome [role=status]:empty { display: none; }
+  #wError { color: #ffb4a8; font-size: 13px; }
+  #welcome label.exact { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); min-height: 44px; cursor: pointer; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -357,6 +383,23 @@
 <div id="eyepiece" hidden><div id="eyeCap" class="glass"></div></div>
 <div id="labels"></div>
 <div class="hint" id="hint">Loading 28,000 real stars…</div>
+<section id="welcome" aria-label="Your birthday signal">
+  <div class="panel glass" id="wAsk">
+    <h1>Who has heard us?</h1>
+    <p class="hook">The signal from the day you were born has reached these stars.</p>
+    <form id="wForm" novalidate>
+      <label class="big" for="wDate">Your birth date</label>
+      <input type="date" id="wDate" name="date" min="1900-01-01" required autocomplete="bday">
+      <details id="wPlaceBox"><summary>Add your place (optional)</summary>
+        <p>Only used to point the sky from where you are. It stays on this device.</p>
+        <button type="button" id="wLocate">Use my location</button> <span id="wPlaceMsg" role="status"></span>
+      </details>
+      <button type="submit" class="go">Show my stars</button> <span id="wError" role="alert"></span>
+    </form>
+    <p class="small"><button type="button" data-w="about">About</button><button type="button" data-w="ping">Today's Daily Ping</button><button type="button" data-w="skip">Just show me the sky</button></p>
+  </div>
+  <div class="panel glass" id="wResult" hidden aria-live="polite"></div>
+</section>
 
 <header>
   <div class="brand glass">
@@ -422,7 +465,7 @@
     </details>
   </details>
   <div id="skyNote" class="note" hidden>Catalogue positions turned by Earth's axis wobble; stars' own motion ignored (well under a degree per century).</div>
-  <button id="dailyBtn" class="linkbtn" title="One star a night, the one that stays up longest after dark where you are">Star of the day</button>
+  <button id="dailyBtn" class="linkbtn" title="One star a day, the same for everyone: guess the year our first TV signal reached it">Daily Ping</button> <button id="birthdayBtn" class="linkbtn" title="How far the signal from your birthday has travelled">Your birthday</button>
   <button id="huntBtn" class="linkbtn" title="Find the stars from which Earth can be seen crossing the Sun">Transit hunt</button>
   <button id="moreBtn" class="linkbtn" title="Pick another date and time, change place, display options" aria-expanded="false">Date &amp; options ▾</button>
   <label title="Show or hide the names of stars, planets, comets and constellations (stays on when you hide the controls)"><input type="checkbox" id="names" checked> Names</label>
@@ -446,6 +489,7 @@
 <section class="glass" id="textSky" aria-labelledby="textSkyTitle"><h2 id="textSkyTitle">Your signal in numbers</h2>
   <p id="textReason"></p><p id="textResult" role="status"></p>
   <label>Find a reached star <input id="textSearch" type="search"></label><ul id="textStars"></ul>
+  <p><button type="button" id="textLoad3d" class="linkbtn" hidden>Load the 3D sky</button> <button type="button" id="textBirthday" class="linkbtn">Your birthday</button></p>
 </section>
 
 <details class="credits glass" id="credits">

@@ -1166,6 +1166,14 @@ function openDatePicker(save = false) {
 }
 $('shortSolarDate').onclick = () => openDatePicker();
 addEventListener('heard-date', () => openDatePicker());
+// From the birthday screen (start.js): light up what the signal from that date has reached, and turn tonight's sky to the star it is passing.
+addEventListener('heard-birthday', (e) => {
+  const { ymd, star } = e.detail || {}, m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || ''); if (!m) return;
+  const [y, mo, d] = m.slice(1).map(Number), dt = new Date(Date.UTC(y, mo - 1, d, 12)), bd = events.find((x) => x.id === 'birthday');
+  Object.assign(bd, { t: signalStart(dt), exact: dt, exactLabel: `${d} ${MONTHS[mo - 1]} ${y}`, ymd: [y, mo, d], wiki: null });
+  select(bd);
+  const i = starIndexByName.get(star); if (i != null) setView('sky', () => showInSky(i));
+});
 initDatePicker(() => lon, (moment) => {
   const { y, m, d, instant } = moment, dt = new Date(instant), label = momentLabel(moment);
   const utc = 'UTC ' + dt.toISOString().slice(0, 16).replace('T', ' ');
@@ -1947,7 +1955,7 @@ function showDaily(shared) {
   const info = $('info'), close = info.querySelector('.close'); close.insertAdjacentHTML('afterend', story + `<p class="explain look"><b>When to look.</b> ${escHtml(whenToLook(i))} <span class="muted">${shared ? 'Viewing times use your current place and night.' : escHtml(why)}</span></p>${pick.win.polar === 'day' ? '' : nightCurve(i, pick.win)}<p class="explain" id="lookLine">${shared ? '' : (() => { const run = lookStreak(crewLooks(), nightOf(Date.now(), lon)); return run >= 2 ? `You have looked for the star of the day ${run} nights in a row. Look again tonight to keep it going.` : run === 1 ? 'You looked for the star of the day last night. Look again tonight to start a streak.' : 'Turn the sky to it while it is up and tonight counts as a look: it earns a patch in the crew log.'; })()}</p><p><button class="linkbtn" id="dailyShare" data-share="${i}" data-share-date="${shared?.date || localDay()}">Send this star to a friend</button></p>`);
   if (view === 'sky') { const a = azAlt(i); if (a.alt > 0) { yaw = a.az * DEG; pitch = Math.max(5, Math.min(70, a.alt)) * DEG; applySkyCam(); } }
 }
-document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') showDaily(); else if (e.target && e.target.dataset && e.target.dataset.share != null) shareTonight(+e.target.dataset.share, e.target.dataset.shareDate); });
+document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') { import('./start.js').then((m) => m.openPing()); } else if (e.target && e.target.id === 'birthdayBtn') { if (location.hash) history.replaceState(null, '', location.pathname + location.search); import('./start.js').then((m) => m.reopen(window.heardBoot)); } else if (e.target && e.target.dataset && e.target.dataset.share != null) shareTonight(+e.target.dataset.share, e.target.dataset.shareDate); });
 
 // ---------- a message to a star: a keepsake card only. NOTHING is transmitted; the card says when a real message sent today would arrive ----------
 function arrivalYears(i, sentAt) {
