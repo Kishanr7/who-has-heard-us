@@ -1,22 +1,22 @@
 // The birthday result from the small index (data/birthday.json + data/birthday-hyg.json), without the full catalogue:
 // how many stars a signal sent on a date has passed, and which well-known star it is passing now.
 // Pure functions (no DOM, no clock), unit-tested in tests/birthday.test.mjs against the full catalogue.
-import { dateToYear, signalStart } from './signal.js';
+import { dateToYear, signalStart, nearestIndex } from './signal.js';
 import { POOL_MAX_LY } from './daily-ping.js';
 
 export const LINK_KEY = 'b';
 
 // Two files, one row per star in the same order; a value lives in exactly one of them (the licence split).
 export function mergeIndex(base, hyg) {
-  if (!base || !hyg || base.named.length !== hyg.named.length) throw new Error('birthday index files do not match');
+  if (!base || !hyg || base.unitsPerLy !== 1000 || hyg.unitsPerLy !== base.unitsPerLy || base.named.length !== hyg.named.length) throw new Error('birthday index files do not match');
   const k = Object.fromEntries(base.cols.map((c, i) => [c, i]));
   const named = base.named.map((row, n) => {
     const h = hyg.named[n], v = (c) => h[k[c]] ?? row[k[c]];
-    return { name: v('name'), ra: v('ra'), dec: v('dec'), mag: v('mag'), d16: v('d16') ?? v('d50'), d50: v('d50'), d84: v('d84') ?? v('d50'), con: v('con') ?? '' };
+    return { name: v('name'), ra: v('ra'), dec: v('dec'), mag: v('mag'), hasRange: v('d16') != null && v('d84') != null, d16: v('d16') ?? v('d50'), d50: v('d50'), d84: v('d84') ?? v('d50'), con: v('con') ?? '' };
   });
-  const undo = (gaps) => { let x = 0; return Float64Array.from(gaps, (g) => (x += g) / 100); };
+  const undo = (gaps) => { let x = 0; return Float64Array.from(gaps, (g) => (x += g) / base.unitsPerLy); };
   const far = [...undo(base.far), ...undo(hyg.far)].sort((a, b) => a - b);
-  return { named, far: Float64Array.from(far), maxLy: Math.min(base.maxLy, hyg.maxLy) };
+  return { named, nearest: named[nearestIndex(named.map((s) => s.d50))], far: Float64Array.from(far), maxLy: Math.min(base.maxLy, hyg.maxLy) };
 }
 
 // Stars whose whole distance range (to the 84th percentile) lies inside the signal's reach.
@@ -30,10 +30,10 @@ export function countPassed(index, radiusLy) {
 
 // Well known: a proper name (Vega, Rigil Kentaurus; not a Greek letter or a catalogue number) and bright enough to find from a town.
 const PROPER = /^[A-Z][a-z]+(?: [A-Z][a-z]+)?$/;
-export const isWellKnown = (s) => PROPER.test(s.name) && s.mag <= 4.5;
+export const isWellKnown = (s) => PROPER.test(s.name) && Number.isFinite(s.mag) && s.mag <= 4.5;
 
 // The well-known star nearest the signal's edge, and where the edge is relative to it:
-// 'passing' while the edge is inside the star's distance range (or within half a light-year of it),
+// 'passing' while the edge is inside the star's distance range,
 // 'passed' when the edge is beyond it, 'nearing' when it has not got there yet.
 export function passingStar(index, radiusLy) {
   let best = null;
@@ -43,8 +43,8 @@ export function passingStar(index, radiusLy) {
     if (!best || gap < best.gap) best = { star: s, gap };
   }
   if (!best) return null;
-  const s = best.star, slack = 0.5;
-  const state = radiusLy >= s.d16 - slack && radiusLy <= s.d84 + slack ? 'passing' : radiusLy > s.d84 ? 'passed' : 'nearing';
+  const s = best.star;
+  const state = radiusLy >= s.d16 && radiusLy <= s.d84 ? 'passing' : radiusLy > s.d84 ? 'passed' : 'nearing';
   return { star: s, state, yearsAway: Math.max(0, s.d50 - radiusLy) };
 }
 
@@ -56,12 +56,14 @@ export function birthdayResult(index, birth, now) {
   return {
     radius, startYear: start, before1936: start > dateToYear(birth),
     passed: countPassed(index, radius),
-    nearest: index.named.filter(isWellKnown).reduce((a, s) => (!a || s.d50 < a.d50 ? s : a), null),
-    passing: passingStar(index, radius),
+    nearest: index.nearest,
+    passing: radius <= index.nearest.d84
+      ? { star: index.nearest, state: radius < index.nearest.d16 ? 'nearing' : 'passing', yearsAway: Math.max(0, index.nearest.d50 - radius) }
+      : passingStar(index, radius),
   };
 }
 
-// The Daily Ping pool: named naked-eye stars 5 to 150 light-years away, in a fixed order (by name) so every browser agrees.
+// The Daily Ping pool: named naked-eye stars 5 to about 90 light-years away, in a fixed order (by name) so every browser agrees.
 export const dailyPool = (base, hyg) => poolFromIndex(mergeIndex(base, hyg));
 export function poolFromIndex(index) {
   // 5 ly up to the distance the 1936 signal had covered by Ping #1 (about 90 ly).
@@ -76,10 +78,10 @@ export function birthdayHash(ymd, { exact = false } = {}) {
   return exact ? `#${LINK_KEY}=${ymd}` : `#${YEAR_KEY}=${ymd.slice(0, 4)}`;
 }
 // -> { ymd, yearOnly } for a link we made, or null. A year-only link stands for 1 July of that year.
-export function readBirthdayHash(hash) {
+export function readBirthdayHash(hash, today = new Date()) {
   if (typeof hash !== 'string') return null;
   const b = hash.match(/^#?b=(\d{4}-\d{2}-\d{2})$/); if (b) return validYmd(b[1]) ? { ymd: b[1], yearOnly: false } : null;
-  const y = hash.match(/^#?y=(\d{4})$/); if (y) return validYmd(y[1] + '-07-01') ? { ymd: y[1] + '-07-01', yearOnly: true } : null;
+  const y = hash.match(/^#?y=(\d{4})$/); if (y) return Number(y[1]) <= today.getFullYear() && validYmd(y[1] + '-07-01') ? { ymd: y[1] + '-07-01', yearOnly: true } : null;
   return null;
 }
 export function validYmd(ymd) {
@@ -91,7 +93,8 @@ export function validYmd(ymd) {
 // The words on the share card and in the shared text.
 export function shareSentence(result) {
   const p = result.passing; if (!p) return 'My birthday signal is still on its way to the nearest stars';
-  if (result.radius < result.nearest.d16) return `My birthday signal reaches ${result.nearest.name} in ${Math.ceil(result.nearest.d50 - result.radius)} years`;
-  return p.state === 'passing' ? `My birthday signal is passing ${p.star.name} right now`
-    : p.state === 'passed' ? `My birthday signal has just passed ${p.star.name}` : `My birthday signal is about to reach ${p.star.name}`;
+  if (result.radius < result.nearest.d16) return `My birthday signal will reach ${result.nearest.name} around ${Math.floor(result.startYear + result.nearest.d50)}`;
+  if (p.state === 'passing') return `My birthday signal may be passing ${p.star.name} now`;
+  if (p.state === 'passed') return `My birthday signal has passed ${p.star.name}`;
+  return `My birthday signal is on its way to ${p.star.name}`;
 }

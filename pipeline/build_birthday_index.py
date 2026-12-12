@@ -9,7 +9,7 @@ The split mirrors the catalogue's own: every value taken from HYG stays in the H
 never mixes with Gaia's NonCommercial data. The browser merges the two by position, as it does for the catalogue.
 
 Each file holds:
-  far    the far end (84th percentile) of every star's distance range out to MAX_LY light-years, in hundredths of a
+  far    the far end (84th percentile) of every star's distance range out to MAX_LY light-years, in thousandths of a
          light-year, sorted and stored as gaps from the previous value. A star counts as passed once the signal
          is beyond this far end, exactly as the full page counts it.
   named  named naked-eye stars (not a bare catalogue number, magnitude MAG_LIMIT or brighter), one row each, columns in `cols`;
@@ -66,13 +66,14 @@ def build(data):
         if d84 is None:
             d84, d84_h = d50, d50_h
         if d84 <= MAX_LY:
-            far[d84_h].append(round(d84 * 100))
+            far[d84_h].append(round(d84 * 1000))
         mag, _ = value(row, hrow, bc, hc, 'mag')
         if mag is None:  # as the page does: V is about G + 0.4 for the faint red dwarfs that lack V
             g, _ = value(row, hrow, bc, hc, 'g')
             mag = g + 0.4 if g is not None else None
         name, _ = value(row, hrow, bc, hc, 'name')
-        if mag is not None and mag <= MAG_LIMIT and name and not CATALOGUE_ID.match(name) and d50 <= NAMED_MAX_LY:
+        # Include faint neighbours too. The first arrival is independent of naked-eye visibility.
+        if d50 < 5 or (mag is not None and mag <= MAG_LIMIT and name and not CATALOGUE_ID.match(name) and d50 <= NAMED_MAX_LY):
             named.append((d50, [value(row, hrow, bc, hc, c) for c in COLS]))
     named.sort(key=lambda x: x[0])
     files = {}
@@ -80,8 +81,8 @@ def build(data):
         files[file] = {
             'note': ('Index for the first screen, built by pipeline/build_birthday_index.py from '
                      + ('stars-hyg.json (HYG Database v4.1, CC BY-SA 4.0)' if from_hyg else 'stars.json (Gaia DR3 and Hipparcos; see README for licences)')
-                     + '. far: 84th-percentile distances in hundredths of a light-year, sorted, as gaps. named: rows in the same order in both files; null where the value lives in the other file.'),
-            'maxLy': MAX_LY,
+                     + '. far: 84th-percentile distances in thousandths of a light-year, sorted, as gaps. named: rows in the same order in both files; null where the value lives in the other file.'),
+            'maxLy': MAX_LY, 'unitsPerLy': 1000,
             'cols': COLS,
             'far': gaps(far[from_hyg]),
             'named': [[v if h == from_hyg else None for v, h in cells] for _, cells in named],

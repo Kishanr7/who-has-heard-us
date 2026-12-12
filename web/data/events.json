@@ -1,5 +1,5 @@
 {
-  "note": "Each event lists its sources. Times are UTC.",
+  "note": "Times are UTC. The Berlin opening is dated to the day, with noon used for the calculation.",
   "events": [
     {
       "id": "olympics1936",
@@ -7,9 +7,9 @@
       "date": "1936-08-01T12:00:00Z",
       "datePrecision": "day",
       "kind": "leak",
-      "blurb": "Berlin's television station, Fernsehsender Paul Nipkow, broadcast the opening of the Olympic Games live. The German Federal Archives call it the first live-broadcast event in television history. Just under 1,000 people watched the ceremony, in Berlin's public TV rooms.",
-      "caveat": "Treated here as the first real outbound signal: earlier AM radio was mostly reflected or absorbed by the ionosphere, while TV and radar pass through it into space. Early TV transmitters were weak, so this shows where the wavefront is, not whether anyone could detect it.",
-      "sources": ["https://www.bundesarchiv.de/themen-entdecken/online-entdecken/themenbeitraege/die-olympischen-sommerspiele-1936-in-rundfunk-fernsehen-und-film/", "https://ui.adsabs.harvard.edu/abs/1978Sci...199..377S/abstract", "https://en.wikipedia.org/wiki/Skywave"]
+      "blurb": "Berlin's television station, Fernsehsender Paul Nipkow, broadcast the opening of the Olympic Games live. Just under 1,000 people watched the ceremony, in Berlin's public TV rooms.",
+      "caveat": "We use this well-documented broadcast as the starting point. Earlier TV experiments existed. The map tracks the wavefront, not whether a receiver could detect it.",
+      "sources": ["https://blog.scienceandmediamuseum.org.uk/history-of-british-television-timeline/", "https://www.bundesarchiv.de/themen-entdecken/online-entdecken/themenbeitraege/die-olympischen-sommerspiele-1936-in-rundfunk-fernsehen-und-film/", "https://ui.adsabs.harvard.edu/abs/1978Sci...199..377S/abstract", "https://www.seti.org/news/earth-detecting-earth/"]
     },
     {
       "id": "apollo11",
@@ -17,9 +17,9 @@
       "date": "1969-07-21T02:56:15Z",
       "datePrecision": "second",
       "kind": "leak",
-      "blurb": "Neil Armstrong stepped onto the Moon at 02:56:15 UTC, watched live by hundreds of millions of people. The broadcast left Earth at the speed of light.",
-      "caveat": "TV leakage this old is far too faint for any telescope we know of to pick out at these distances.",
-      "sources": ["https://www.planetary.org/space-missions/apollo-11", "https://airandspace.si.edu/apollo-11-timeline"]
+      "blurb": "Eagle landed on 20 July. Neil Armstrong stepped onto the surface at 02:56:15 UTC on 21 July, still the evening of 20 July in the United States.",
+      "caveat": "This wave uses the time of the first step on the Moon as a reference for TV broadcasts on Earth. The lander touched down hours earlier.",
+      "sources": ["https://www.nasa.gov/wp-content/uploads/static/history/SP-4029.pdf#page=118", "https://airandspace.si.edu/apollo-11-timeline"]
     },
     {
       "id": "atu2008",
@@ -28,10 +28,10 @@
       "datePrecision": "minute",
       "kind": "beamed",
       "target": "Polaris",
-      "targetDistanceLy": [445.5, 448],
+      "targetDistanceLy": [445.4, 447.6],
       "blurb": "NASA transmitted 'Across the Universe' over its Deep Space Network straight at Polaris, the North Star, at 7 p.m. US Eastern time (4 p.m. Pacific) on 4 February 2008.",
-      "caveat": "A beamed message travels only toward its target. Polaris is about 445 to 448 light-years away (Gaia measurement of its companion star), so it arrives between about 2454 and 2456. (NASA's 2008 announcement said 431 light-years, an older measurement.)",
-      "sources": ["https://www.jpl.nasa.gov/news/nasa-and-the-beatles-celebrate-anniversaries-by-beaming-song-across-the-universe-into-deep-space", "https://www.livescience.com/11527-nasa-takes-beatles-universe-literally.html", "https://cfa.harvard.edu/news/polaris-north-star"]
+      "caveat": "This beam was aimed at one star. We use a distance estimate based on Gaia measurements of Polaris B. The 2008 announcement used an older estimate of 431 light-years.",
+      "sources": ["https://www.jpl.nasa.gov/news/nasa-and-the-beatles-celebrate-anniversaries-by-beaming-song-across-the-universe-into-deep-space", "https://arxiv.org/abs/2407.09641"]
     },
     {
       "id": "birthday",
@@ -39,9 +39,9 @@
       "date": null,
       "datePrecision": "day",
       "kind": "leak",
-      "blurb": "The TV and radar signals sent that day are still travelling outward. (AM radio mostly bounced off the ionosphere and stayed near Earth.) For dates before 1 August 1936 the count starts at the first TV broadcast.",
-      "caveat": "Leakage from a single day is unimaginably faint by the time it reaches another star.",
-      "sources": ["https://ui.adsabs.harvard.edu/abs/1978Sci...199..377S/abstract", "https://en.wikipedia.org/wiki/Skywave"]
+      "blurb": "TV and radar signals travel at light speed. For earlier dates, this map begins with the Berlin Olympics broadcast on 1 August 1936.",
+      "caveat": "This sphere shows how far light could travel. Reception depends on transmitter power, direction and the receiver.",
+      "sources": ["https://ui.adsabs.harvard.edu/abs/1978Sci...199..377S/abstract", "https://www.seti.org/news/earth-detecting-earth/"]
     }
   ]
 }

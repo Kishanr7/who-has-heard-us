@@ -1,110 +1,125 @@
 {
-  "note": "Famous broadcasts and deliberate transmissions, with the calendar day (local to where they were made; a second day is listed when the broadcast crossed midnight UTC). Only things that actually went out as radio, television or a radio message are listed, and every entry has a source. Everything else on that day is ordinary TV and radar that nobody wrote about. The list starts in 1936: earlier AM radio was mostly reflected by the ionosphere and did not escape into space. Dates were checked against the linked pages.",
+  "note": "Dates follow the historical accounts linked below. Apollo 11 and the Beatles transmission include two calendar dates to cover UTC and local time. Only TV events are used as dates for the spherical signal model.",
   "broadcasts": [
     {
       "id": "olympics1936",
       "dates": ["1936-08-01"],
+      "kind": "tv",
       "label": "Berlin Olympics on TV",
-      "blurb": "Berlin's television station broadcast the opening of the Olympic Games live, which the German Federal Archives call the first live-broadcast event in television history.",
+      "blurb": "Berlin televised the opening of the Olympic Games. Some spectators watched in public viewing rooms.",
       "sources": ["https://www.bundesarchiv.de/themen-entdecken/online-entdecken/themenbeitraege/die-olympischen-sommerspiele-1936-in-rundfunk-fernsehen-und-film/"]
     },
     {
       "id": "coronation1953",
       "dates": ["1953-06-02"],
+      "kind": "tv",
       "label": "The coronation of Elizabeth II on TV",
-      "blurb": "The first British coronation to be fully televised. Cameras had not been allowed inside the abbey for her parents' coronation in 1937.",
-      "sources": ["https://en.wikipedia.org/wiki/Coronation_of_Elizabeth_II"]
+      "blurb": "Television cameras inside Westminster Abbey brought the coronation of Elizabeth II to viewers at home.",
+      "sources": ["https://www.royal.uk/royal-archives-coronation"]
     },
     {
       "id": "elvis1956",
       "dates": ["1956-09-09"],
+      "kind": "tv",
       "label": "Elvis on The Ed Sullivan Show",
-      "blurb": "Elvis Presley's first appearance on the show was seen by about 60 million viewers, a record 82.6 percent of the American television audience.",
-      "sources": ["https://en.wikipedia.org/wiki/Elvis_Presley"]
+      "blurb": "About 60 million viewers watched Elvis Presley make his debut on the show.",
+      "sources": ["https://www.edsullivan.com/elvis-presley-makes-his-ed-sullivan-show-debut-70-years-later/"]
     },
     {
       "id": "sputnik1957",
       "dates": ["1957-10-04"],
+      "kind": "satellite",
       "label": "Sputnik 1 beeps on the radio",
-      "blurb": "The first artificial satellite was launched and its radio transmitter, on 20.005 and 40.002 MHz, sent its signal back to Earth for about three weeks.",
-      "sources": ["https://en.wikipedia.org/wiki/Sputnik_1"]
+      "blurb": "The Soviet Union launched the first artificial satellite. Radio listeners could hear its beeps as it orbited Earth.",
+      "sources": ["https://www.nasa.gov/historical-sounds/"]
     },
     {
       "id": "telstar1962",
       "dates": ["1962-07-11"],
+      "kind": "satellite",
       "label": "Telstar's first television pictures",
-      "blurb": "The first (non-public) test pictures, a flag outside the Andover earth station, crossed the Atlantic by satellite to Pleumeur-Bodou in France.",
-      "sources": ["https://en.wikipedia.org/wiki/Telstar"]
+      "blurb": "In the early hours of 11 July in France, a receiving station at Pleumeur-Bodou picked up live television pictures relayed from the United States.",
+      "sources": ["https://www.cite-telecoms.com/en/activite/un-spectacle-son-lumiere-sous-le-radome/"]
     },
     {
       "id": "beatles1964",
       "dates": ["1964-02-09"],
+      "kind": "tv",
       "label": "The Beatles on The Ed Sullivan Show",
-      "blurb": "Their first American television appearance was seen by over 73 million viewers and is regarded as the start of Beatlemania in the United States.",
-      "sources": ["https://en.wikipedia.org/wiki/The_Beatles_on_The_Ed_Sullivan_Show"]
+      "blurb": "Around 73 million people watched the band’s first live appearance on American television.",
+      "sources": ["https://www.edsullivan.com/timeline/the-beatles-first-appearance/"]
     },
     {
       "id": "ourworld1967",
       "dates": ["1967-06-25"],
-      "label": "Our World, the first live global TV show",
-      "blurb": "The first live multinational satellite television production, linking broadcasters in fourteen countries, with an estimated audience of 400 to 700 million people.",
-      "sources": ["https://en.wikipedia.org/wiki/Our_World_(1967_TV_program)"]
+      "kind": "tv",
+      "label": "Our World on satellite TV",
+      "blurb": "Broadcasters in 14 countries took part in a live satellite programme. The Beatles performed All You Need Is Love.",
+      "sources": ["https://www.thebeatles.com/25-june-1967-our-world-was-broadcast"]
     },
     {
       "id": "apollo8",
       "dates": ["1968-12-24"],
+      "kind": "tv",
       "label": "Apollo 8's Christmas Eve broadcast",
-      "blurb": "The first humans to orbit the Moon read the opening of the Book of Genesis in a live television broadcast on Christmas Eve.",
-      "sources": ["https://en.wikipedia.org/wiki/Apollo_8_Genesis_reading"]
+      "blurb": "From lunar orbit, the Apollo 8 crew read from Genesis during their Christmas Eve television broadcast.",
+      "sources": ["https://www.nasa.gov/missions/apollo/apollo-8-christmas-at-the-moon/"]
     },
     {
       "id": "apollo11",
       "dates": ["1969-07-20", "1969-07-21"],
+      "kind": "tv",
       "label": "The Moon landing on TV",
-      "blurb": "Neil Armstrong stepped onto the Moon at 02:56:15 UTC on 21 July, watched live by hundreds of millions of people. The broadcast left Earth at the speed of light.",
-      "sources": ["https://www.planetary.org/space-missions/apollo-11", "https://airandspace.si.edu/apollo-11-timeline"]
+      "blurb": "Eagle landed on 20 July. Neil Armstrong stepped onto the surface at 02:56:15 UTC on 21 July, still the evening of 20 July in the United States.",
+      "sources": ["https://www.nasa.gov/wp-content/uploads/static/history/SP-4029.pdf#page=118"]
     },
     {
       "id": "sesame1969",
       "dates": ["1969-11-10"],
+      "kind": "tv",
       "label": "Sesame Street's first episode",
-      "blurb": "Sesame Street premiered on American public television, to positive reviews and high viewership.",
-      "sources": ["https://en.wikipedia.org/wiki/Sesame_Street"]
+      "blurb": "The first episode introduced Sally to the people of Sesame Street.",
+      "sources": ["https://sesameworkshop.org/about-us/news/five-things-you-may-not-know-about-sesame-street/"]
     },
     {
       "id": "arecibo1974",
       "dates": ["1974-11-16"],
+      "kind": "beam",
       "label": "The Arecibo message",
-      "blurb": "A deliberate radio message about humanity and Earth was sent from the Arecibo telescope towards the globular cluster M13, as a demonstration of what we could do rather than a real attempt to start a conversation.",
-      "sources": ["https://en.wikipedia.org/wiki/Arecibo_message"]
+      "blurb": "The Arecibo telescope sent a radio message in the direction of M13, a globular cluster in Hercules.",
+      "sources": ["https://news.cornell.edu/stories/1999/11/25th-anniversary-first-attempt-phone-et-0"]
     },
     {
       "id": "wedding1981",
       "dates": ["1981-07-29"],
+      "kind": "tv",
       "label": "The royal wedding of Charles and Diana",
-      "blurb": "Watched on television by an estimated 750 million people around the world.",
-      "sources": ["https://en.wikipedia.org/wiki/Wedding_of_Prince_Charles_and_Lady_Diana_Spencer"]
+      "blurb": "The Prince of Wales and Lady Diana Spencer married at St Paul’s Cathedral in London. The ceremony was televised worldwide.",
+      "sources": ["https://www.royal.uk/diana-princess-wales"]
     },
     {
       "id": "liveaid1985",
       "dates": ["1985-07-13"],
+      "kind": "tv",
       "label": "Live Aid",
-      "blurb": "One of the largest satellite link-ups and television broadcasts of all time, with an estimated audience of 1.9 billion people in 150 nations.",
-      "sources": ["https://en.wikipedia.org/wiki/Live_Aid"]
+      "blurb": "Musicians in London and Philadelphia gave concerts to raise money for famine relief in Africa.",
+      "sources": ["https://www.history.com/this-day-in-history/July-13/live-aid-concert"]
     },
     {
       "id": "atu2008",
       "dates": ["2008-02-04", "2008-02-05"],
+      "kind": "beam",
       "label": "Beatles beamed to Polaris",
-      "blurb": "NASA transmitted 'Across the Universe' over its Deep Space Network straight at Polaris, the North Star, at 7 p.m. US Eastern time on 4 February 2008.",
+      "blurb": "NASA aimed the Beatles’ song Across the Universe at Polaris on 4 February in California, at midnight UTC on 5 February.",
       "sources": ["https://www.jpl.nasa.gov/news/nasa-and-the-beatles-celebrate-anniversaries-by-beaming-song-across-the-universe-into-deep-space"]
     },
     {
       "id": "stratos2012",
       "dates": ["2012-10-14"],
+      "kind": "stream",
       "label": "Felix Baumgartner's jump from the stratosphere",
-      "blurb": "The Red Bull Stratos jump was streamed live and watched by over 9.5 million people at once, a YouTube live-stream record at the time.",
-      "sources": ["https://en.wikipedia.org/wiki/Red_Bull_Stratos"]
+      "blurb": "YouTube counted over eight million simultaneous viewers for the live stream of Felix Baumgartner’s jump.",
+      "sources": ["https://blog.youtube/news-and-events/mission-complete-red-bull-stratos-lands/"]
     }
   ]
 }

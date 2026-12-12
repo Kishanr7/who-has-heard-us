@@ -17,9 +17,15 @@ export const TIMES = ['2000-01-01 12:00', '2024-03-20 03:06', '2024-06-21 12:00'
 const BODIES = { Sun: '10', Moon: '301', Mercury: '199', Venus: '299', Mars: '499', Jupiter: '599', Saturn: '699' };
 
 { // exoplanet hosts within 60 pc
-  const q = 'select hostname,ra,dec,sy_dist,sy_disterr1,sy_disterr2,sy_vmag,sy_pnum from pscomppars where sy_dist < 60';
+  const q = 'select pl_name,hostname,ra,dec,sy_dist,sy_disterr1,sy_disterr2,sy_vmag,sy_pnum from pscomppars where sy_dist < 60';
   const rows = await (await get('https://exoplanetarchive.ipac.caltech.edu/TAP/sync?format=json&query=' + encodeURIComponent(q))).json();
-  const by = new Map(); for (const r of rows) if (!by.has(r.hostname)) by.set(r.hostname, r);
+  // sy_pnum is system-wide. Keep each component's planets separately.
+  const by = new Map();
+  for (const { pl_name, ...r } of rows) {
+    if (!by.has(r.hostname)) by.set(r.hostname, { ...r, planets: [] });
+    by.get(r.hostname).planets.push(pl_name);
+  }
+  for (const host of by.values()) host.planets.sort();
   save('exohosts.json', { source: 'NASA Exoplanet Archive, table pscomppars, TAP query: ' + q, retrieved: new Date().toISOString().slice(0, 10), rows: [...by.values()] });
   console.log('exohosts', by.size);
 }
