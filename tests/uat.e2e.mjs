@@ -173,7 +173,7 @@ for (const pname of chosen) {
     await setDay(page, 9, 2, 1964); const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#bdShare')]); const f = path.join(OUT, `${pname}-card.png`); await dl.saveAs(f);
     const b = fs.readFileSync(f); const sig = b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a', w = b.readUInt32BE(16), h = b.readUInt32BE(20); return sig && w === 1080 && h === 1440 && b.length > 60000;
   });
-  await step('a future date shows the sky only, with no signal counts', async () => { await openForm(page); await page.selectOption('#dtY', '2090').catch(() => {}); await page.fill('#dtY', '2090'); await page.click('#dtGo'); await page.waitForTimeout(400); const t = await page.innerText('#dtMsg'); return /future/i.test(t); });
+  await step('a future date shows the sky only, with no signal counts', async () => { await openForm(page); await page.fill('#dtY', '2090'); await page.click('#dtGo'); await page.waitForTimeout(400); const t = await page.innerText('#dtMsg'); return /future/i.test(t); });
   await step('a year outside 1900 to 2100 is refused with a message', async () => { await openForm(page); await page.fill('#dtY', '1850'); await page.click('#dtGo'); await page.waitForTimeout(200); return /1900/.test(await page.innerText('#dtMsg')); });
   await step('a day that does not exist (31 February) is refused', async () => { await openForm(page); await page.fill('#dtY', '2000'); await page.selectOption('#dtM', '2'); await page.selectOption('#dtD', '31'); await page.click('#dtGo'); await page.waitForTimeout(200); return /does not exist/i.test(await page.innerText('#dtMsg')); });
 

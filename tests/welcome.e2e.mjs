@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-const { chromium, webkit } = createRequire(path.resolve(process.env.PW_DIR || '.', 'x.js'))('playwright');
+const { chromium, webkit, firefox } = createRequire(path.resolve(process.env.PW_DIR || '.', 'x.js'))('playwright');
 const base = process.argv[2] || 'http://localhost:8765';
-const engines = { chromium, webkit };
+const engines = { chromium, webkit, firefox };
 
 for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
   const browser = await engines[name].launch();

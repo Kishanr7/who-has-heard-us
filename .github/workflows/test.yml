@@ -41,7 +41,7 @@ jobs:
           - { name: "chromium: screens, desktops", engine: chromium, suites: "ui", profiles: "desktop", only: "windows-chrome,laptop-chrome-1280" }
           - { name: "webkit: journeys", engine: webkit, suites: "welcome,uat", profiles: "webkitDesktop,iphone13" }
           - { name: "webkit: screens", engine: webkit, suites: "ui", profiles: "webkitDesktop", only: "iphone13-safari,iphone-se-safari,ipad-safari,mac-safari" }
-          - { name: "firefox", engine: firefox, suites: "uat,ui", profiles: "firefoxDesktop", only: "windows-firefox" }
+          - { name: "firefox", engine: firefox, suites: "welcome,uat,ui", profiles: "firefoxDesktop", only: "windows-firefox" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
