@@ -30,5 +30,3 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "geolocation=(self), camera=(), microphone=(), payment=(), usb=()"
     X-Frame-Options = "DENY"
-    # Not ready for search engines until launch.
-    X-Robots-Tag = "noindex"

@@ -47,6 +47,10 @@ python -I pipeline/validate_distances.py sources/catalogues
 - Distances to well-known stars match references within 0.1% (Hipparcos bright binaries excepted).
 - Stars currently in Earth's transit zone within 100 pc: 1,425 here vs 1,402 in Kaltenegger & Faherty 2021.
 
+## Licence
+
+The code is released under the MIT licence (see `LICENSE`). The data are not: each catalogue keeps its own licence, listed below. In particular the Gaia-derived files are non-commercial (CC BY-NC 3.0 IGO) and the HYG-derived files (`web/data/stars-hyg.json`, `web/data/birthday-hyg.json`) are ShareAlike (CC BY-SA 4.0).
+
 ## Data and credits
 
 - Gaia DR3 (Gaia Collaboration, Vallenari et al. 2023, A&A 674, A1) and the Gaia Catalogue of Nearby Stars (Gaia Collaboration 2021), ESA/Gaia/DPAC: [CC BY-NC 3.0 IGO](https://www.cosmos.esa.int/web/gaia-users/license). Non-commercial use only; the sky tiles round positions, brightnesses and colours.

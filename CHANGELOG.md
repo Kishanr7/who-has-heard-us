@@ -13,6 +13,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ### Added
 - Share your birthday result: one button makes a picture and a link that opens the same result for whoever clicks it. By default both give the birth year only (`#y=1990`, counted from 1 July, "born in 1990" on the picture); "Include my exact date" switches to the full date (`#b=1990-05-17`). Nothing else goes in the link.
 - Daily Ping: one real star a day, the same for everyone on that date and never repeated within six months. The stars are those 5 to 90 light-years away, which the 1936 signal had already reached by the first Ping (304 of them), so every answer is a year in the past. Guess the year Earth's first TV signal reached it, with a distance clue, three tries and later/earlier hints, and share a result that gives away neither the star nor the year. `web/daily-ping.js`, checked in `tests/daily-ping.test.mjs`.
+- MIT licence for the code. The data keep their own licences (see README).
 - Save named birthdays and anniversaries on this device, reopen their sky, and see the next bright star on the signal’s path.
 - From above shows an optional green ring for an immediate light-speed reply, with star and known-planet-host counts at the selected year.
 - Envelope flights have paper folds, a launch and travel sound, and an arrival chord. The in-flight sound control remembers the device’s preference.
