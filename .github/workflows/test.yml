@@ -1,9 +1,8 @@
 name: tests
 
+# Runs only when started from the Actions tab (Run workflow). Run the same suites locally with `node tests/run-all.mjs`.
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   unit:

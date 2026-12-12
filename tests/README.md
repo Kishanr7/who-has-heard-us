@@ -45,6 +45,7 @@ Browsers come from Playwright (`PW_DIR` = a folder containing `node_modules/play
 ## Not covered here
 
 - Real phones and tablets. The profiles use Playwright's device emulation (viewport, touch, user agent), not real hardware GPUs or browsers, so frame rate and memory on a low-end phone are untested.
+- The GitHub Actions workflow does not run on its own: start it from the Actions tab (Run workflow). Before merging, run `node tests/run-all.mjs` locally.
 - Firefox runs on CI only; it cannot launch on the author's machine. On CI, `tests/webgl-check.mjs` first checks that Firefox can create a WebGL context; if the runner has none, its tests are skipped with a notice instead of failing.
 - CI splits the browser tests into eight jobs that run side by side (place and time; journeys on desktop and on phone; screens on phones and on desktops; WebKit journeys and screens; Firefox). The runners draw with software WebGL and are several times slower than a laptop, so one long job took most of an hour.
 - The streamed Gaia star tiles are checked only for loading without errors, not star by star.
