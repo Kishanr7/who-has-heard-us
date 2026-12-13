@@ -38,7 +38,7 @@ if (!args.has('--unit')) {
   if (on('geo')) suites.push(['place and time (Sun, Moon, planets, stars vs Horizons and independent maths)', node, [T('geo.e2e.mjs'), BASE]]);
   if (on('uat')) suites.push(['user journeys, facts on screen vs data (Chromium, WebKit, phone profiles)', node, [T('uat.e2e.mjs'), BASE], { PROFILES: process.env.PROFILES || 'desktop,pixel7,iphone13,webkitDesktop' }]);
   if (on('ui')) suites.push(['UI profiles, layout audit, console errors, CSP (10 devices)', node, [T('e2e-ui.mjs'), BASE, path.join(process.env.OUT || ROOT, 'e2e-out')]]);
-  if (args.has('--full') && on('sizes')) suites.push(['screen-size sweep (26 sizes x 2 engines)', node, [T('e2e-sizes.mjs'), BASE, path.join(process.env.OUT || ROOT, 'sizes-out')]]);
+  if (args.has('--full') && on('sizes')) suites.push(['screen-size sweep (26 sizes in ' + (env.ENGINES || 'chromium,webkit') + ')', node, [T('e2e-sizes.mjs'), BASE, path.join(process.env.OUT || ROOT, 'sizes-out')]]);
 }
 const results = []; for (const [n, c, a, x] of suites) results.push(await run(n, c, a, x));
 server.close();

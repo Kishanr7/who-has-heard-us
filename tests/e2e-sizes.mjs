@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 const require = createRequire((process.env.PW_DIR ? process.env.PW_DIR.replace(/[\\/]*$/, '/') : process.cwd() + '/') + 'x.js');
-const { chromium, webkit } = require('playwright');
+const { chromium, webkit, firefox } = require('playwright');
 const BASE = (process.argv[2] || 'http://localhost:8765').replace(/\/$/, '');
 const OUT = process.argv[3] || path.join(process.cwd(), 'sizes-out');
 fs.mkdirSync(OUT, { recursive: true });
@@ -16,7 +16,9 @@ const engines = process.env.ENGINES ? process.env.ENGINES.split(',') : ['chromiu
 const bad = [];
 let checks = 0;
 for (const en of engines) {
-  const browser = await (en === 'webkit' ? webkit : chromium).launch();
+  const engine = { chromium, webkit, firefox }[en];
+  if (!engine?.launch) throw new Error(`Unknown layout test browser: ${en}`);
+  const browser = await engine.launch();
   for (const [w, h] of SIZES) {
     const touch = w <= 900 || h <= 520;
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch && en === 'chromium', deviceScaleFactor: 1 });
