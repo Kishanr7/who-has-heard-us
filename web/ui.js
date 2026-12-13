@@ -23,6 +23,21 @@ setSlide(); addEventListener('resize', setSlide); setTimeout(setSlide, 600);
 new MutationObserver(setSlide).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 // Keep the texture downloads and WebGL context off the first screen until requested.
+const forgetButtons = document.querySelectorAll('[data-forget-place]');
+function showForget(show) {
+  for (const button of forgetButtons) button.hidden = !show;
+}
+try { showForget(!!localStorage.getItem('heard-us-pos')); } catch { /* No storage. */ }
+addEventListener('heard-place-active', () => showForget(true));
+for (const button of forgetButtons) button.onclick = () => {
+  let cleared = true;
+  try { localStorage.removeItem('heard-us-pos'); } catch { cleared = false; }
+  dispatchEvent(new Event('heard-forget'));
+  showForget(!cleared);
+  const message = cleared ? 'Location removed. The sky now uses an approximate place.' : 'Location reset for this session. Browser storage could not be cleared.';
+  for (const id of ['geoStatus','wPlaceMsg']) document.getElementById(id).textContent = message;
+};
+
 const earthDialog = document.getElementById('earthViewer');
 document.getElementById('earthBack').onclick = () => earthDialog.close();
 let visit = 0;

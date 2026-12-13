@@ -73,6 +73,17 @@ export function poolFromIndex(index) {
 // The share link carries the birth year only (#y=1990, worked out from 1 July of that year) unless the person
 // chooses to include the exact date (#b=1990-05-17). Either way it sits after the "#", which browsers never send to a server.
 export const YEAR_KEY = 'y';
+// Consent is in memory, scoped to one date, and cleared for each new selection.
+let optedIn = null;
+export function setShareDate(ymd, checked) { optedIn = checked ? ymd : null; }
+export const sharesExactDate = ymd => !!ymd && ymd === optedIn;
+export const midyear = ymd => ymd.slice(0,4) + '-07-01';
+export function sharePreview(ymd, count, exact) {
+  const total = count.toLocaleString('en') + (count === 1 ? ' star' : ' stars');
+  if (exact) return 'Sharing your full date and ' + total + '.';
+  const start = Number(ymd.slice(0,4)) <= 1936 ? '1 August 1936, the start of the timeline' : '1 July ' + ymd.slice(0,4);
+  return 'Year only · ' + total + '. To hide the day and month, we count from ' + start + '.';
+}
 export function birthdayHash(ymd, { exact = false } = {}) {
   if (!validYmd(ymd)) throw new Error('not a date');
   return exact ? `#${LINK_KEY}=${ymd}` : `#${YEAR_KEY}=${ymd.slice(0, 4)}`;

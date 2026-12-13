@@ -34,6 +34,7 @@ export async function startTextSky(ymd, eventId) {
   }
   let longitude = 0;
   try { longitude = JSON.parse(localStorage.getItem('heard-us-pos'))?.[1] ?? 0; } catch { /* Use Greenwich for solar time. */ }
+  addEventListener('heard-forget', () => { longitude = 0; }, { once: true });
   initDatePicker(() => longitude, (moment) => {
     $('dtMsg').textContent = 'UTC ' + new Date(moment.instant).toISOString().slice(0, 16).replace('T', ' ');
     show(signalStart(new Date(moment.instant)), momentLabel(moment));

@@ -129,6 +129,11 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
     if (await page.evaluate(() => window.heardBoot.canGL)) {
       await page.unroute('**/app.js');
       await page.goto(base + '/?3d#b=1990-05-17');
+      const preview = await page.innerText('#wSharePreview');
+      assert.match(preview, /Year only.*1 July 1990/);
+      await page.check('#wExact');
+      assert.match(await page.innerText('#wSharePreview'), /Sharing your full date/);
+      await page.uncheck('#wExact');
       await page.click('#wPlay');
       assert.equal(await page.evaluate(() => window.locationRequests), 0);
       await page.waitForSelector('body.racing #raceHud');
@@ -138,6 +143,49 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
       assert.equal(await page.getAttribute('[data-id=birthday]', 'aria-pressed'), 'true');
       await page.click('#raceBtn');
       assert.equal(await page.locator('body.racing').count(), 0);
+      await page.click('[data-id=birthday]');
+      await page.waitForSelector('#bdShare');
+      assert.equal(await page.innerText('#bdPreview'), preview);
+      await page.evaluate(() => {
+        window.cardLines = [];
+        const draw = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (line, ...rest) {
+          if (this.canvas.width === 1080 && this.canvas.height === 1440) window.cardLines.push(String(line));
+          return draw.call(this,line,...rest);
+        };
+        Object.defineProperties(navigator, {
+          canShare: { value: () => true, configurable: true },
+          share: { value: async ({text,files}) => { window.sentCard = { text, size: files[0].size, lines: window.cardLines.splice(0) }; }, configurable: true },
+        });
+      });
+      for (const exact of [false, true]) {
+        await page.setChecked('#bdExact', exact);
+        await page.click('#bdShare');
+        await page.waitForFunction(() => !!window.sentCard);
+        const card = await page.evaluate(() => { const sent = window.sentCard; window.sentCard = null; return sent; });
+        assert.ok(card.size > 10000);
+        assert.equal(card.text.includes('17 May 1990'), exact);
+        assert.equal(card.lines.includes('17 May 1990'), exact);
+        if (!exact) {
+          assert.doesNotMatch(card.lines.join(' '), /May|Thursday|Moon|Taurus/);
+          const count = preview.match(/([\d,]+) stars/)[1];
+          assert.ok(card.lines.includes(count) && card.text.includes(count + ' stars'));
+        }
+      }
+      await page.click('#bdSave');
+      assert.deepEqual(await Promise.all(['dtY','dtM','dtD','dtH','dtMin','dtZ'].map(id => page.inputValue('#' + id))), ['1990','5','17','12','0','utc']);
+      await page.fill('#savedName','May test');
+      await page.click('#saveDate');
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem(document.querySelector('#savedList').value)));
+      assert.equal(saved.moment.instant, Date.UTC(1990,4,17,12));
+      await page.evaluate(() => {
+        document.querySelector('#lat').value = '14';
+        document.querySelector('#lat').dispatchEvent(new Event('change'));
+      });
+      assert.ok(await page.evaluate(() => !!localStorage.getItem('heard-us-pos')));
+      await page.evaluate(() => document.querySelector('#settings [data-forget-place]').click());
+      assert.equal(await page.evaluate(() => localStorage.getItem('heard-us-pos')), null);
+      assert.notEqual(await page.inputValue('#lat'), '14');
     }
     assert.deepEqual(errors, []);
     console.log(name + ' welcome, Earth, dates, keyboard, archive, fallback and playback passed');

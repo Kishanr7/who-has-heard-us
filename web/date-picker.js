@@ -116,4 +116,14 @@ export function initDatePicker(longitude, onShow) {
   };
   addEventListener('storage', (e) => { if (!e.key || e.key.startsWith(PREFIX)) refresh(); }, optionsForListener);
   refresh();
+  return (moment, fromWelcome) => {
+    restored = moment;
+    fill(moment);
+    $('dtMsg').textContent = status.textContent = '';
+    $('dtMsg').classList.remove('bad');
+    if (fromWelcome) {
+      $('savedName').value = '';
+      $('savedKind').value = 'Birthday';
+    }
+  };
 }

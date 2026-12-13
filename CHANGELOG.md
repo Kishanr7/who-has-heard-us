@@ -5,6 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Changed
+- The 3D birthday card now respects exact-date consent. Both screens preview the shared count and explain year-only calculations. Saving from the birthday card opens the selected date and clock. Added a control to forget a saved location.
 - Redesigned the birthday form, result, sharing card, sky controls and responsive layouts. The share link and image use the year unless the visitor includes the full date.
 - Fixed the nearest star and birthday counts. The small index preserves the catalogue's precision. Alpha Centauri A and B share an orbital distance estimate and Polaris uses a Gaia DR3 estimate for its companion.
 - Checked all 15 broadcast entries and linked their sources. The timeline uses Berlin 1936 as its reference and Apollo 11’s first step for its lunar broadcast. Detection remains uncertain.

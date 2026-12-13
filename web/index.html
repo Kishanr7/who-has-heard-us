@@ -433,6 +433,7 @@
       <div class="date-meta">
         <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>Your date stays on this device</span>
         <button type="button" id="wLocate" title="Use your location for the sky map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10q0 5-8 12-8-7-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>Add location</button>
+        <button type="button" data-forget-place hidden>Forget my location</button>
       </div>
       <span id="wPlaceMsg" role="status"></span>
     </form>
@@ -527,6 +528,7 @@
   <label>Lat <input type="number" id="lat" step="0.1" min="-90" max="90"></label>
   <label>Lon <input type="number" id="lon" step="0.1" min="-180" max="180"></label>
   <button id="geo" title="Use my location">Locate</button>
+  <button type="button" data-forget-place hidden>Forget my location</button>
   <span id="geoStatus" role="status"></span>
   <label><input type="checkbox" id="lines" checked> Constellations</label>
   <label><input type="checkbox" id="mw" checked> Milky Way glow</label>

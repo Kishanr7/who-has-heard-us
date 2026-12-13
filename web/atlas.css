@@ -129,6 +129,9 @@ body.welcome #welcome {
 #wResult #wPlay { grid-column: 1 / -1; min-height: 52px; }
 #wResult .actions-row .rim { justify-content: center; padding-inline: 10px; }
 #wResult .exact { gap: 7px; min-height: 44px; cursor: pointer; }
+#info .bdPrivacy { display: flex; align-items: center; gap: 7px; font-size: 14px; cursor: pointer; }
+#bdPreview, #wResult #wSharePreview { line-height: 1.5; margin: 0 0 8px; font-size: 13px; color: #bddcf1; }
+[data-forget-place][hidden] { display: none !important; }
 #wExact { accent-color: var(--sunrise); }
 #wResult .minor { gap: 20px; }
 #wResult .minor button { color: var(--muted); font-size: 14px; }

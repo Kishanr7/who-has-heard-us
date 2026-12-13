@@ -17,6 +17,7 @@ import { vectorAt } from './earth.js';
 import { makeSun } from './sun.js';
 import { wrapLines } from './flight.js';
 import { dateToYear, replyRadius, loadCatalogue, signalStart, nearestIndex, FIRST_SIGNAL } from './signal.js';
+import { midyear, setShareDate, sharesExactDate, sharePreview } from './birthday.js';
 import { initDatePicker, momentLabel } from './date-picker.js';
 import { OCCASIONS, datedOccasions } from './occasions.js';
 import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, compass as compassOf, eqOfDate, altAz, tonightLine, MIN_ALT } from './nightwatch.js';
@@ -456,6 +457,7 @@ try {
   const guess = { 'Asia/Kolkata': [20.6, 78.9], 'Asia/Calcutta': [20.6, 78.9], 'Europe/London': [51.5, -0.1], 'America/New_York': [40.7, -74.0], 'America/Los_Angeles': [34.0, -118.2], 'Europe/Berlin': [52.5, 13.4], 'Asia/Singapore': [1.35, 103.8], 'Australia/Sydney': [-33.9, 151.2] }[tz];
   if (guess) [lat, lon] = guess;
 } catch (_) { /* keep default */ }
+const approximateCoords = [lat, lon];
 try { const sv = JSON.parse(localStorage.getItem('heard-us-pos') || 'null'); if (Array.isArray(sv) && sv.length === 2 && sv.every(Number.isFinite) && Math.abs(sv[0]) <= 90 && Math.abs(sv[1]) <= 180) { [lat, lon] = sv; approximatePlace = false; } } catch (_) { /* no saved place */ }
 $('lat').value = lat; $('lon').value = lon;
 
@@ -1202,7 +1204,11 @@ function openDatePicker(save = false) {
   setView('sky', () => {
     $('settings').classList.add('open');
     $('dtPick').open = true;
-    if (save) $('savedDates').open = true;
+    if (save) {
+      const birthday = events.find(ev => ev.id === 'birthday');
+      if (birthday?.moment) fillDatePicker(birthday.moment, birthday.fromWelcome);
+      $('savedDates').open = true;
+    }
     $(save ? 'savedName' : 'dtD').focus();
   });
 }
@@ -1212,17 +1218,19 @@ addEventListener('heard-date', () => openDatePicker());
 addEventListener('heard-birthday', (e) => {
   const { ymd, star, play } = e.detail || {}, m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || ''); if (!m) return;
   const [y, mo, d] = m.slice(1).map(Number), dt = new Date(Date.UTC(y, mo - 1, d, 12)), bd = events.find((x) => x.id === 'birthday');
-  Object.assign(bd, { t: signalStart(dt), exact: dt, exactLabel: `${d} ${MONTHS[mo - 1]} ${y}`, ymd: [y, mo, d], wiki: null });
+  const moment = { y, m: mo, d, h: 12, minute: 0, zone: 'utc', instant: dt.getTime() };
+  Object.assign(bd, { moment, fromWelcome: true, t: signalStart(dt), exact: dt, exactLabel: `${d} ${MONTHS[mo - 1]} ${y}`, ymd: [y, mo, d], wiki: null });
   select(bd);
   if (play) { startRace(bd); return; }
   const i = starIndexByName.get(star); if (i != null) setView('sky', () => showInSky(i));
 });
-initDatePicker(() => lon, (moment) => {
+const fillDatePicker = initDatePicker(() => lon, (moment) => {
   const { y, m, d, instant } = moment, dt = new Date(instant), label = momentLabel(moment);
   const utc = 'UTC ' + dt.toISOString().slice(0, 16).replace('T', ' ');
   const bd = events.find((e) => e.id === 'birthday');
   if (instant <= Date.now()) {
-    Object.assign(bd, { t: signalStart(dt), exact: dt, exactLabel: label, ymd: [y, m, d], wiki: null });
+    setShareDate(null, false);
+    Object.assign(bd, { moment, fromWelcome: false, t: signalStart(dt), exact: dt, exactLabel: label, ymd: [y, m, d], wiki: null });
     select(bd); setSkyMoment(bd);
     $('dtMsg').textContent = utc + '. The card shows the signal from this date.';
     showYourDay(bd);
@@ -1694,10 +1702,13 @@ renderer.domElement.addEventListener('wheel', (e) => {
 
 $('tonight').addEventListener('click', () => setSkyMoment(null));
 let positionRequest = 0;
-function usePlace(latitude, longitude) {
-  lat = latitude; lon = longitude; approximatePlace = false;
+function usePlace(latitude, longitude, approximate = false) {
+  lat = latitude; lon = longitude; approximatePlace = approximate;
   $('lat').value = lat; $('lon').value = lon;
-  try { localStorage.setItem('heard-us-pos', JSON.stringify([lat, lon])); } catch { /* The current session still has the place. */ }
+  if (!approximate) {
+    try { localStorage.setItem('heard-us-pos', JSON.stringify([lat, lon])); } catch { /* The current session still has the place. */ }
+    dispatchEvent(new Event('heard-place-active'));
+  }
   if (skyMomentEvent && !skyMomentEvent.exact) setSkyMoment(skyMomentEvent);
   else { updateSkyPositions(); updateWhere(); globe.viewRA = null; }
   if (view === 'solar') updateSolar();
@@ -1728,6 +1739,10 @@ function locate() {
   }, { maximumAge: 3600000, timeout: 15000 });
 }
 $('geo').addEventListener('click', locate);
+addEventListener('heard-forget', () => {
+  positionRequest++;
+  usePlace(...approximateCoords, true);
+});
 addEventListener('heard-place', (event) => {
   const { lat, lon } = event.detail ?? {};
   if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) usePlace(lat, lon);
@@ -1849,6 +1864,13 @@ async function loadWiki(ev) { // opt-in: asks Wikipedia's "on this day" service 
   if (!r.ok) throw new Error('wiki ' + r.status); const j = await r.json();
   ev.wiki = (j.events || []).filter((e) => e.text && e.year && cheerful(e.text)).sort((a, b) => Math.abs(a.year - y) - Math.abs(b.year - y)).slice(0, 3).map((e) => ({ year: e.year, text: e.text }));
 }
+function shareDay(ev, exact) {
+  if (exact) return { ...ev };
+  const y = ev.ymd[0], date = new Date(midyear(String(y)) + 'T12:00:00Z');
+  const start = new Date(Math.min(date.getTime(), Date.now()));
+  return { kind: ev.kind, id: ev.id, ymd: [y, 7, 1], exact: start, t: signalStart(start) };
+}
+function birthdayKey(ev) { return ev.ymd.map(n => String(n).padStart(2, '0')).join('-'); }
 function showYourDay(ev) {
   patch('birthday');
   const f = dayFacts(ev), recent = f.radius < firstReached, sg = (x) => `${SIGN_GLYPH[x.k]} ${x.name}${x.edge ? ` (right on the border with ${x.edge})` : ''}`;
@@ -1869,8 +1891,20 @@ function showYourDay(ev) {
     ${near ? `<p class="explain">${sn} is ${sdist} light-years away, so the light you can see from it tonight left it around ${ev.exact.getTime() < FIRST_SIGNAL ? 'the year of the Berlin Olympics broadcast' : 'the year of that day'}.</p>` : f.star && !recent ? `<p class="explain">A bright star near that distance is <button class="starlink" data-sky="${f.star.i}">${escHtml(sn)}</button>, ${sdist} light-years away.</p>` : ''}
     ${f.star && !recent ? `<p class="actions"><button class="shareBtn" data-sky="${f.star.i}">Show me ${escHtml(sn)} in the sky</button> </p><p class="muted fine">Send ${escHtml(sn)} a message for this date:</p><p class="actions occs">${[['birthday', 'Birthday'], ['anniversary', 'Anniversary'], ['memory', 'In memory'], ['baby', 'New baby'], ['other', 'Something else']].map(([id, lb]) => `<button class="shareBtn" data-msg="${f.star.i}" data-occ="${id}" data-date="${escHtml(f.longDate)}">${lb}</button>`).join(' ')}</p>` : ''}
     ${recent ? `<p class="explain">A signal sent from Earth then has gone <b>${fmtLightDist(f.radius)}</b>: it has not reached any star yet. The nearest, ${nearestStarName} (${nearestStarLy.toFixed(2)} light-years), gets it around <b>${Math.floor(ev.t + nearestStarLy)}</b>. Pick an earlier date, such as a birthday, to see how many stars its signal has passed.</p>` : `<p class="explain">A signal sent from Earth that day has gone <b data-to="${f.radius.toFixed(0)}">${f.radius.toFixed(0)}</b> light-years and passed <b data-to="${f.st.all}">${fmtNum(f.st.all)}</b> stars, <b data-to="${f.st.planetSys}">${fmtNum(f.st.planetSys)}</b> with known planets (passed, not necessarily heard).</p>`}
-    ${milestone}${recent ? '' : wiki}<p class="actions"><button id="bdShare" class="shareBtn">Share this as a picture</button> <button id="bdSave" class="shareBtn">Save or edit this date</button></p>
+    ${milestone}${recent ? '' : wiki}
+    <label class="bdPrivacy"><input type="checkbox" id="bdExact"> Include my exact date in the picture and text</label>
+    <p class="muted" id="bdPreview" role="status"></p>
+    <p class="actions"><button id="bdShare" class="shareBtn">Share this as a picture</button> <button id="bdSave" class="shareBtn">Save or edit this date</button></p>
     <p class="muted fine">Moon and Sun positions from the Meeus series used elsewhere on this page (the Moon's sign is good to about half a degree). Astrology is not astronomy: the signs are a convention, not a measurement of anything about you.</p>`;
+  const checkbox = $('bdExact'), key = birthdayKey(ev);
+  checkbox.checked = sharesExactDate(key);
+  const preview = () => {
+    setShareDate(key, checkbox.checked);
+    const count = checkbox.checked ? f.st.all : computeStats(shareDay(ev, false), nowYear()).all;
+    $('bdPreview').textContent = sharePreview(key, count, checkbox.checked);
+  };
+  checkbox.onchange = preview;
+  preview();
   $('info').classList.add('on'); $('info').querySelector('.close').onclick = () => $('info').classList.remove('on'); countUp($('info'));
 }
 // Numbers in a card that count up from zero when it opens (a short, quiet flourish; the final text is the real value and is what a screen reader reads).
@@ -1880,7 +1914,9 @@ function countUp(root) {
 }
 const cardFonts = () => Promise.race([Promise.all(['600 40px Fraunces', 'italic 400 32px Fraunces', '400 28px Nunito', '500 28px Nunito', '600 32px Nunito'].map((x) => document.fonts.load(x))), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}); // the picture is drawn on a canvas, which does not wait for web fonts by itself
 async function birthdayCard() {
-  const ev = events.find((e) => e.id === 'birthday'); if (!ev || !ev.exact) return;
+  const selected = events.find((e) => e.id === 'birthday'); if (!selected?.exact) return;
+  const exact = sharesExactDate(birthdayKey(selected)) && !!$('bdExact')?.checked;
+  const ev = shareDay(selected, exact);
   const f = dayFacts(ev), W = 1080, Hh = 1440, st = f.st; const recent = f.radius < firstReached;
   await cardFonts();
   const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d');
@@ -1893,10 +1929,12 @@ async function birthdayCard() {
   g.fillStyle = '#ffc978'; g.beginPath(); g.arc(cx, cy, 7, 0, 7); g.fill();
   g.textAlign = 'center'; const serif = 'Fraunces, Georgia, serif', sans = 'Nunito, system-ui, sans-serif';
   const wrap = (txt, y, maxW, lh, max) => { const words = txt.split(' '); let line = '', n = 0; for (const w of words) { if (g.measureText(line + w).width > maxW && line) { g.fillText(line.trim(), cx, y); y += lh; line = ''; if (++n >= max) return y; } line += w + ' '; } g.fillText(line.trim(), cx, y); return y + lh; };
-  g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText('A SIGNAL SENT FROM EARTH ON', cx, 100);
-  g.fillStyle = '#e8ecf7'; g.font = `500 62px ${serif}`; g.fillText(f.longDate, cx, 175);
-  g.fillStyle = '#8d97b5'; g.font = `400 29px ${sans}`; g.fillText(`${f.wd} · Moon ${f.phase}, ${f.illum}% lit`, cx, 238);
-  g.fillText(`Sun in ${f.sun.name} ${SIGN_GLYPH[f.sun.k]} · Moon in ${f.moonSign.name} ${SIGN_GLYPH[f.moonSign.k]}`, cx, 282);
+  g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText(exact ? 'A SIGNAL SENT FROM EARTH ON' : 'A SIGNAL FROM MY BIRTH YEAR', cx, 100);
+  g.fillStyle = '#e8ecf7'; g.font = `500 62px ${serif}`; g.fillText(exact ? f.longDate : String(ev.ymd[0]), cx, 175);
+  g.fillStyle = '#8d97b5'; g.font = `400 29px ${sans}`; if (exact) {
+    g.fillText(`${f.wd} · Moon ${f.phase}, ${f.illum}% lit`, cx, 238);
+    g.fillText(`Sun in ${f.sun.name} ${SIGN_GLYPH[f.sun.k]} · Moon in ${f.moonSign.name} ${SIGN_GLYPH[f.moonSign.k]}`, cx, 282);
+  } else g.fillText(ev.ymd[0] <= 1936 ? 'Counted from 1 August 1936' : 'Estimated from 1 July · Year only', cx, 238);
   g.fillStyle = '#7fd6ff'; g.font = `500 140px ${serif}`; g.fillText(fmtNum(st.all), cx, 1030);
   g.fillStyle = '#e8ecf7'; g.font = `500 42px ${sans}`; g.fillText('stars passed so far', cx, 1085);
   g.fillStyle = '#8d97b5'; g.font = `400 31px ${sans}`; g.fillText(`${recent ? fmtLightDist(f.radius) : f.radius.toFixed(0) + ' light-years'} out · ${fmtNum(st.planetSys)} stars with known planets`, cx, 1140);
@@ -1904,14 +1942,14 @@ async function birthdayCard() {
   const nearC = f.star && S.d16[f.star.i] <= f.radius && f.radius <= S.d84[f.star.i];
   g.fillStyle = '#e8ecf7'; g.font = `italic 400 32px ${serif}`;
   y = wrap(recent ? `The first star, ${nearestStarName}, is about ${nearestStarLy.toFixed(1)} light-years away. The signal reaches it around ${Math.floor(ev.t + nearestStarLy)}.` : `The TV and radar signals from that day are still travelling.${nearC ? ` It may be passing ${S.name[f.star.i]} now.` : ''}`, y, 880, 42, 2);
-  const bcc = broadcastOn(ev.ymd);
+  const bcc = exact && broadcastOn(ev.ymd);
   g.fillStyle = '#ffc978'; g.font = `400 27px ${sans}`;
   if (bcc) y = wrap(`On this date · ${bcc.label}.`, y + 4, 900, 34, 2);
   else if (ev.wiki && ev.wiki[0]) y = wrap(`${ev.wiki[0].year}, same date: ${ev.wiki[0].text}`, y + 4, 900, 34, 2);
   g.fillStyle = '#8d97b5'; g.font = `400 24px ${sans}`; g.fillText('Passed, not necessarily heard.' + (ev.wiki ? '  On-this-day text: Wikipedia, CC BY-SA 4.0.' : ''), cx, 1352);
   g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + location.host, cx, 1405);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png')), file = new File([blob], 'my-birthday-signal.png', { type: 'image/png' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Who has heard us?', text: `A signal sent on ${f.longDate} has passed ${fmtNum(st.all)} stars.` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Who has heard us?', text: `A signal sent ${exact ? 'on ' + f.longDate : 'in ' + ev.ymd[0]} has passed ${fmtNum(st.all)} stars.` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 document.addEventListener('click', (e) => {

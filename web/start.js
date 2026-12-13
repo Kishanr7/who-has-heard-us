@@ -1,7 +1,7 @@
 // Birthday first: one date field, then the result card (how many stars, which well-known star it is passing now),
 // worked out from the small index in data/birthday*.json so it never waits for the 3D sky or the full catalogue.
 // The 3D sky loads afterwards (boot.js decides whether this device should), and turns to the star behind the card.
-import { mergeIndex, birthdayResult, birthdayHash, readBirthdayHash, validYmd, shareSentence } from './birthday.js';
+import { midyear, setShareDate, sharesExactDate, sharePreview, mergeIndex, birthdayResult, birthdayHash, readBirthdayHash, validYmd, shareSentence } from './birthday.js';
 import { publicBase } from './share.js';
 
 const $ = (id) => document.getElementById(id);
@@ -77,6 +77,7 @@ async function submit(ymd, yearOnly = false) {
   }
   if (token !== generation) return;
   const result = birthdayResult(index, new Date(ymd + 'T12:00:00Z'), new Date());
+  setShareDate(ymd, false);
   current = { ymd, yearOnly, result, index };
   markSeen();
   renderResult(ymd, result, yearOnly);
@@ -129,8 +130,16 @@ function renderResult(ymd, r, yearOnly) {
       <button type="button" class="rim" data-w="share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 13v7h16v-7"/></svg>Share</button>
     </div>
     ${yearOnly ? '' : '<label class="exact"><input type="checkbox" id="wExact"> Include my exact date in the picture and link</label>'}
+    <p class="note" id="wSharePreview" role="status"></p>
     <p class="note" id="wSkyNote" role="status"></p>
     <div class="actions-row minor"><button type="button" data-w="change">Change date</button><button type="button" data-w="ping">Daily Ping</button><button type="button" data-w="about">About</button></div>`;
+  function preview() {
+    setShareDate(ymd, !yearOnly && $('wExact')?.checked);
+    const { exact, result } = shareDetails();
+    $('wSharePreview').textContent = sharePreview(ymd, result.passed, exact);
+  }
+  $('wExact')?.addEventListener('change', preview);
+  preview();
   $('wAsk').hidden = true;
   box.hidden = false;
   $('welcome').scrollTop = 0;
@@ -250,18 +259,23 @@ export async function openPing() {
   }
 }
 
+let placeRequest = 0;
+addEventListener('heard-forget', () => { placeRequest++; });
 function locate() {
+  const request = ++placeRequest;
   const msg = $('wPlaceMsg');
   if (!navigator.geolocation) { msg.textContent = 'Location is unavailable in this browser.'; return; }
   msg.textContent = 'Waiting for permission…';
   navigator.geolocation.getCurrentPosition((p) => {
+    if (request !== placeRequest) return;
     const lat = Math.round(p.coords.latitude * 10) / 10, lon = Math.round(p.coords.longitude * 10) / 10;
     try {
       localStorage.setItem('heard-us-pos', JSON.stringify([lat, lon]));
       msg.textContent = 'Approximate location saved on this device for the sky map.';
     } catch { msg.textContent = 'This browser could not remember your location.'; }
+    dispatchEvent(new Event('heard-place-active'));
     dispatchEvent(new CustomEvent('heard-place', { detail: { lat, lon } }));
-  }, () => { msg.textContent = 'No location shared. The sky will use an approximate place.'; }, { timeout: 15000, maximumAge: 600000 });
+  }, () => { if (request === placeRequest) msg.textContent = 'No location shared. The sky will use an approximate place.'; }, { timeout: 15000, maximumAge: 600000 });
 }
 
 // ---------- share: a picture and a link that reopens the same result ----------
@@ -310,10 +324,14 @@ async function drawCard(ymd, r, exact) {
   return c;
 }
 
-async function shareResult() {
-  // By default the link and the card give the birth year only (worked out from 1 July), so they match what the link opens.
-  const exact = !current.yearOnly && !!$('wExact')?.checked, ymd = exact ? current.ymd : current.ymd.slice(0, 4) + '-07-01';
+function shareDetails() {
+  const exact = sharesExactDate(current.ymd) && !!$('wExact')?.checked;
+  const ymd = exact ? current.ymd : midyear(current.ymd);
   const result = exact ? current.result : birthdayResult(current.index, new Date(ymd + 'T12:00:00Z'), new Date());
+  return { exact, ymd, result };
+}
+async function shareResult() {
+  const { exact, ymd, result } = shareDetails();
   const url = publicBase(location.origin + location.pathname).replace(/#.*$/, '') + birthdayHash(ymd, { exact }), text = shareSentence(result) + '.';
   let file = null;
   try {
