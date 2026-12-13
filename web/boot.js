@@ -69,7 +69,7 @@
     // Fetch the small star index and the birthday modules side by side, not one after another.
     boot.index = Promise.all(['birthday', 'birthday-hyg'].map((f) => fetch(`data/${f}.json?v=20261212c`).then((r) => { if (!r.ok) throw Error('index ' + r.status); return r.json(); })));
     boot.index.catch(() => {});
-    for (const m of ['birthday.js?v=20261213d', 'signal.js', 'share.js']) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = m; document.head.appendChild(l); }
+    for (const m of ['birthday.js?v=20261213d', 'signal.js?v=20261214a', 'share.js']) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = m; document.head.appendChild(l); }
     // Show the date field now; a date entered before start.js arrives is kept and used as soon as it does.
     document.body.classList.add('welcome'); hint.hidden = true;
     const form = document.getElementById('wForm'), early = (e) => { e.preventDefault(); boot.pending = document.getElementById('wDate').value; };

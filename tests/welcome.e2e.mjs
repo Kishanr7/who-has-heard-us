@@ -7,6 +7,44 @@ const { chromium, webkit, firefox } = createRequire(path.resolve(process.env.PW_
 const base = (process.argv[2] || 'http://localhost:8765').replace(/\/$/, '');
 const engines = { chromium, webkit, firefox };
 
+async function testGlobeZoom(page, globe) {
+  const box = await globe.boundingBox();
+  const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
+  const coords = () => page.innerText('#earthCoords');
+  const changed = old => page.waitForFunction(old => document.querySelector('#earthCoords').innerText !== old, old);
+  const initial = await coords();
+  assert.match(initial, /~[\d,.]+ km up/);
+  assert.ok(await page.isVisible('#earthZoomHint'));
+  assert.equal(await page.getAttribute('#earthIn', 'title'), 'Open 3D streets here');
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 350);
+  await changed(initial);
+  await page.waitForFunction(() => document.querySelector('#earthZoomLive').textContent.includes(
+    document.querySelector('#earthCoords').innerText.split('~')[1]));
+  const pinchAt = async (cx, cy) => {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, width) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: width ?
+      [{ x: cx - width, y: cy, id: 1 }, { x: cx + width, y: cy, id: 2 }] : [] });
+    const before = await coords();
+    await touch('touchStart', 24);
+    await touch('touchMove', 34);
+    await touch('touchEnd');
+    await cdp.detach();
+    await changed(before);
+    assert.equal(await page.evaluate(() => visualViewport.scale), 1);
+  };
+  await pinchAt(x, y);
+  const caption = await page.locator('#earthCoords').boundingBox();
+  const cx = Math.round(caption.x + caption.width / 2), cy = Math.round(caption.y + caption.height / 2);
+  await pinchAt(cx, cy);
+  await page.mouse.move(cx, cy);
+  const before = await coords();
+  await page.mouse.wheel(0, 120);
+  await changed(before);
+  await globe.press('=');
+  await page.waitForSelector('#earthIn[data-street-ready]');
+}
+
 // Hold a 900 m Terrarium tile until the visitor has zoomed past the level
 // where a sea-level camera would collide with the ground. Use real MapLibre.
 async function testDelayedTerrain(page) {
@@ -19,35 +57,103 @@ async function testDelayedTerrain(page) {
     return canvas.toDataURL().split(',')[1];
   });
   const headers = { 'access-control-allow-origin':'*' };
-  let release;
+  let release, releaseLayers, imagery = 0, vectors = 0;
   const held = new Promise(resolve => { release = resolve; });
-  await page.route('https://tiles.mapterhorn.com/**', async route => {
+  const layers = new Promise(resolve => { releaseLayers = resolve; });
+  const terrain = async route => {
     await held;
     await route.fulfill({ headers, contentType:'image/png', body:Buffer.from(tile, 'base64') });
-  });
-  await page.route('https://tiles.openfreemap.org/**', route => route.request().url().endsWith('/planet')
-    ? route.fulfill({ headers, json:{ tiles:['https://tiles.openfreemap.org/{z}/{x}/{y}.pbf'], maxzoom:14 } })
-    : route.fulfill({ headers, contentType:'application/x-protobuf', body:Buffer.alloc(0) }));
+  };
+  const photo = async route => {
+    imagery++; await layers;
+    await route.fulfill({ headers, contentType:'image/png', body:Buffer.from(tile, 'base64') });
+  };
+  const streets = async route => {
+    if (route.request().url().endsWith('/planet')) {
+      await route.fulfill({ headers, json:{ tiles:['https://tiles.openfreemap.org/{z}/{x}/{y}.pbf'], maxzoom:14 } });
+    } else {
+      vectors++; await layers;
+      await route.fulfill({ headers, contentType:'application/x-protobuf', body:Buffer.alloc(0) });
+    }
+  };
+  await page.route('https://tiles.mapterhorn.com/**', terrain);
+  await page.route('https://tiles.openfreemap.org/**', streets);
+  await page.route('https://tiles.maps.eox.at/**', photo);
   await page.unroute('**/maplibre-gl@*/**');
   try {
+    const began = await page.evaluate(() => performance.now());
     await page.click('.earth-guide [data-streets]');
-    await page.selectOption('#streetPlace','bengaluru');
+    await page.waitForSelector('#streetPlace:enabled');
+    // Observe the real map on the next preset selection, without a production debug hook.
     await page.evaluate(() => {
-      for (let i = 0; i < 4; i++) document.querySelector('#streetIn').click();
+      const proto = maplibregl.Map.prototype, original = proto.jumpTo;
+      proto.jumpTo = function(...args) {
+        proto.jumpTo = original;
+        window.testMap = this;
+        window.entry = this.getZoom();
+        return original.apply(this, args);
+      };
     });
-  } finally { release(); }
-  await page.waitForFunction(() => document.querySelector('#streetPoint').textContent.includes('900 m'));
-  await page.waitForSelector('#streetIn:disabled');
-  assert.equal(await page.innerText('#streetTilt'), '2D', 'camera stays tilted at maximum zoom');
-  await page.click('#streetBack');
-  await page.waitForSelector('#earthPlay');
+    await page.waitForTimeout(450);
+    // Replay a continuous trackpad tail crossing the 400 ms entry guard.
+    await page.evaluate(start => {
+      const canvas = document.querySelector('#streetHost canvas');
+      const end = performance.now();
+      for (let time = start; time <= end; time += 50) {
+        const event = new WheelEvent('wheel', { bubbles:true, cancelable:true, deltaY:-12 });
+        Object.defineProperty(event, 'timeStamp', { value: time });
+        canvas.dispatchEvent(event);
+      }
+    }, began);
+    assert.doesNotMatch(await page.innerText('#streetStatus'), /Zoom will follow/);
+    await page.waitForTimeout(260);
+    const start = await page.evaluate(() => performance.now());
+    await page.selectOption('#streetPlace','bengaluru');
+    const initial = await page.evaluate(() => {
+      const canvas = testMap.getCanvas();
+      const before = testMap.getZoom();
+      for (let i = 0; i < 10; i++) canvas.dispatchEvent(new WheelEvent('wheel', { bubbles:true, cancelable:true, deltaY:-120 }));
+      return before;
+    });
+    assert.equal(await page.evaluate(() => window.entry), 12, 'entry from orbit is clamped to level 12');
+    assert.match(await page.innerText('#streetStatus'), /Zoom will follow/);
+    assert.equal(await page.evaluate(() => testMap.getZoom()), initial);
+    release();
+    await page.waitForFunction(() => document.querySelector('#streetPoint').textContent.includes('900 m'));
+    assert.ok(await page.evaluate(t => performance.now() - t < 3000, start), 'use DEM without awaiting map idle or timeout');
+    await page.waitForFunction(z => testMap.getZoom() > z && !testMap.isMoving(), initial);
+    const zoom = await page.evaluate(() => testMap.getZoom());
+    assert.ok(zoom > initial && zoom <= initial + 2.001, 'queued zoom capped at two levels: ' + zoom);
+    assert.ok(imagery && vectors, 'other layers are still held');
+    // Two more deliberate presses can now reach maximum zoom above 900 m terrain.
+    for (let i = 0; i < 2; i++) {
+      await page.click('#streetIn');
+      await page.waitForFunction(() => !testMap.isMoving());
+    }
+    await page.waitForSelector('#streetIn:disabled');
+    assert.equal(await page.innerText('#streetTilt'), '2D', 'camera stays tilted at maximum zoom');
+    await page.evaluate(() => { testMap.jumpTo({ zoom: testMap.getMinZoom(), pitch: 0 }); });
+    await page.waitForSelector('#streetOut[title="Return to Earth"]');
+    await page.mouse.move(280, 150);
+    await page.mouse.wheel(0, 120);
+    await page.waitForSelector('#earthExitDetail');
+    assert.match(await page.innerText('#earthCoords'), /12\.97\d+°N\s+77\.59\d+°E/);
+    await page.click('#earthExitDetail');
+    await page.waitForSelector('#earthPlay');
+  } finally {
+    release(); releaseLayers();
+    await page.unroute('https://tiles.mapterhorn.com/**', terrain);
+    await page.unroute('https://tiles.openfreemap.org/**', streets);
+    await page.unroute('https://tiles.maps.eox.at/**', photo);
+  }
 }
 
 for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
   const browser = await engines[name].launch();
   try {
     const page = await browser.newPage({ viewport: { width: 568, height: 320 }, hasTouch: true });
-    const errors = [], requests = [];
+    const errors = [], requests = [], assets = [];
+    page.on('request', request => assets.push(request.url()));
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('request', (q) => { if (/\/data\/birthday(-hyg)?\.json/.test(q.url())) requests.push(q.url()); });
     await page.clock.setFixedTime(new Date('2026-12-12T12:00:00Z'));
@@ -98,9 +204,15 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
       await page.click('#earthNow');
       assert.equal(await page.inputValue('#earthMinute'), '0');
       assert.equal(tiles.length, 0);
-      for (let i = 0; i < 15; i++) await globe.press('=');
+      await globe.focus();
+      for (let i = 0; i < 15; i++) await page.keyboard.down('=');
+      await page.keyboard.up('=');
       await page.waitForSelector('#earthIn[data-street-ready]');
       await page.waitForFunction(() => document.querySelector('#earthResolution').textContent.includes('Sentinel-2'));
+      assert.ok(assets.some(url => url.includes('/data/bright-stars.json')));
+      assert.ok(!assets.some(url => /\/data\/stars(-hyg)?\.json|fonts\.(googleapis|gstatic)\.com/.test(url)));
+      assert.ok(assets.some(url => url.endsWith('.woff2')));
+      if (name === 'chromium') await testGlobeZoom(page, globe);
       const coords = await page.innerText('#earthCoords');
       const [lat,lon] = coords.trim().split(/\s+/).map(v => parseFloat(v) * (/[SW]$/.test(v) ? -1 : 1));
       const row = Math.floor((90-lat) / 180 * 8192), col = Math.floor((180+lon) / 180 * 8192);
@@ -127,7 +239,14 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
       await page.waitForSelector('#earthPlay');
       for (let i = 0; i < 5; i++) await globe.press('=');
       await page.waitForFunction(() => document.querySelector('#earthResolution').textContent.includes('unavailable'));
-      await page.waitForSelector('#earthIn:disabled');
+      assert.match(await page.innerText('#earthResolution'), /Some tiles unavailable/);
+      await page.click('#earthIn');
+      await page.waitForFunction(() => document.querySelector('#earthResolution').textContent.includes('Zoom in to retry'));
+      const heldCoords = await page.innerText('#earthCoords');
+      offline = false;
+      await page.click('#earthIn');
+      await page.waitForFunction(() => document.querySelector('#earthResolution').textContent.includes('Sentinel-2'));
+      assert.equal(await page.innerText('#earthCoords'), heldCoords, 'retry does not move the camera');
       await globe.press('Home');
       await page.waitForSelector('#earthPlay');
       assert.ok(await page.isEnabled('#earthIn'));

@@ -12,7 +12,7 @@ PROFILES=desktop,pixel7,iphone13 ...      journeys: desktop, pixel7, iphone13, w
 ONLY=pixel7-chrome,mac-safari ...         UI profile suite: pick devices by name
 ```
 
-Use `npm ci` and `npx playwright install chromium webkit firefox`. Set `PW_DIR` only to use another installation. `OUT` selects a separate directory for screenshots. The reference files are local. The browser needs network access to fetch Three.js and the fonts.
+Use `npm ci` and `npx playwright install chromium webkit firefox`. Set `PW_DIR` only to use another installation. `OUT` selects a separate directory for screenshots. The reference files are local. Three.js and the fonts are served locally.
 
 ## What each suite proves
 
@@ -28,6 +28,7 @@ Use `npm ci` and `npx playwright install chromium webkit firefox`. Set `PW_DIR` 
 | `uat.e2e.mjs` | Journeys: first-visit intro, moment chips (distance and star counts recomputed from the catalogue), the beamed song's arrival years, star pages, every listed broadcast date, dates with none, "your day" facts, the shared picture (valid 1080 x 1440 PNG), date errors, the race (only moves forward), message-to-a-star card, Crew log persistence, views, Escape, keyboard | the data files, recomputed independently |
 | `e2e-ui.mjs` | Layout audit (overlaps, covered or off-screen controls, small tap targets), console errors, the live site's CSP, in ten device profiles | the page itself |
 | `e2e-sizes.mjs` | The same layout audit at 26 sizes in two engines | the page itself |
+| `earth-nav.test.mjs` | Cursor and pinch anchoring, gesture boundaries, zoom limits, offline recovery and the bright star field | Unit sphere intersections and the published catalogue |
 | `terrain.test.mjs`, `starball.test.mjs` | Terrain and star-ball sanity | published ranges |
 
 `fixtures/fetch-references.mjs` downloads the reference data (NASA Exoplanet Archive, JPL Horizons, USNO) into `fixtures/`, for repeatable comparisons. Run `npm run refresh-references` only to update them; each file records its source and retrieval date.

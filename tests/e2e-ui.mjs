@@ -55,6 +55,13 @@ for (const t of TARGETS) {
 
   await step('loads', async () => { await page.goto(BASE + '/?drive', { waitUntil: 'load' }); await page.waitForFunction(() => window.__heard && window.__heard.S, null, { timeout: 45000 }); await page.waitForTimeout(1500); });
   res.notes.push(await page.evaluate(() => { const c = document.createElement('canvas'); return 'webgl2=' + !!c.getContext('webgl2'); }).catch(() => 'webgl?'));
+  await step('local fonts load under the site CSP', () => page.evaluate(async () => {
+    for (const font of ['600 20px Nunito', '600 20px Fraunces', 'italic 400 20px Fraunces']) {
+      const faces = await document.fonts.load(font, 'Earth');
+      if (!faces.length || !faces.every(face => face.status === 'loaded')) return false;
+    }
+    return true;
+  }));
   await shot('sky');
   await overlapCheck('sky');
 

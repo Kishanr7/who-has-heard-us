@@ -11,7 +11,8 @@
 
 # The script hash covers the inline import map in index.html with LF line endings.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-0d/R9COtEutdB5W3RJYwd6TPf3j8SONVhICj8fO27lE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tiles.maps.eox.at https://tiles.mapterhorn.com; connect-src 'self' https://api.wikimedia.org https://tiles.maps.eox.at https://tiles.mapterhorn.com https://tiles.openfreemap.org; worker-src 'self' blob:; base-uri 'self'; form-action 'none'; object-src 'none'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-+U1M/1oTafWdtoUdTGWzjNQoZsTDrNw5B/ZyLqVoafI='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tiles.maps.eox.at https://tiles.mapterhorn.com; connect-src 'self' https://api.wikimedia.org https://tiles.maps.eox.at https://tiles.mapterhorn.com https://tiles.openfreemap.org; worker-src 'self' blob:; base-uri 'self'; form-action 'none'; object-src 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(), usb=()

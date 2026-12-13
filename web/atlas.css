@@ -419,6 +419,7 @@ body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
 #sourceList li > span { display: block; font-variant-numeric: tabular-nums; color: var(--ink); }
 
 #earthViewer {
+  overscroll-behavior: contain; touch-action: pan-y;
   color: var(--ink); background: radial-gradient(ellipse at 50% 42%,#10223c 0%,#050a15 45%,#020409 80%);
   border: 0; width: 100%; max-width: none; height: 100dvh; max-height: none;
   padding: max(env(safe-area-inset-top), 18px) clamp(16px,4vw,65px) max(env(safe-area-inset-bottom), 16px);
@@ -439,6 +440,12 @@ body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
   width: 42px; height: 42px; min-height: 0; padding: 0; display: grid; place-items: center;
   font: 400 24px/1 system-ui; background: #071526cb;
 }
+#earthZoomHint {
+  position: absolute; right: calc(100% + 6px); top: 5px; width: max-content; max-width: min(165px, 40vw);
+  padding: 6px 11px; border-radius: 14px; background: #071526eb; color: #ffce9a;
+  pointer-events: none; font: 700 13px/1.25 Nunito,system-ui,sans-serif;
+}
+#earthZoomLive { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #earthNav button:disabled { opacity: .48; cursor: default; }
 
 #earthViewer[data-detail] .earth-title { text-shadow: 0 2px 6px #020509, 0 1px 22px #000; }

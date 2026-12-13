@@ -4,6 +4,18 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-14
+
+### Fixed
+- Orbit Earth waits for a new zoom gesture before opening streets. Pinching and scrolling also work on the title and caption. Safari trackpad pinches zoom around the cursor.
+- A failed tile set no longer moves the camera. Retry satellite tiles on the next zoom or after 20 seconds.
+- Carry the map scale across the globe and street views. Ignore incoming momentum and apply at most two levels of queued zoom as soon as the terrain is ready.
+
+### Added
+- Show approximate altitude, announce zoom changes and explain when the next zoom will open streets. Zoom out again at minimum street zoom to return to Earth.
+- Load a compact bright-star field for Orbit Earth. Serve Fraunces and Nunito locally, restrict font requests to this site and set a one-year HTTPS policy.
+
+
 ### Changed
 - Prepared the static site for Cloudflare Pages at heard.kishanr7.com with updated share links, search metadata and response headers.
 - The 3D birthday card now respects exact-date consent. Both screens preview the shared count and explain year-only calculations. Saving from the birthday card opens the selected date and clock. Added a control to forget a saved location.
