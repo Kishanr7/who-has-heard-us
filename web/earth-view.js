@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { navigation } from './earth-nav.js';
 import { satelliteLayer } from './earth-tiles.js';
-import { openPhotos } from './photos.js';
 import { openStreets } from './street-view.js';
 import { loadCatalogue } from './signal.js';
 import { julianDate } from './astro.js';
@@ -132,7 +131,6 @@ export function viewEarth() {
   const nav = navigation(canvas, camera, view, listen, () => { changed = true; intro = false; }, reduced, enterStreets);
   const streetButtons = dialog.querySelectorAll('[data-streets]');
   for (const button of streetButtons) listen(button,'click',enterStreets);
-  listen($('earthPhotos'), 'click', () => openPhotos({ lat: view.lat, lng: view.lon }));
   function enterStreets() {
     if (leaveStreets || Math.abs(view.lat) >= 85) return;
     returnFocus = document.activeElement;
@@ -215,10 +213,6 @@ export function viewEarth() {
     if (detail) {
       const angle = (d, a, b) => Math.abs(d).toFixed(5) + '°' + (d < 0 ? b : a);
       $('earthCoords').textContent = angle(view.lat,'N','S') + '  ' + angle(view.lon,'E','W');
-      const center = view.lat.toFixed(6) + '%2C' + view.lon.toFixed(6);
-      const mpp = 2 * Math.tan(camera.fov * degrees / 2) * view.h * 6371000 / canvas.clientHeight;
-      const zoom = THREE.MathUtils.clamp(Math.round(Math.log2(156543 * Math.cos(view.lat * degrees) / mpp)) + 2, 2, 18);
-      $('earthMap').href = 'https://www.google.com/maps/@?api=1&map_action=map&basemap=satellite&center=' + center + '&zoom=' + zoom;
       if (!offline) layer.update(camera, Math.min(canvas.height, canvas.clientHeight * 1.35));
     }
     changed = false;
@@ -279,13 +273,12 @@ export function viewEarth() {
   }
   listen(dialog, 'close', destroy);
   listen(canvas, 'webglcontextlost', () => {
-    if (!disposed) { destroy(); $('earthFailurePhotos').hidden = false; status.textContent = 'The graphics connection was lost. Close this view to return.'; }
+    if (!disposed) { destroy(); status.textContent = 'The graphics connection was lost. Close this view to return.'; }
   });
   earth.ready.then(([day, night, clouds]) => {
     if (disposed) return;
     if (!day) {
       destroy();
-      $('earthFailurePhotos').hidden = false;
       status.textContent = 'The Earth image did not load. Close this view and try again when connected.';
       return;
     }

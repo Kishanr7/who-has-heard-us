@@ -15,7 +15,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ### Added
 - Watch a personal signal spread from Earth, with a camera that follows the wave until the visitor takes control.
 - Fix 3D startup when a browser has an older birthday module cached or cannot reach the script CDN. Serve Three.js and MapLibre locally.
-- Inspect rooftops and nearby dated street photos in Earth photos, including when the sky cannot start. Add optional Google 3D for configured sites with regional coverage.
+- Keep zoom inside Orbit Earth. Apply early zoom input after terrain loads so high ground does not push the camera back.
+- Link data, imagery and software providers from About and Data & credits.
+- Explain the catalogue cutoff and the source of orbital speed checks. Run the requested browser in the layout sweep, including Firefox.
 - Continue into an in-page 3D street map with Mapterhorn terrain, OpenStreetMap buildings, road labels and presets for Bengaluru, Manhattan and the Matterhorn.
 - Zoom into the 2025 Sentinel-2 daylight mosaic in Orbit Earth and open the same point in Google Maps. The Planets locator now renders the 3D Earth with a marker for the selected place.
 - Orbit Earth with NASA day, night and cloud maps. Scrub or play 24 hours of calculated sunlight. Fly to planets with time-based rotation and shadows on Saturn and its rings.

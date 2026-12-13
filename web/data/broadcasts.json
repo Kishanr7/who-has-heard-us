@@ -15,7 +15,7 @@
       "kind": "tv",
       "label": "The coronation of Elizabeth II on TV",
       "blurb": "Television cameras inside Westminster Abbey brought the coronation of Elizabeth II to viewers at home.",
-      "sources": ["https://www.royal.uk/royal-archives-coronation"]
+      "sources": ["https://www.royal.uk/the-queens-accession-and-coronation"]
     },
     {
       "id": "elvis1956",
@@ -23,7 +23,7 @@
       "kind": "tv",
       "label": "Elvis on The Ed Sullivan Show",
       "blurb": "About 60 million viewers watched Elvis Presley make his debut on the show.",
-      "sources": ["https://www.edsullivan.com/elvis-presley-makes-his-ed-sullivan-show-debut-70-years-later/"]
+      "sources": ["https://www.edsullivan.com/elvis-presley-makes-his-ed-sullivan-show-debut-70-years-later/", "https://www.edsullivan.com/what-ed-sullivan-showed-us/"]
     },
     {
       "id": "sputnik1957",
@@ -31,7 +31,7 @@
       "kind": "satellite",
       "label": "Sputnik 1 beeps on the radio",
       "blurb": "The Soviet Union launched the first artificial satellite. Radio listeners could hear its beeps as it orbited Earth.",
-      "sources": ["https://www.nasa.gov/historical-sounds/"]
+      "sources": ["https://www.nasa.gov/history/65-years-ago-sputnik-ushers-in-the-space-age/", "https://www.jpl.nasa.gov/audio/sputnik-the-beep-heard-round-the-world/"]
     },
     {
       "id": "telstar1962",
@@ -63,7 +63,7 @@
       "kind": "tv",
       "label": "Apollo 8's Christmas Eve broadcast",
       "blurb": "From lunar orbit, the Apollo 8 crew read from Genesis during their Christmas Eve television broadcast.",
-      "sources": ["https://www.nasa.gov/missions/apollo/apollo-8-christmas-at-the-moon/"]
+      "sources": ["https://www.nasa.gov/history/50-years-ago-apollo-8-in-lunar-orbit/"]
     },
     {
       "id": "apollo11",

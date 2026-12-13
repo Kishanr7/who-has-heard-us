@@ -7,6 +7,42 @@ const { chromium, webkit, firefox } = createRequire(path.resolve(process.env.PW_
 const base = (process.argv[2] || 'http://localhost:8765').replace(/\/$/, '');
 const engines = { chromium, webkit, firefox };
 
+// Hold a 900 m Terrarium tile until the visitor has zoomed past the level
+// where a sea-level camera would collide with the ground. Use real MapLibre.
+async function testDelayedTerrain(page) {
+  const tile = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'rgb(131,132,0)'; // 131 * 256 + 132 - 32768 = 900 m
+    ctx.fillRect(0,0,512,512);
+    return canvas.toDataURL().split(',')[1];
+  });
+  const headers = { 'access-control-allow-origin':'*' };
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('https://tiles.mapterhorn.com/**', async route => {
+    await held;
+    await route.fulfill({ headers, contentType:'image/png', body:Buffer.from(tile, 'base64') });
+  });
+  await page.route('https://tiles.openfreemap.org/**', route => route.request().url().endsWith('/planet')
+    ? route.fulfill({ headers, json:{ tiles:['https://tiles.openfreemap.org/{z}/{x}/{y}.pbf'], maxzoom:14 } })
+    : route.fulfill({ headers, contentType:'application/x-protobuf', body:Buffer.alloc(0) }));
+  await page.unroute('**/maplibre-gl@*/**');
+  try {
+    await page.click('.earth-guide [data-streets]');
+    await page.selectOption('#streetPlace','bengaluru');
+    await page.evaluate(() => {
+      for (let i = 0; i < 4; i++) document.querySelector('#streetIn').click();
+    });
+  } finally { release(); }
+  await page.waitForFunction(() => document.querySelector('#streetPoint').textContent.includes('900 m'));
+  await page.waitForSelector('#streetIn:disabled');
+  assert.equal(await page.innerText('#streetTilt'), '2D', 'camera stays tilted at maximum zoom');
+  await page.click('#streetBack');
+  await page.waitForSelector('#earthPlay');
+}
+
 for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
   const browser = await engines[name].launch();
   try {
@@ -42,6 +78,7 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
     await page.route('**/app.js*', (route) => route.abort()); // Simulate a rendering dependency failing.
     await page.goto(base);
     await page.waitForSelector('#wDate[max]');
+    assert.equal(await page.locator('#photos, [data-open-photos], #earthPhotos, #streetPhotos, #earthMap').count(), 0);
     if (await page.evaluate(() => window.heardBoot.canGL)) {
       await page.click('#orbitEarth');
       await page.waitForSelector('#earthPlay');
@@ -64,38 +101,24 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
       for (let i = 0; i < 15; i++) await globe.press('=');
       await page.waitForSelector('#earthIn[data-street-ready]');
       await page.waitForFunction(() => document.querySelector('#earthResolution').textContent.includes('Sentinel-2'));
-      const maps = new URL(await page.getAttribute('#earthMap','href'));
-      assert.equal(maps.searchParams.get('basemap'), 'satellite');
-      const [lat,lon] = maps.searchParams.get('center').split(',').map(Number);
+      const coords = await page.innerText('#earthCoords');
+      const [lat,lon] = coords.trim().split(/\s+/).map(v => parseFloat(v) * (/[SW]$/.test(v) ? -1 : 1));
       const row = Math.floor((90-lat) / 180 * 8192), col = Math.floor((180+lon) / 180 * 8192);
       assert.ok(tiles.some(t => t.endsWith('/WGS84/13/' + row + '/' + col + '.jpg')), 'centre WGS84 tile at maximum zoom');
       await globe.press('ArrowRight');
-      await page.waitForFunction(old => document.querySelector('#earthMap').href !== old, maps.href);
+      await page.waitForFunction(old => document.querySelector('#earthCoords').innerText !== old, coords);
       // The next zoom opens the embedded view. A missing local library must not trap visitors there.
       await page.route('**/maplibre-gl@*/**', route => route.abort());
       await page.click('#earthIn');
       await page.waitForFunction(() => document.querySelector('#streetStatus').textContent.includes('unavailable'));
       assert.ok(await page.isVisible('#streetView'));
       assert.equal(new URL(page.url()).origin, new URL(base).origin);
-      await page.route('https://www.arcgis.com/**', route => route.fulfill({contentType:'text/html', body:'<p>Aerial image test</p>'}));
-      await page.route('https://api.kartaview.org/**', route => route.fulfill({json:{result:{data:[]}}, headers:{'access-control-allow-origin':'*'}}));
-      await page.click('#streetPhotos');
-      const frame = new URL(await page.getAttribute('#photoScene iframe','src'));
-      assert.equal(frame.host, 'www.arcgis.com');
-      assert.equal(frame.searchParams.get('level'), '19');
-      assert.equal(await page.evaluate(() => window.locationRequests), 0);
-      await page.fill('#photoCoords','12.97175, 77.59583');
-      await page.click('#photoFind button[type=submit]');
-      assert.ok((await page.getAttribute('#photoScene iframe','src')).includes('77.595830%2C12.971750'));
-      await page.click('[data-photo-mode=street]');
-      await page.waitForFunction(() => document.querySelector('#photoInfo').textContent.includes('No street photos'));
-      await page.click('#photoClose');
-      await page.waitForFunction(() => document.getElementById('photoCoords').value === '');
       assert.equal(await page.evaluate(() => window.locationRequests), 0);
       await page.click('#streetBack');
       await page.waitForSelector('#earthExitDetail');
       await page.click('#earthExitDetail');
       await page.waitForSelector('#earthPlay');
+      if (name === 'chromium') await testDelayedTerrain(page);
       await page.keyboard.press('Escape');
       await globe.waitFor({ state: 'detached' });
 
@@ -112,6 +135,18 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
       await globe.waitFor({ state: 'detached' });
       assert.ok(await page.isHidden('#earthViewer'));
     }
+    await page.click('#welcome nav [data-w=about]');
+    await page.click('#onb [data-a=sources]');
+    await page.waitForSelector('#sourceDialog[open]');
+    await page.click('#broadcastSources summary');
+    await page.waitForSelector('#broadcastSources li:last-child');
+    assert.equal(await page.locator('#broadcastSources li').count(), 15);
+    assert.equal(await page.locator('#broadcastSources time').count(), 17);
+    assert.equal(await page.locator('#broadcastSources a:not([href^="https://"])').count(), 0);
+    assert.ok(await page.locator('#sourceList a[href^="https://"]').count() >= 50);
+    assert.ok(await page.locator('#sourceDialog').evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth + 1));
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#credits #sourceList', { state: 'attached' });
     await page.fill('#wDate', '2022-09-18');
     await page.click('#wForm .go');
     await page.waitForSelector('#wCount');

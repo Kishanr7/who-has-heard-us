@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="maps-3d-browser-key" content="">
 <title>Who Has Heard Us? · Trace your birthday signal</title>
 <meta name="description" content="An interactive map of the real night sky: which stars Earth's broadcasts have reached so far, from the 1936 Olympics to your birthday, with measured distances and their uncertainties.">
 <meta property="og:title" content="Who has heard us?">
@@ -345,16 +344,17 @@
   #textSky li { margin: 4px 0; }
 
 </style>
-<link rel="stylesheet" href="atlas.css?v=20261213d">
+<link rel="stylesheet" href="atlas.css?v=20261213e">
 <script type="importmap">
 { "imports": {
-  "./app.js": "./app.js?v=20261213d",
+  "./app.js": "./app.js?v=20261213e",
   "./birthday.js": "./birthday.js?v=20261213d",
   "./date-picker.js": "./date-picker.js?v=20261213d",
   "./earth-nav.js": "./earth-nav.js?v=20261213d",
-  "./earth-view.js": "./earth-view.js?v=20261213d",
+  "./earth-view.js": "./earth-view.js?v=20261213e",
+  "./onboarding.js": "./onboarding.js?v=20261213e",
   "./start.js": "./start.js?v=20261213d",
-  "./street-view.js": "./street-view.js?v=20261213d",
+  "./street-view.js": "./street-view.js?v=20261213e",
   "./text-sky.js": "./text-sky.js?v=20261213d",
   "three": "./vendor/three@0.160.0/three.module.min.js",
   "three/addons/": "./vendor/three@0.160.0/"
@@ -362,35 +362,6 @@
 </script>
 </head>
 <body>
-<dialog id="photos" aria-labelledby="photosHeading">
-  <div class="photo-top">
-    <div class="photo-row">
-      <h2 id="photosHeading">Earth photos</h2>
-      <div class="photo-switch" role="group" aria-label="Imagery">
-        <button type="button" data-photo-mode="aerial" aria-pressed="true">Aerial</button>
-        <button type="button" data-photo-mode="street" aria-pressed="false">Street photos</button>
-        <button type="button" data-photo-mode="google" aria-pressed="false" hidden>Google 3D</button>
-      </div>
-      <button type="button" id="photoClose" aria-label="Close Earth photos" autofocus>Close ×</button>
-    </div>
-    <form id="photoFind" autocomplete="off">
-      <input id="photoCoords" aria-label="Latitude, longitude" placeholder="Latitude, longitude" spellcheck="false" required maxlength="50">
-      <button type="submit">Go</button>
-      <button type="button" id="photoLocate" title="Use device location once for this view">Locate me</button>
-      <span id="photoNotice" role="status"></span>
-    </form>
-  </div>
-  <div id="photoScene"></div>
-  <div class="photo-foot">
-    <div id="photoSteps" hidden>
-      <button type="button" id="photoPrev" aria-label="Previous street photo">←</button>
-      <span id="photoFacts"></span>
-      <button type="button" id="photoNext" aria-label="Next street photo">→</button>
-    </div>
-    <p id="photoInfo" role="status"></p>
-    <p id="streetCredit" hidden><a href="https://kartaview.org/terms" target="_blank" rel="noopener noreferrer">© Grab and KartaView Contributors</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></p>
-  </div>
-</dialog>
 <dialog id="earthViewer" aria-labelledby="earthHeading">
   <div class="earth-stage">
     <div id="earthNav" hidden>
@@ -408,7 +379,6 @@
   </div>
   <div class="earth-caption">
     <p id="earthLoading" role="status">Loading satellite imagery…</p>
-    <button id="earthFailurePhotos" type="button" data-open-photos hidden>Open Earth photos</button>
     <div id="earthTools" hidden>
       <div class="earth-guide">Drag to orbit · Scroll or pinch to zoom <button type="button" data-streets>3D streets</button></div>
       <div class="earth-hud">
@@ -427,19 +397,16 @@
     <div id="earthDetail" hidden>
       <div class="earth-place">
         <span id="earthCoords"></span>
-        <a id="earthMap" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
       </div>
       <p id="earthResolution" role="status"></p>
       <p class="earth-credit"><a href="https://cloudless.eox.at/" target="_blank" rel="noopener noreferrer">EOxCloudless</a> by <a href="https://eox.at/" target="_blank" rel="noopener noreferrer">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2025) · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a></p>
-      <div class="street-links"><button type="button" id="earthPhotos">Real photos</button><button type="button" data-streets>3D streets</button><button type="button" id="earthExitDetail">Return to orbit</button></div>
+      <div class="street-links"><button type="button" data-streets>3D streets</button><button type="button" id="earthExitDetail">Return to orbit</button></div>
     </div>
   </div>
   <section id="streetView" aria-label="3D streets and terrain" hidden>
     <div id="streetHost"></div>
-    <span class="street-target" aria-hidden="true"></span>
     <div class="street-top">
       <button id="streetBack" type="button">← Earth</button>
-      <button id="streetPhotos" type="button">Real photos</button>
       <select id="streetPlace" aria-label="Explore a place">
         <option value="origin">Selected point</option><option value="bengaluru">Bengaluru</option>
         <option value="manhattan">Manhattan</option><option value="matterhorn">Matterhorn</option>
@@ -465,7 +432,7 @@
 <div id="zoomRead" class="glass" hidden></div>
 <div id="eyepiece" hidden><div id="eyeCap" class="glass"></div></div>
 <div id="labels"></div>
-<div class="hint" id="hint">Loading 28,000 real stars…</div>
+<div class="hint" id="hint">Loading the star catalogue…</div>
 <section id="welcome" aria-label="Your birthday signal">
   <div class="orbit" aria-hidden="true">
     <div class="dawn"><div class="waves"><i></i><i></i><i></i><i></i></div></div>
@@ -551,7 +518,7 @@
   <div class="rates" role="group" aria-label="Time rate">
     <button data-rate="1" aria-pressed="true">Real time</button><button data-rate="3600" aria-pressed="false">1 hour/s</button><button data-rate="86400" aria-pressed="false">1 day/s</button><button data-rate="864000" aria-pressed="false">10 days/s</button>
   </div>
-  <div class="rates"><button id="solarNow">Back to now</button><button id="solarSignal" title="Start a light-speed ring from Earth at this moment">Send a signal now</button><button id="shortSolarDate">Your date</button><button type="button" data-open-photos>Earth photos</button></div>
+  <div class="rates"><button id="solarNow">Back to now</button><button id="solarSignal" title="Start a light-speed ring from Earth at this moment">Send a signal now</button><button id="shortSolarDate">Your date</button></div>
   <button id="earthExplore" type="button" data-earth hidden>Explore satellite imagery ↗</button>
   <div class="globeRow"><button type="button" data-earth title="Explore day and night on Earth"><canvas id="globe" width="240" height="240" aria-hidden="true"></canvas>Orbit Earth ↗</button><span id="globeNote" class="muted"></span></div>
   <span class="muted" id="solarScale">Orbit distances are to scale. Globes are enlarged.</span>
@@ -561,7 +528,7 @@
     <span id="solarHow" class="muted"></span>
     <span class="muted">Rotation follows the selected time using approximate IAU pole and meridian models. Surface maps, clouds and ring shadows illustrate the view. <a href="https://ssd.jpl.nasa.gov/planets/phys_par.html" target="_blank" rel="noopener">JPL rotation periods</a></span>
     <span id="solarLines"></span>
-  <span class="muted">Orbits are drawn to scale; the Sun and planets are not (they would be far too small to see). Positions from a low-precision model (Standish, JPL), within about 0.2° of the SOFA/ERFA planetary series (checked 1900-2050). Drag to turn · scroll to zoom</span>
+  <span class="muted">Orbit distances are to scale. We enlarge the Sun and planets for visibility. Positions use <a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html" target="_blank" rel="noopener noreferrer">JPL’s approximate orbits</a> for 1800–2050. Drag to turn · scroll to zoom</span>
   </details>
 </div>
 <div class="settings glass" id="settings">
@@ -608,36 +575,50 @@
 <section class="glass" id="textSky" aria-labelledby="textSkyTitle"><h2 id="textSkyTitle">Your signal in numbers</h2>
   <p id="textReason"></p><p id="textResult" role="status"></p>
   <label>Find a reached star <input id="textSearch" type="search"></label><ul id="textStars"></ul>
-  <p><button type="button" class="linkbtn" data-open-photos>Earth photos</button> <button type="button" id="textLoad3d" class="linkbtn" hidden>Load the 3D sky</button> <button type="button" id="textBirthday" class="linkbtn">Your birthday</button></p>
+  <p><button type="button" id="textLoad3d" class="linkbtn" hidden>Load the 3D sky</button> <button type="button" id="textBirthday" class="linkbtn">Your birthday</button> <button type="button" id="textCredits" class="linkbtn">Data &amp; credits</button></p>
 </section>
 
+<dialog id="sourceDialog" aria-labelledby="sourceHeading">
+  <div class="sourceBar"><h2 id="sourceHeading">Data &amp; credits</h2><button type="button" id="closeSources" autofocus>Close ×</button></div>
+</dialog>
 <details class="credits glass" id="credits">
   <summary>Data &amp; credits</summary>
-  <p><b>Stars:</b> Gaia DR3 (Gaia Collaboration, Vallenari et al. 2023, <i>A&amp;A</i> 674, A1) and the Gaia Catalogue of Nearby Stars (Gaia Collaboration 2021), ESA/Gaia/DPAC, <a href="https://creativecommons.org/licenses/by-nc/3.0/igo/" target="_blank" rel="noopener">CC BY-NC 3.0 IGO</a>; changed here: positions, brightnesses and colours rounded for the sky tiles. Hipparcos new reduction (van Leeuwen 2007), ESA. HYG Database v4.1 by astronexus (names, constellations, spectral types, brightness of the naked-eye stars), <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, kept in its own file, <a href="data/stars-hyg.json">stars-hyg.json</a>, under that licence.</p>
-  <p><b>Distances of the fainter Gaia stars:</b> Bailer-Jones et al. 2021, <i>AJ</i> 161, 147 (geometric estimates from Gaia parallaxes), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; stored here in light-years.</p>
-  <p><b>Cover artwork</b> · An AI-generated illustration of sunrise over Earth. The sky map uses catalogue positions.</p>
-  <p><b>3D Earth</b> · NASA Earth Observatory. <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/" target="_blank" rel="noopener">Blue Marble, July 2004</a> by Reto Stöckli, <a href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/" target="_blank" rel="noopener">Blue Marble clouds</a>, and <a href="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/" target="_blank" rel="noopener">Black Marble 2016</a> by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA GSFC. Reduced for the web. Light, ocean reflections and atmosphere are simulated.</p>
-  <p><b>Earth photos</b> · ArcGIS Map Viewer displays Esri World Imagery. Street photographs are © Grab and KartaView Contributors, CC BY-SA 4.0. Each service receives the selected coordinates when you open its view. The site does not save the photo location.</p>
-  <p><b>3D streets</b> · MapLibre renders Mapterhorn elevation data, street labels and OpenStreetMap buildings from OpenFreeMap. Heights may be estimated. Terrain and street providers receive tile requests for the area on screen.</p>
-  <p><b>Earth in Planets</b> · NASA day, night and cloud maps with calculated sunlight. Zooming into Orbit Earth loads daylight imagery from <a href="https://cloudless.eox.at/" target="_blank" rel="noopener noreferrer">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025), <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>. EOX receives tile requests for the area you view. The mosaic is not live.</p>
-  <p><b>Milky Way glow:</b> computed from Gaia DR3 (ESA/Gaia/DPAC): the summed light of a random sample of 2% of the stars fainter than G = 14 (35.6 million stars), scaled up to the whole catalogue and smoothed over about 1 degree, so it shows the dust lanes and star clouds but nothing finer than that. Not a photograph; the dust lanes are simply where Gaia sees fewer stars.</p>
-  <p><b>Data service:</b> this work is based in part on services provided by the GAVO data center.</p>
-  <p><b>Capella’s bright pair</b> has measured spectral classes G8 III and G0 III. <a href="https://doi.org/10.1088/0004-637X/807/1/26" target="_blank" rel="noopener">Torres et al. 2015</a>.</p>
-  <p><b>Star images (Betelgeuse, Antares, R Doradus):</b> ESO/M. Montargès et al. (eso2003a); ESO/K. Ohnaka (eso1726a); ALMA (ESO/NAOJ/NRAO)/W. Vlemmings et al. (eso2412b, one of its three panels), all <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> per ESO's usage terms; cropped and reduced.</p>
-  <p><b>Moon surface:</b> Clementine UVVIS 750 nm global albedo mosaic v2 (NASA/DoD Clementine mission; processed by the USGS Astrogeology Science Center, Planetary Data System; USGS lists it as public domain; Lee et al. 2009, 40th LPSC), the near side reprojected to a 2048 pixel disc and brightness-adjusted. It is a grayscale albedo map, with exposure seams from the way the mosaic was assembled mostly smoothed out, not a photograph taken from here.</p>
-  <p><b>Moon relief (terminator shading):</b> NASA/GSFC Lunar Orbiter Laser Altimeter (LOLA) on the Lunar Reconnaissance Orbiter, global shape map from the NASA Planetary Data System (Smith et al. 2010, <i>Geophys. Res. Lett.</i> 37, L18204); reduced to a 768 px slope picture. NASA content is generally not subject to copyright in the US.</p>
-  <p><b>Mars surface:</b> NASA/JPL/USGS Viking MDIM 2.1 colorized global mosaic (USGS Astrogeology, public domain), from a reduced copy on Wikimedia Commons; false colour, not a photograph, with Viking-era shading. Orientation from the IAU pole and prime meridian (NAIF pck00008).</p>
-  <p><b>Jupiter surface:</b> NASA/JPL/Space Science Institute, Cassini Best Maps of Jupiter, cylindrical map (PIA07782; Cassini flyby, December 2000), reduced; the clouds shown are that snapshot, not today's. <b>Saturn</b> has schematic rings at the real size and tilt.</p>
-  <p><b>Saturn, Venus, Uranus, Neptune surfaces:</b> illustrative textures by Solar System Scope (solarsystemscope.com/textures), licence CC BY 4.0, based on NASA data. They are artists&rsquo; impressions, not photographs or live views (Venus shows its cloud tops, and Uranus and Neptune look much plainer than this to a real camera).</p>
-  <p><b>Mercury surface:</b> MESSENGER MDIS global three-colour mosaic (NASA/Johns Hopkins APL/Carnegie Institution; USGS Astrogeology; public domain), from a reduced copy on Wikimedia Commons; not the colours your eye would see.</p>
-  <p><b>Horizon:</b> the mountains, hills and ground in &ldquo;Your sky&rdquo; are generated (a computed 3D landscape with invented peaks, lit by the real Sun and Moon positions). They are not your real surroundings.</p>
-  <p><b>Comets:</b> orbital elements from the NASA/JPL Small-Body Database (ssd.jpl.nasa.gov, query API), a snapshot of comets with a perihelion within about three years of early December 2026 and a total magnitude parameter of 13 or brighter; new comets and outbursts since then are missing. Positions are simple two-body orbits.</p>
-  <p><b>Reference distances</b> · We use <a href="https://arxiv.org/abs/1610.06185" target="_blank" rel="noopener">orbital parallax for Alpha Centauri A and B</a> and <a href="https://arxiv.org/abs/2407.09641" target="_blank" rel="noopener">Gaia measurements of Polaris B</a>.</p>
-  <p><b>Planets</b> · <a href="https://exoplanetarchive.ipac.caltech.edu/" target="_blank" rel="noopener">NASA Exoplanet Archive</a>, December 2026. The map counts catalogue entries. Close pairs can share one entry. We use Gaia distances for nearby stars even when the planet archive gives a different estimate.</p>
-  <p><b>Constellation lines and names:</b> d3-celestial, Copyright (c) 2015 Olaf Frohn, BSD 3-Clause licence.</p>
-  <p><b>Earth transit zone:</b> geometry after Kaltenegger &amp; Faherty 2021, <i>Nature</i> 594, 505.</p>
-  <p><b>Software:</b> three.js (MIT licence), loaded from the jsDelivr CDN. Moon and Sun positions: Meeus series; planets: JPL approximate Keplerian elements (E. M. Standish).</p>
-  <p class="muted">A free, non-commercial project. We measure travel in fractional calendar years, starting at noon UTC for dates without a time. A star counts as reached at the upper end of its reported distance interval, or at its best estimate if there is no interval. <a href="data/events.json" target="_blank" rel="noopener">Event sources</a> · <a href="data/broadcasts.json" target="_blank" rel="noopener">Broadcast sources</a></p>
+  <div id="sourceList">
+  <h3>Reading the numbers</h3>
+  <p>“Reached” means light could have travelled that far. A receiver would still need to be in the beam and sensitive enough to detect it. <a target="_blank" rel="noopener noreferrer" href="https://www.seti.org/news/earth-detecting-earth/">SETI Institute study</a></p>
+  <p>We count fractional calendar years from the selected date, using noon UTC when the time is unknown. Dates before 1 August 1936 use the Berlin Olympics broadcast as a starting point. For Apollo 11 we use <a target="_blank" rel="noopener noreferrer" href="https://www.nasa.gov/wp-content/uploads/static/history/SP-4029.pdf#page=118">Armstrong’s first step</a>. The <a target="_blank" rel="noopener noreferrer" href="https://www.jpl.nasa.gov/news/nasa-and-the-beatles-celebrate-anniversaries-by-beaming-song-across-the-universe-into-deep-space">Beatles transmission</a> was directed at Polaris.</p>
+  <p>Distances stay fixed. We count an entry once the wave reaches the upper end of its quoted distance range, or its best estimate if no range is available. An immediate reply takes twice as long.</p>
+  <details id="broadcastSources"><summary>Broadcast dates and sources</summary><ul></ul></details>
+  <p>Optional historical events come from <a target="_blank" rel="noopener noreferrer" href="https://en.wikipedia.org/wiki/Wikipedia:On_this_day">Wikipedia contributors</a> via Wikimedia, <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Selecting this option sends the month and day to Wikimedia. We filter and sort the results.</p>
+
+  <h3>Stars and planets</h3>
+  <p>The catalogue contains 28,670 entries. We exclude the 206 without distance estimates from signal counts. Faint stars and some planet hosts are missing. Close pairs may share one entry.</p>
+  <p><b>Star positions and brightness</b> · <a target="_blank" rel="noopener noreferrer" href="https://www.cosmos.esa.int/web/gaia/dr3">Gaia DR3</a> (Vallenari et al. 2023) and the Gaia Catalogue of Nearby Stars (Gaia Collaboration 2021). <a target="_blank" rel="noopener noreferrer" href="https://www.cosmos.esa.int/web/gaia-users/credits">ESA/Gaia/DPAC</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.cosmos.esa.int/web/gaia-users/license">CC BY-NC 3.0 IGO</a>. The sky tiles round positions, magnitudes and colours.</p>
+  <p><a target="_blank" rel="noopener noreferrer" href="https://vizier.cds.unistra.fr/">CDS VizieR</a> supplied the nearby-star table J/A+A/649/A6 and the revised Hipparcos catalogue I/311 (ESA, van Leeuwen 2007). This work uses services provided by the <a target="_blank" rel="noopener noreferrer" href="https://dc.g-vo.org/">GAVO data center</a>.</p>
+  <p><b>Star names and properties</b> · <a target="_blank" rel="noopener noreferrer" href="https://github.com/astronexus/HYG-Database">HYG v4.1 by Astronexus</a>. We distribute the derived <a target="_blank" rel="noopener noreferrer" href="data/stars-hyg.json">catalogue fields</a> and <a target="_blank" rel="noopener noreferrer" href="data/birthday-hyg.json">birthday index</a> separately under <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Some temperatures and colours use an approximation to the <a target="_blank" rel="noopener noreferrer" href="https://www.pas.rochester.edu/~emamajek/EEM_dwarf_UBVIJHK_colors_Teff.txt">Pecaut &amp; Mamajek dwarf sequence</a>.</p>
+  <p><b>Distances</b> · <a target="_blank" rel="noopener noreferrer" href="https://www2.mpia-hd.mpg.de/homes/calj/gedr3_distances.html">Bailer-Jones et al. 2021</a> geometric estimates for fainter stars from <a target="_blank" rel="noopener noreferrer" href="https://dc.g-vo.org/gedr3dist/q/cone/info">GAVO</a>, converted to light-years, <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Individual references include <a target="_blank" rel="noopener noreferrer" href="https://arxiv.org/abs/1610.06185">Alpha Centauri A and B</a>, <a target="_blank" rel="noopener noreferrer" href="https://arxiv.org/abs/2407.09641">Polaris B</a> and <a target="_blank" rel="noopener noreferrer" href="https://arxiv.org/abs/1505.07461">Capella’s spectral classes</a>.</p>
+  <p><b>Exoplanets</b> · <a target="_blank" rel="noopener noreferrer" href="https://exoplanetarchive.ipac.caltech.edu/">NASA Exoplanet Archive</a>, Planetary Systems Composite Parameters, December 2026 snapshot. Caltech operates the archive for NASA’s Exoplanet Exploration Program. <a target="_blank" rel="noopener noreferrer" href="https://exoplanetarchive.ipac.caltech.edu/docs/acknowledge.html">Christiansen et al. 2025</a>. We use the archive for planet names and Gaia for nearby host distances. In a check of 316 hosts within 30 parsecs with visual magnitudes, six Gaia distances differed from the archive by more than both 3% and three quoted errors.</p>
+  <p><b>Earth transits</b> · The transit zone uses a fixed geometric approximation based on <a target="_blank" rel="noopener noreferrer" href="https://arxiv.org/abs/2107.07936">Kaltenegger &amp; Faherty 2021</a>.</p>
+  <p><b>Milky Way</b> · Summed and smoothed light from a sample of 35.6 million faint Gaia DR3 stars, scaled to estimate the full glow. Constellation lines and names come from <a target="_blank" rel="noopener noreferrer" href="https://github.com/ofrohn/d3-celestial">d3-celestial</a> © 2015 Olaf Frohn, <a target="_blank" rel="noopener noreferrer" href="d3-celestial-LICENSE.txt">BSD 3-Clause</a>.</p>
+  <p><b>Star images</b> · <a target="_blank" rel="noopener noreferrer" href="https://www.eso.org/public/images/eso2003a/">Betelgeuse</a> by ESO/M. Montargès et al., <a target="_blank" rel="noopener noreferrer" href="https://www.eso.org/public/images/eso1726a/">Antares</a> by ESO/K. Ohnaka and <a target="_blank" rel="noopener noreferrer" href="https://www.eso.org/public/images/eso2412b/">R Doradus</a> by ALMA (ESO/NAOJ/NRAO)/W. Vlemmings et al. Cropped and reduced, <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+
+  <h3>Orbit Earth</h3>
+  <p><b>Day, clouds and night</b> · NASA Earth Observatory’s <a target="_blank" rel="noopener noreferrer" href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/">July 2004 Blue Marble</a> by Reto Stöckli, <a target="_blank" rel="noopener noreferrer" href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/">cloud imagery</a> and <a target="_blank" rel="noopener noreferrer" href="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/">Black Marble 2016</a> by Joshua Stevens, with Suomi NPP VIIRS data from Miguel Román, NASA GSFC. Images are reduced for the web. Sunlight changes with the selected time. Clouds and city lights are fixed.</p>
+  <p><b>Satellite zoom</b> · <a target="_blank" rel="noopener noreferrer" href="https://cloudless.eox.at/">EOxCloudless</a> by <a target="_blank" rel="noopener noreferrer" href="https://eox.at/">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2025) · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. We project the daylight mosaic onto the globe. The 10 m source resolution describes pixel size. Accuracy varies by location.</p>
+  <p><b>Terrain and streets</b> · <a target="_blank" rel="noopener noreferrer" href="https://mapterhorn.com/attribution/">Mapterhorn elevation sources</a>, <a target="_blank" rel="noopener noreferrer" href="https://openfreemap.org/">OpenFreeMap</a>, <a target="_blank" rel="noopener noreferrer" href="https://www.openmaptiles.org/">© OpenMapTiles</a> and <a target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>. The buildings use mapped footprints and reported or estimated heights. Tile providers receive requests for the area in view.</p>
+  <p><b>Coastline dataset</b> · <a target="_blank" rel="noopener noreferrer" href="https://www.naturalearthdata.com/">Natural Earth</a> at 1:110 million scale, simplified for <a href="data/coast.json" target="_blank" rel="noopener noreferrer">coast.json</a>. The mountains in Your sky are generated. The sunrise on the cover is an AI illustration.</p>
+
+  <h3>Solar System</h3>
+  <p><b>Positions</b> · Sun and Moon calculations follow Jean Meeus, <i>Astronomical Algorithms</i>. Planet positions use <a target="_blank" rel="noopener noreferrer" href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">JPL’s approximate elements</a> with corrections for Jupiter and Saturn. The orbital speed calculation uses the <a href="https://arxiv.org/abs/1510.07674" target="_blank" rel="noopener noreferrer">IAU nominal solar mass parameter</a>. We check it against <a href="https://docs.astropy.org/en/stable/coordinates/solarsystem.html" target="_blank" rel="noopener noreferrer">Astropy</a>. Rotation uses <a target="_blank" rel="noopener noreferrer" href="https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/a_old_versions/pck00008.tpc">NAIF planetary constants</a>. We compare sample positions and times with <a target="_blank" rel="noopener noreferrer" href="https://ssd.jpl.nasa.gov/horizons/">JPL Horizons</a> and the <a target="_blank" rel="noopener noreferrer" href="https://aa.usno.navy.mil/data/RS_OneDay">U.S. Naval Observatory</a>.</p>
+  <p><b>Comets</b> · <a target="_blank" rel="noopener noreferrer" href="https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html">NASA/JPL Small-Body Database</a>. The 4 December 2026 snapshot includes 156 comets selected by perihelion date and magnitude parameter. Two-body orbits give approximate positions.</p>
+  <p><b>Moon</b> · NASA/DoD <a target="_blank" rel="noopener noreferrer" href="https://astrogeology.usgs.gov/search/map/moon_clementine_uvvis_global_mosaic_118m">Clementine UVVIS mosaic</a> via USGS, reprojected and tinted. The shading uses slopes derived from <a target="_blank" rel="noopener noreferrer" href="https://pds-geosciences.wustl.edu/missions/lro/lola.htm">LRO/LOLA</a> elevation data from NASA/GSFC via the Planetary Data System.</p>
+  <p><b>Planet surfaces</b> · Reduced USGS mosaics via Wikimedia Commons for <a target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:Mercury_MESSENGER_MDIS_Basemap_MD3Color_Mosaic_Global_32ppd.jpg">Mercury</a> (MESSENGER, NASA/Johns Hopkins APL/Carnegie Institution) and <a target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:Mars_Viking_MDIM21_ClrMosaic_1km.jpg">Mars</a> (Viking, NASA/JPL/USGS). Both use processed colour. <a target="_blank" rel="noopener noreferrer" href="https://science.nasa.gov/resource/cassinis-best-maps-of-jupiter-cylindrical-map/">Jupiter</a> uses a reduced Cassini map, NASA/JPL/Space Science Institute, December 2000.</p>
+  <p><b>Illustrated textures</b> · Venus, Saturn, Uranus and Neptune by <a target="_blank" rel="noopener noreferrer" href="https://www.solarsystemscope.com/textures/">Solar System Scope</a>, based on NASA data, <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Saturn’s rings use simplified shading.</p>
+
+  <h3>Software and type</h3>
+  <p>We serve <a target="_blank" rel="noopener noreferrer" href="https://threejs.org/">Three.js</a> (<a target="_blank" rel="noopener noreferrer" href="vendor/three@0.160.0/LICENSE">MIT</a>) and <a target="_blank" rel="noopener noreferrer" href="https://maplibre.org/">MapLibre GL JS</a> (<a target="_blank" rel="noopener noreferrer" href="vendor/maplibre-gl@5.24.1/LICENSE.txt">licence</a>) locally. <a target="_blank" rel="noopener noreferrer" href="https://fonts.google.com/specimen/Fraunces">Fraunces</a> and <a target="_blank" rel="noopener noreferrer" href="https://fonts.google.com/specimen/Nunito">Nunito</a> are served by Google Fonts.</p>
+  <p class="muted">This is a free, non-commercial project. Each provider retains its own terms. <a target="_blank" rel="noopener noreferrer" href="data/events.json">Event references</a> · <a target="_blank" rel="noopener noreferrer" href="data/broadcasts.json">Broadcast references</a></p>
+</div>
 </details>
 
 <footer>
@@ -661,8 +642,8 @@
 
 <script src="boot.js?v=20261213d"></script>
 <script type="module" src="immersive.js"></script>
-<script src="ui.js?v=20261213d" defer></script>
+<script src="ui.js?v=20261213e" defer></script>
 <script type="module" src="crew.js"></script>
-<script type="module" src="onboarding.js"></script>
+<script type="module" src="onboarding.js?v=20261213e"></script>
 </body>
 </html>

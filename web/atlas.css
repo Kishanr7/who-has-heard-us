@@ -399,64 +399,25 @@ body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
   #welcome #orbitEarth { position: static; }
 }
 @media(max-width:1550px) { body:has(.credits[open]) footer { visibility: hidden; } }
-#photos {
-  box-sizing: border-box; width: 100%; height: 100dvh; max-width: none; max-height: none;
-  padding: 0; border: 0; margin: 0; color: var(--ink); background: #07111e;
+#sourceDialog {
+  width: min(650px, 94vw); max-height: 84dvh; padding: 0; color: var(--ink);
+  background: #091220; border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: 0 16px 72px #0009; overscroll-behavior: contain;
 }
-#photos[open] { display: grid; grid-template-rows: auto minmax(220px, 1fr) auto; }
-#photos::backdrop { background: #030711; }
-.photo-top { padding: max(env(safe-area-inset-top),12px) clamp(12px,3vw,40px) 10px; border-bottom: 1px solid var(--line); }
-.photo-row, .photo-switch, #photoFind, #photoSteps:not([hidden]) { display: flex; gap: 8px; align-items: center; }
-.photo-row { justify-content: space-between; }
-.photo-switch { flex-wrap: wrap; }
-#photos button[hidden] { display: none; }
-#photosHeading { font: 400 clamp(22px,3vw,34px)/1 var(--display); margin: 0; letter-spacing: -.04em; }
-#photos :is(input,button) {
-  background: #101f32; border: 1px solid #91b5d34a; border-radius: 23px; padding: 0 15px;
-  min-height: 39px; font: 650 14px Nunito,system-ui,sans-serif; color: var(--ink);
-}
-#photos button { cursor: pointer; }
-#photos button:hover { border-color: var(--sunrise); }
-#photos button:disabled { opacity: .5; cursor: default; }
-#photos button[aria-pressed="true"], #streetView #streetPhotos, #earthViewer #earthPhotos { color: #1f1510; background: var(--sunrise); }
-#photoFind { flex-wrap: wrap; margin-top: 10px; }
-#photos #photoCoords { width: 240px; min-width: 100px; max-width: 100%; font: 14px ui-monospace,monospace; }
-#photoNotice, .photo-foot { font-size: 13px; color: #c1d2e4; }
-#photoScene { background: radial-gradient(ellipse,#152c44,#030711); overflow: hidden; min-height: 0; }
-#photoScene :is(img,iframe,gmp-map-3d) { display: block; width: 100%; height: 100%; object-fit: contain; border: none; }
-.photo-foot { padding: 8px 10px max(8px,env(safe-area-inset-bottom)); text-align: center; }
-.photo-foot p { line-height: 1.4; margin: 2px 0; }
-.photo-foot a { color: #a9dfff; }
-#photoSteps { justify-content: center; color: var(--sunrise); font-weight: 650; font-variant-numeric: tabular-nums; }
-#photoSteps button { font-size: 19px; }
-#textSky [data-open-photos] { color: var(--sunrise); }
-.street-target { position: absolute; pointer-events: none; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 9px; height: 9px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #00192b9c; }
-@media(max-width:710px), (max-height:500px) {
-  #photosHeading { display: none; }
-  #photos :is(button,input) { font-size: 13px; padding-inline: 10px; }
-  #photos #photoCoords { flex: 1; font-size: 13px; padding-inline: 8px; }
-  #photoNotice { width: 100%; line-height: 1.25; font-size: 12px; }
-  .photo-top { padding: 8px; }
-  #photoFind, .photo-row, .photo-switch { gap: 5px; }
-  #photoFind { margin-top: 6px; }
-  .photo-foot { font-size: 12px; }
-  #photos[open] { grid-template-rows: auto minmax(150px,1fr) auto; }
-}
-@media(max-width:480px) {
-  #streetView .street-top { gap: 4px; left: 5px; right: 5px; }
-  #streetView .street-top :is(select,button) { font-size: 12px; padding-inline: 7px; }
-  #streetView .street-top select { min-width: 0; flex: 1; }
-  #earthViewer .street-links button { font-size: 12px; padding-inline: 7px; }
-  #earthViewer .street-links { gap: 4px; }
-}
-@media(max-height:530px) and (orientation:landscape) {
-  #streetView .street-controls { top: 58px; }
-  #photos .photo-top { display: flex; gap: 10px; align-items: center; }
-  #photos #photoFind { margin: 0; flex: 1; }
-  #photos .photo-switch button { white-space: nowrap; }
-  #photos #photoNotice { font-size: 11px; }
-  #photos .photo-top button { min-height: 32px; font-size: 12px; padding-inline: 7px; }
-}
+#sourceDialog::backdrop { background: #030812c9; }
+.sourceBar { position: sticky; top: 0; background: #0d1929; display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.sourceBar h2 { font: 600 21px Fraunces, serif; margin: 0; }
+.sourceBar button { padding: 7px 11px; border-radius: 9px; color: var(--ink); background: #152436; border: 1px solid var(--line); cursor: pointer; }
+#sourceList { color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; }
+#sourceDialog #sourceList { padding: 0 clamp(16px, 4vw, 28px) 20px; font-size: 15px; }
+#sourceList h3 { color: var(--sunrise); font-size: 1.08em; margin: 1.3em 0 .5em; }
+#sourceList p { margin: .7em 0; }
+#sourceList b { color: var(--ink); }
+#sourceList a, #sourceList summary { color: var(--accent); text-underline-offset: 3px; cursor: pointer; }
+#sourceList ul { list-style: none; padding: 0; margin: 0; }
+#sourceList li { padding: .55em 0; border-bottom: 1px solid var(--line); }
+#sourceList li > span { display: block; font-variant-numeric: tabular-nums; color: var(--ink); }
+
 #earthViewer {
   color: var(--ink); background: radial-gradient(ellipse at 50% 42%,#10223c 0%,#050a15 45%,#020409 80%);
   border: 0; width: 100%; max-width: none; height: 100dvh; max-height: none;
@@ -488,7 +449,6 @@ body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
 }
 .earth-place { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px 22px; }
 #earthCoords { font: 14px ui-monospace,Consolas,monospace; }
-#earthMap { color: var(--sunrise); font-size: 14px; font-weight: 700; text-decoration: none; }
 #earthResolution { margin: 7px 0; font-size: 14px; color: #c6e7ff; }
 .earth-credit { font-size: 12px; color: var(--muted); margin: 6px auto 10px; line-height: 1.4; }
 .earth-credit a { color: inherit; }
@@ -506,7 +466,7 @@ body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
 .earth-guide, .earth-source { font-size: 12px; color: var(--muted); margin: 11px 0; }
 .earth-source { margin: 11px 0 0; }
 .earth-guide { margin: 0 0 8px; }
-#earthViewer .earth-guide [data-streets] { background: var(--sunrise); color: #15101a; font-weight: 750; }
+#earthViewer [data-streets] { background: var(--sunrise); color: #15101a; font-weight: 750; }
 #earthViewer .earth-guide [data-streets] { font-size: 13px; margin-left: 8px; padding: 0 12px; min-height: 32px; }
 @media(max-width:375px) {
   #earthViewer .earth-guide { font-size: 0; }

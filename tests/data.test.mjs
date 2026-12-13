@@ -27,6 +27,14 @@ ok('every magnitude is plausible', badMag === 0, `(${badMag} bad)`);
 ok('almost every star has a name (a few bright HYG stars are unnamed)', noName <= 10, `(${noName} without)`);
 ok('every star has a planets list', badPlanets === 0, `(${badPlanets} bad)`);
 
+// The public credits describe the shipped snapshot. Flag stale figures on a data refresh.
+const credits = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8').split('<div id="sourceList">')[1].split('</div>')[0];
+const comets = J('../web/data/comets.json');
+ok('credits match the size and limits of the catalogue',
+  credits.includes(R.length.toLocaleString('en') + ' entries') && credits.includes(noDist + ' without distance estimates'));
+ok('credits match the comet snapshot', credits.includes(comets.comets.length + ' comets') &&
+  credits.includes(new Date(comets.snapshot).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone:'UTC' })));
+
 // Keep event arrival intervals, hand-checked distances and the merged public catalogue in sync.
 const curated = J('../pipeline/curated_distances.json').stars;
 for (const [name, distance] of Object.entries(curated)) {
