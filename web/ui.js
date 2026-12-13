@@ -22,7 +22,6 @@ const setSlide = () => { const v = views.getBoundingClientRect(), h = help(); if
 setSlide(); addEventListener('resize', setSlide); setTimeout(setSlide, 600);
 new MutationObserver(setSlide).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
-// Keep the texture downloads and WebGL context off the first screen until requested.
 const forgetButtons = document.querySelectorAll('[data-forget-place]');
 function showForget(show) {
   for (const button of forgetButtons) button.hidden = !show;
@@ -38,6 +37,7 @@ for (const button of forgetButtons) button.onclick = () => {
   for (const id of ['geoStatus','wPlaceMsg']) document.getElementById(id).textContent = message;
 };
 
+// Keep the texture downloads and WebGL context off the first screen until requested.
 const earthDialog = document.getElementById('earthViewer');
 document.getElementById('earthBack').onclick = () => earthDialog.close();
 let visit = 0;

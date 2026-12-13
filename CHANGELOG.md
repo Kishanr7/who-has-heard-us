@@ -14,6 +14,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 - Watch a personal signal spread from Earth, with a camera that follows the wave until the visitor takes control.
+- Continue into an in-page 3D street map with Mapterhorn terrain, OpenStreetMap buildings, road labels and presets for Bengaluru, Manhattan and the Matterhorn.
 - Zoom into the 2025 Sentinel-2 daylight mosaic in Orbit Earth and open the same point in Google Maps. The Planets locator now renders the 3D Earth with a marker for the selected place.
 - Orbit Earth with NASA day, night and cloud maps. Scrub or play 24 hours of calculated sunlight. Fly to planets with time-based rotation and shadows on Saturn and its rings.
 - Play Daily Ping to guess the arrival year of the Berlin TV signal. A new star appears each day, with three guesses and a spoiler-free share option.

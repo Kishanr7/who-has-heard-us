@@ -371,7 +371,7 @@
   <div class="earth-caption">
     <p id="earthLoading" role="status">Loading satellite imagery…</p>
     <div id="earthTools" hidden>
-      <p class="earth-guide">Drag to orbit · Scroll or pinch to zoom</p>
+      <div class="earth-guide">Drag to orbit · Scroll or pinch to zoom <button type="button" data-streets>3D streets</button></div>
       <div class="earth-hud">
         <output id="earthTime" aria-live="off"></output>
         <span id="earthOverhead"></span>
@@ -392,9 +392,33 @@
       </div>
       <p id="earthResolution" role="status"></p>
       <p class="earth-credit"><a href="https://cloudless.eox.at/" target="_blank" rel="noopener noreferrer">EOxCloudless</a> by <a href="https://eox.at/" target="_blank" rel="noopener noreferrer">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2025) · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a></p>
-      <button type="button" id="earthExitDetail">Return to orbit</button>
+      <div class="street-links"><button type="button" data-streets>3D streets</button><button type="button" id="earthExitDetail">Return to orbit</button></div>
     </div>
   </div>
+  <section id="streetView" aria-label="3D streets and terrain" hidden>
+    <div id="streetHost"></div>
+    <div class="street-top">
+      <button id="streetBack" type="button">← Earth</button>
+      <select id="streetPlace" aria-label="Explore a place">
+        <option value="origin">Selected point</option><option value="bengaluru">Bengaluru</option>
+        <option value="manhattan">Manhattan</option><option value="matterhorn">Matterhorn</option>
+      </select>
+    </div>
+    <div class="street-controls" aria-label="Map controls" role="group">
+      <button type="button" id="streetIn" aria-label="Zoom in">+</button>
+      <button type="button" id="streetOut" aria-label="Zoom out">−</button>
+      <button type="button" id="streetLeft" aria-label="Rotate left">↶</button>
+      <button type="button" id="streetRight" aria-label="Rotate right">↷</button>
+      <button type="button" id="streetTilt" aria-label="Switch between overhead and tilted views">2D</button>
+    </div>
+    <div class="street-foot">
+      <div class="street-readout"><span id="streetPoint"></span><span id="streetStatus" role="status"></span></div>
+      <div class="street-credit">
+        <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://mapterhorn.com/attribution/" target="_blank" rel="noopener">Terrain © Mapterhorn</a> · <a href="https://maplibre.org/" target="_blank" rel="noopener">MapLibre</a>
+        <div class="street-imagery"></div>
+      </div>
+    </div>
+  </section>
 </dialog>
 <div id="scene"></div>
 <div id="zoomRead" class="glass" hidden></div>
@@ -552,6 +576,7 @@
   <p><b>Distances of the fainter Gaia stars:</b> Bailer-Jones et al. 2021, <i>AJ</i> 161, 147 (geometric estimates from Gaia parallaxes), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; stored here in light-years.</p>
   <p><b>Cover artwork</b> · An AI-generated illustration of sunrise over Earth. The sky map uses catalogue positions.</p>
   <p><b>3D Earth</b> · NASA Earth Observatory. <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/" target="_blank" rel="noopener">Blue Marble, July 2004</a> by Reto Stöckli, <a href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/" target="_blank" rel="noopener">Blue Marble clouds</a>, and <a href="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/" target="_blank" rel="noopener">Black Marble 2016</a> by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA GSFC. Reduced for the web. Light, ocean reflections and atmosphere are simulated.</p>
+  <p><b>3D streets</b> · MapLibre renders Mapterhorn elevation data, street labels and OpenStreetMap buildings from OpenFreeMap. Heights may be estimated. Terrain and street providers receive tile requests for the area on screen.</p>
   <p><b>Earth in Planets</b> · NASA day, night and cloud maps with calculated sunlight. Zooming into Orbit Earth loads daylight imagery from <a href="https://cloudless.eox.at/" target="_blank" rel="noopener noreferrer">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025), <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>. EOX receives tile requests for the area you view. The mosaic is not live.</p>
   <p><b>Milky Way glow:</b> computed from Gaia DR3 (ESA/Gaia/DPAC): the summed light of a random sample of 2% of the stars fainter than G = 14 (35.6 million stars), scaled up to the whole catalogue and smoothed over about 1 degree, so it shows the dust lanes and star clouds but nothing finer than that. Not a photograph; the dust lanes are simply where Gaia sees fewer stars.</p>
   <p><b>Data service:</b> this work is based in part on services provided by the GAVO data center.</p>

@@ -58,7 +58,7 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
       assert.equal(await page.inputValue('#earthMinute'), '0');
       assert.equal(tiles.length, 0);
       for (let i = 0; i < 15; i++) await globe.press('=');
-      await page.waitForSelector('#earthIn:disabled');
+      await page.waitForSelector('#earthIn[data-street-ready]');
       await page.waitForFunction(() => document.querySelector('#earthResolution').textContent.includes('Sentinel-2'));
       const maps = new URL(await page.getAttribute('#earthMap','href'));
       assert.equal(maps.searchParams.get('basemap'), 'satellite');
@@ -67,6 +67,14 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
       assert.ok(tiles.some(t => t.endsWith('/WGS84/13/' + row + '/' + col + '.jpg')), 'centre WGS84 tile at maximum zoom');
       await globe.press('ArrowRight');
       await page.waitForFunction(old => document.querySelector('#earthMap').href !== old, maps.href);
+      // The next zoom opens the embedded view. A blocked CDN must not trap visitors there.
+      await page.route('**/maplibre-gl@*/**', route => route.abort());
+      await page.click('#earthIn');
+      await page.waitForFunction(() => document.querySelector('#streetStatus').textContent.includes('unavailable'));
+      assert.ok(await page.isVisible('#streetView'));
+      assert.equal(new URL(page.url()).origin, new URL(base).origin);
+      await page.click('#streetBack');
+      await page.waitForSelector('#earthExitDetail');
       await page.click('#earthExitDetail');
       await page.waitForSelector('#earthPlay');
       await page.keyboard.press('Escape');

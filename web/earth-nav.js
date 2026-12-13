@@ -24,7 +24,7 @@ export function zoomAt(view, h, x, y) {
   view.h = h;
 }
 
-export function navigation(canvas, camera, view, listen, moved, reduced) {
+export function navigation(canvas, camera, view, listen, moved, reduced, streets) {
   const $ = id => document.getElementById(id);
   const pointers = new Map();
   const span = 2 * Math.tan(camera.fov * D / 2);
@@ -34,7 +34,12 @@ export function navigation(canvas, camera, view, listen, moved, reduced) {
     const box = canvas.getBoundingClientRect();
     return [(e.clientX-box.left-box.width/2)*scale(), (box.top+box.height/2-e.clientY)*scale()];
   }
+  let closestSince = 0;
   function zoom(factor, at = [0,0]) {
+    if (factor < 1 && closestSince && performance.now() - closestSince > 350) {
+      streets();
+      return;
+    }
     goal = clamp((goal ?? view.h) * factor, min, max);
     anchor = at;
     moved();
@@ -48,7 +53,7 @@ export function navigation(canvas, camera, view, listen, moved, reduced) {
   function reset() { goal = home; anchor = [0,0]; moved(); }
   listen($('earthHome'), 'click', reset);
   listen($('earthExitDetail'), 'click', () => { reset(); $('earthHome').focus(); });
-  listen($('earthIn'), 'click', () => zoom(.5));
+  listen($('earthIn'), 'click', () => closestSince ? streets() : zoom(.5));
   listen($('earthOut'), 'click', () => zoom(2));
   listen(canvas, 'wheel', e => {
     e.preventDefault();
@@ -84,7 +89,10 @@ export function navigation(canvas, camera, view, listen, moved, reduced) {
     const distance = p => Math.max(5, Math.hypot(other.clientX-p.clientX,other.clientY-p.clientY));
     const mid = { clientX: (other.clientX+e.clientX)/2, clientY: (other.clientY+e.clientY)/2 };
     orbit(dx/2,dy/2);
-    zoomAt(view, clamp(view.h * distance(last)/distance(e), min, max), ...aim(mid));
+    if (closestSince && performance.now() - closestSince > 350 && distance(e) > distance(last)) {
+      pointers.clear();
+      streets();
+    } else zoomAt(view, clamp(view.h * distance(last)/distance(e), min, max), ...aim(mid));
   });
   for (const event of ['pointerup','pointercancel','lostpointercapture']) {
     listen(canvas,event,e => pointers.delete(e.pointerId));
@@ -96,6 +104,7 @@ export function navigation(canvas, camera, view, listen, moved, reduced) {
     view.h = clamp(view.h, min, max);
   }
   return {
+    suspend() { goal = undefined; pointers.clear(); closestSince = 0; },
     offline(blocked) {
       offline = blocked;
       limit();
@@ -113,7 +122,13 @@ export function navigation(canvas, camera, view, listen, moved, reduced) {
       moved();
     },
     buttons() {
-      $('earthIn').disabled = view.h <= min * 1.001;
+      const closest = view.h <= min * 1.001;
+      const more = closest && !offline && Math.abs(view.lat) < 85;
+      closestSince = more ? closestSince || performance.now() : 0;
+      $('earthIn').disabled = closest && !more;
+      $('earthIn').toggleAttribute('data-street-ready', more);
+      $('earthIn').title = more ? 'Explore 3D streets' : 'Zoom in';
+      $('earthIn').setAttribute('aria-label', $('earthIn').title);
       $('earthOut').disabled = view.h >= max * .999;
     },
   };

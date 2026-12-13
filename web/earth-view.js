@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { navigation } from './earth-nav.js';
 import { satelliteLayer } from './earth-tiles.js';
+import { openStreets } from './street-view.js';
 import { loadCatalogue } from './signal.js';
 import { julianDate } from './astro.js';
 import { gmstDeg, subSolarPoint } from './solar.js';
@@ -126,7 +127,34 @@ export function viewEarth() {
   });
   const view = { lat: 0, lon: 0, h: 1 };
   let changed = true, detail = false, offline = false;
-  const nav = navigation(canvas, camera, view, listen, () => { changed = true; intro = false; }, reduced);
+  let leaveStreets, returnFocus;
+  const nav = navigation(canvas, camera, view, listen, () => { changed = true; intro = false; }, reduced, enterStreets);
+  const streetButtons = dialog.querySelectorAll('[data-streets]');
+  for (const button of streetButtons) listen(button,'click',enterStreets);
+  function enterStreets() {
+    if (leaveStreets || Math.abs(view.lat) >= 85) return;
+    returnFocus = document.activeElement;
+    intro = false;
+    stop();
+    nav.suspend();
+    layer.hide();
+    cancelAnimationFrame(request);
+    dialog.setAttribute('data-street','');
+    leaveStreets = openStreets(view, reduced, returnFromStreets);
+  }
+  function returnFromStreets() {
+    const center = leaveStreets();
+    leaveStreets = null;
+    dialog.removeAttribute('data-street');
+    if (center) { view.lat = center.lat; view.lon = center.lng; }
+    fit();
+    returnFocus?.focus({ preventScroll: true });
+    previous = 0;
+    request = requestAnimationFrame(draw);
+  }
+  listen(dialog, 'cancel', e => {
+    if (leaveStreets) { e.preventDefault(); returnFromStreets(); }
+  });
   const resolution = $('earthResolution');
   const layer = satelliteLayer(scene, () => { dirty = true; }, state => {
     if (state === 'offline') {
@@ -144,6 +172,7 @@ export function viewEarth() {
     if (resolution.textContent !== text) resolution.textContent = text;
   }, reduced);
   function fit() {
+    if (leaveStreets) return;
     const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
     const prior = distance;
     const diameter = Math.min(w * .85, h * .91);
@@ -165,6 +194,10 @@ export function viewEarth() {
     vectorAt(view.lat, view.lon, camera.position).multiplyScalar(1 + view.h);
     camera.lookAt(0,0,0);
     nav.buttons();
+    for (const button of streetButtons) {
+      button.disabled = Math.abs(view.lat) >= 85;
+      button.title = button.disabled ? '3D streets are available between 85° S and 85° N' : 'Explore terrain and mapped buildings here';
+    }
     earth.setDaylight(1 - THREE.MathUtils.smoothstep(view.h, .6, .8));
     if (detail !== (view.h < .6)) {
       detail = !detail;
@@ -232,6 +265,8 @@ export function viewEarth() {
   }).catch(() => { /* Earth is usable without background stars. */ });
   function destroy() {
     disposed = true;
+    leaveStreets?.();
+    dialog.removeAttribute('data-street');
     cancelAnimationFrame(request);
     observer.disconnect(); listeners.abort(); layer.dispose();
     dialog.removeAttribute('data-detail');
