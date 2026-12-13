@@ -39,12 +39,20 @@ for (const button of forgetButtons) button.onclick = () => {
 
 // Keep the texture downloads and WebGL context off the first screen until requested.
 const earthDialog = document.getElementById('earthViewer');
+const photosFallback = document.getElementById('earthFailurePhotos');
+if (new URLSearchParams(location.search).has('photos')) {
+  import('./photos.js').then(m => m.openPhotos());
+}
+for (const opener of document.querySelectorAll('[data-open-photos]')) {
+  opener.onclick = async () => (await import('./photos.js')).openPhotos();
+}
 document.getElementById('earthBack').onclick = () => earthDialog.close();
 let visit = 0;
 earthDialog.addEventListener('close', () => { visit++; });
 for (const opener of document.querySelectorAll('[data-earth]')) {
   opener.addEventListener('click', async () => {
     const id = ++visit;
+    photosFallback.hidden = true;
     const message = document.getElementById('earthLoading');
     message.textContent = 'Loading satellite imagery…';
     earthDialog.showModal();
@@ -53,7 +61,10 @@ for (const opener of document.querySelectorAll('[data-earth]')) {
       const viewer = await import('./earth-view.js');
       if (id === visit && earthDialog.open) viewer.viewEarth();
     } catch {
-      if (id === visit) message.textContent = 'The globe needs a connection and WebGL 2. Close this view to return.';
+      if (id === visit) {
+        message.textContent = 'The globe needs WebGL 2 and its local files. You can still explore photos.';
+        photosFallback.hidden = false;
+      }
     }
   });
 }

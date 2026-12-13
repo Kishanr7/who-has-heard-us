@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { navigation } from './earth-nav.js';
 import { satelliteLayer } from './earth-tiles.js';
+import { openPhotos } from './photos.js';
 import { openStreets } from './street-view.js';
 import { loadCatalogue } from './signal.js';
 import { julianDate } from './astro.js';
@@ -131,6 +132,7 @@ export function viewEarth() {
   const nav = navigation(canvas, camera, view, listen, () => { changed = true; intro = false; }, reduced, enterStreets);
   const streetButtons = dialog.querySelectorAll('[data-streets]');
   for (const button of streetButtons) listen(button,'click',enterStreets);
+  listen($('earthPhotos'), 'click', () => openPhotos({ lat: view.lat, lng: view.lon }));
   function enterStreets() {
     if (leaveStreets || Math.abs(view.lat) >= 85) return;
     returnFocus = document.activeElement;
@@ -277,12 +279,13 @@ export function viewEarth() {
   }
   listen(dialog, 'close', destroy);
   listen(canvas, 'webglcontextlost', () => {
-    if (!disposed) { destroy(); status.textContent = 'The graphics connection was lost. Close this view to return.'; }
+    if (!disposed) { destroy(); $('earthFailurePhotos').hidden = false; status.textContent = 'The graphics connection was lost. Close this view to return.'; }
   });
   earth.ready.then(([day, night, clouds]) => {
     if (disposed) return;
     if (!day) {
       destroy();
+      $('earthFailurePhotos').hidden = false;
       status.textContent = 'The Earth image did not load. Close this view and try again when connected.';
       return;
     }

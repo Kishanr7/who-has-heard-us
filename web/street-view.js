@@ -1,13 +1,14 @@
 // Only load the web map after the visitor enters street mode. No API keys or geolocation.
+import { openPhotos } from './photos.js';
 const $ = id => document.getElementById(id);
-const cdn = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.';
+const libraryPath = './vendor/maplibre-gl@5.24.1/maplibre-gl.';
 let loading;
 function library() {
   if (!loading) {
     const asset = (type, integrity) => new Promise((resolve, reject) => {
       const element = document.createElement(type === 'js' ? 'script' : 'link');
-      if (type === 'js') element.src = cdn + type;
-      else { element.rel = 'stylesheet'; element.href = cdn + type; }
+      if (type === 'js') element.src = libraryPath + type;
+      else { element.rel = 'stylesheet'; element.href = libraryPath + type; }
       element.integrity = 'sha384-' + integrity;
       element.crossOrigin = 'anonymous';
       element.onload = resolve;
@@ -91,13 +92,16 @@ export function openStreets(view, reduced, back) {
   point.textContent = '';
   $('streetBack').focus({ preventScroll: true });
   click('streetBack', back);
+  click('streetPhotos', () => openPhotos(map?.getCenter().wrap() ?? {lat: view.lat, lng: view.lon}));
   const timeout = setTimeout(() => { output.textContent = 'The map is taking longer than expected. You can return to Earth.'; }, 15000);
   function readout() {
     const c = map.getCenter().wrap(), alt = map.queryTerrainElevation(c);
     const coords = c.lat.toFixed(5) + '°, ' + c.lng.toFixed(5) + '°';
     point.textContent = coords + (Number.isFinite(alt) && !failures.has('dem') ? '  ·  ~' + Math.round(alt).toLocaleString('en') + ' m elevation' : '');
     $('streetTilt').textContent = map.getPitch() < 5 ? '3D' : '2D';
-    $('streetIn').disabled = map.getZoom() >= map.getMaxZoom() - .01;
+    const close = map.getZoom() >= map.getMaxZoom() - .01;
+    $('streetIn').setAttribute('aria-label', close ? 'Open real photos at this point' : 'Zoom in');
+    $('streetIn').title = close ? 'Open real photos at this point' : 'Zoom in';
     $('streetOut').disabled = map.getZoom() <= map.getMinZoom() + .01;
   }
   function describe() {
@@ -107,7 +111,7 @@ export function openStreets(view, reduced, back) {
     } else if (map.getPitch() < 5) output.textContent = 'Overhead view · Select 3D to tilt';
     else if (map.getZoom() < 13.5) output.textContent = 'Terrain at true scale · Zoom closer for buildings';
     else if (!map.queryRenderedFeatures({ layers: ['buildings'] }).length) output.textContent = 'No mapped buildings in view · Try a place above';
-    else output.textContent = 'Mapped buildings · Some heights are estimates';
+    else output.textContent = 'Modelled buildings · Select Real photos for rooftops and street images';
   }
   library().then(gl => {
     if (closed) return;
@@ -134,7 +138,10 @@ export function openStreets(view, reduced, back) {
       output.textContent = 'Loading terrain and streets…';
       map.jumpTo(places[select.value]);
     },{ signal: listeners.signal });
-    click('streetIn', () => map.zoomIn({ duration }));
+    click('streetIn', () => {
+      if (map.getZoom() >= map.getMaxZoom() - .01) openPhotos(map.getCenter().wrap());
+      else map.zoomIn({ duration });
+    });
     click('streetOut', () => map.zoomOut({ duration }));
     click('streetLeft', () => map.rotateTo(map.getBearing()-30,{duration}));
     click('streetRight', () => map.rotateTo(map.getBearing()+30,{duration}));

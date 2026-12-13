@@ -60,6 +60,12 @@ The Planets locator reuses the 3D Earth meshes. At close zoom, Orbit Earth switc
 
 Select **3D streets** or zoom one step past the satellite limit to open [MapLibre GL JS](https://maplibre.org/) inside the viewer. The map uses [Mapterhorn terrain and credits](https://mapterhorn.com/attribution/), [OpenFreeMap](https://openfreemap.org/), [© OpenMapTiles](https://openmaptiles.org/), [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and the EOX mosaic above. The map providers receive tile requests for the viewed region. No API key or device location is required. Terrain uses an elevation model at 1× vertical scale. Buildings use mapped footprints and reported or estimated heights. This is an overhead map without photographic façades or street panoramas. Use the right mouse button to rotate and tilt or use the controls on the map. **Earth** returns to the same location on the globe.
 
+**Earth photos** (`?photos`) opens an [Esri aerial map](https://doc.arcgis.com/en/arcgis-online/reference/use-url-parameters.htm) or nearby [KartaView street photos](https://kartaview.org/terms) (© Grab and KartaView contributors, CC BY-SA 4.0). Use **Locate me** once or enter latitude, longitude. The chosen provider receives that point. This viewer does not save it. Panning the aerial map leaves the coordinates for street photos unchanged. Photos within 500 m can show a different building or street. Coverage and dates vary.
+
+**Google 3D** is optional. At deployment, set the `maps-3d-browser-key` meta tag in `web/index.html` to a browser key restricted to the site's HTTP referrers and Maps JavaScript API. Keep keys out of Git. The API needs billing and may incur charges. The script loads only when selected. See [Google's 3D coverage limits](https://developers.google.com/maps/documentation/javascript/3d/overview). Areas without a 3D mesh show satellite imagery over terrain.
+
+Three.js 0.160.0 and MapLibre GL JS 5.24.1 are served with their licenses from `web/vendor/`. When changing shared module exports, update the related import map versions, matching module preloads and the import map hash in `netlify.toml` together.
+
 The cover illustration in [orbit-dawn.webp](web/assets/orbit-dawn.webp) was made with the built-in image generation tool. The creative brief called for a wide, realistic orbital sunrise with city lights and a fine atmospheric rim at lower right, dark space for typography at left, a restrained Milky Way and no embedded labels. The signal rings and typography are rendered separately.
 
 ## Licence

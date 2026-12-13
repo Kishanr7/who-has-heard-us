@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="maps-3d-browser-key" content="">
 <title>Who Has Heard Us? · Trace your birthday signal</title>
 <meta name="description" content="An interactive map of the real night sky: which stars Earth's broadcasts have reached so far, from the 1936 Olympics to your birthday, with measured distances and their uncertainties.">
 <meta property="og:title" content="Who has heard us?">
@@ -344,15 +345,52 @@
   #textSky li { margin: 4px 0; }
 
 </style>
-<link rel="stylesheet" href="atlas.css">
+<link rel="stylesheet" href="atlas.css?v=20261213d">
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  "./app.js": "./app.js?v=20261213d",
+  "./birthday.js": "./birthday.js?v=20261213d",
+  "./date-picker.js": "./date-picker.js?v=20261213d",
+  "./earth-nav.js": "./earth-nav.js?v=20261213d",
+  "./earth-view.js": "./earth-view.js?v=20261213d",
+  "./start.js": "./start.js?v=20261213d",
+  "./street-view.js": "./street-view.js?v=20261213d",
+  "./text-sky.js": "./text-sky.js?v=20261213d",
+  "three": "./vendor/three@0.160.0/three.module.min.js",
+  "three/addons/": "./vendor/three@0.160.0/"
 } }
 </script>
 </head>
 <body>
+<dialog id="photos" aria-labelledby="photosHeading">
+  <div class="photo-top">
+    <div class="photo-row">
+      <h2 id="photosHeading">Earth photos</h2>
+      <div class="photo-switch" role="group" aria-label="Imagery">
+        <button type="button" data-photo-mode="aerial" aria-pressed="true">Aerial</button>
+        <button type="button" data-photo-mode="street" aria-pressed="false">Street photos</button>
+        <button type="button" data-photo-mode="google" aria-pressed="false" hidden>Google 3D</button>
+      </div>
+      <button type="button" id="photoClose" aria-label="Close Earth photos" autofocus>Close ×</button>
+    </div>
+    <form id="photoFind" autocomplete="off">
+      <input id="photoCoords" aria-label="Latitude, longitude" placeholder="Latitude, longitude" spellcheck="false" required maxlength="50">
+      <button type="submit">Go</button>
+      <button type="button" id="photoLocate" title="Use device location once for this view">Locate me</button>
+      <span id="photoNotice" role="status"></span>
+    </form>
+  </div>
+  <div id="photoScene"></div>
+  <div class="photo-foot">
+    <div id="photoSteps" hidden>
+      <button type="button" id="photoPrev" aria-label="Previous street photo">←</button>
+      <span id="photoFacts"></span>
+      <button type="button" id="photoNext" aria-label="Next street photo">→</button>
+    </div>
+    <p id="photoInfo" role="status"></p>
+    <p id="streetCredit" hidden><a href="https://kartaview.org/terms" target="_blank" rel="noopener noreferrer">© Grab and KartaView Contributors</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></p>
+  </div>
+</dialog>
 <dialog id="earthViewer" aria-labelledby="earthHeading">
   <div class="earth-stage">
     <div id="earthNav" hidden>
@@ -370,6 +408,7 @@
   </div>
   <div class="earth-caption">
     <p id="earthLoading" role="status">Loading satellite imagery…</p>
+    <button id="earthFailurePhotos" type="button" data-open-photos hidden>Open Earth photos</button>
     <div id="earthTools" hidden>
       <div class="earth-guide">Drag to orbit · Scroll or pinch to zoom <button type="button" data-streets>3D streets</button></div>
       <div class="earth-hud">
@@ -392,13 +431,15 @@
       </div>
       <p id="earthResolution" role="status"></p>
       <p class="earth-credit"><a href="https://cloudless.eox.at/" target="_blank" rel="noopener noreferrer">EOxCloudless</a> by <a href="https://eox.at/" target="_blank" rel="noopener noreferrer">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2025) · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a></p>
-      <div class="street-links"><button type="button" data-streets>3D streets</button><button type="button" id="earthExitDetail">Return to orbit</button></div>
+      <div class="street-links"><button type="button" id="earthPhotos">Real photos</button><button type="button" data-streets>3D streets</button><button type="button" id="earthExitDetail">Return to orbit</button></div>
     </div>
   </div>
   <section id="streetView" aria-label="3D streets and terrain" hidden>
     <div id="streetHost"></div>
+    <span class="street-target" aria-hidden="true"></span>
     <div class="street-top">
       <button id="streetBack" type="button">← Earth</button>
+      <button id="streetPhotos" type="button">Real photos</button>
       <select id="streetPlace" aria-label="Explore a place">
         <option value="origin">Selected point</option><option value="bengaluru">Bengaluru</option>
         <option value="manhattan">Manhattan</option><option value="matterhorn">Matterhorn</option>
@@ -510,7 +551,7 @@
   <div class="rates" role="group" aria-label="Time rate">
     <button data-rate="1" aria-pressed="true">Real time</button><button data-rate="3600" aria-pressed="false">1 hour/s</button><button data-rate="86400" aria-pressed="false">1 day/s</button><button data-rate="864000" aria-pressed="false">10 days/s</button>
   </div>
-  <div class="rates"><button id="solarNow">Back to now</button><button id="solarSignal" title="Start a light-speed ring from Earth at this moment">Send a signal now</button><button id="shortSolarDate">Your date</button></div>
+  <div class="rates"><button id="solarNow">Back to now</button><button id="solarSignal" title="Start a light-speed ring from Earth at this moment">Send a signal now</button><button id="shortSolarDate">Your date</button><button type="button" data-open-photos>Earth photos</button></div>
   <button id="earthExplore" type="button" data-earth hidden>Explore satellite imagery ↗</button>
   <div class="globeRow"><button type="button" data-earth title="Explore day and night on Earth"><canvas id="globe" width="240" height="240" aria-hidden="true"></canvas>Orbit Earth ↗</button><span id="globeNote" class="muted"></span></div>
   <span class="muted" id="solarScale">Orbit distances are to scale. Globes are enlarged.</span>
@@ -567,7 +608,7 @@
 <section class="glass" id="textSky" aria-labelledby="textSkyTitle"><h2 id="textSkyTitle">Your signal in numbers</h2>
   <p id="textReason"></p><p id="textResult" role="status"></p>
   <label>Find a reached star <input id="textSearch" type="search"></label><ul id="textStars"></ul>
-  <p><button type="button" id="textLoad3d" class="linkbtn" hidden>Load the 3D sky</button> <button type="button" id="textBirthday" class="linkbtn">Your birthday</button></p>
+  <p><button type="button" class="linkbtn" data-open-photos>Earth photos</button> <button type="button" id="textLoad3d" class="linkbtn" hidden>Load the 3D sky</button> <button type="button" id="textBirthday" class="linkbtn">Your birthday</button></p>
 </section>
 
 <details class="credits glass" id="credits">
@@ -576,6 +617,7 @@
   <p><b>Distances of the fainter Gaia stars:</b> Bailer-Jones et al. 2021, <i>AJ</i> 161, 147 (geometric estimates from Gaia parallaxes), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; stored here in light-years.</p>
   <p><b>Cover artwork</b> · An AI-generated illustration of sunrise over Earth. The sky map uses catalogue positions.</p>
   <p><b>3D Earth</b> · NASA Earth Observatory. <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/" target="_blank" rel="noopener">Blue Marble, July 2004</a> by Reto Stöckli, <a href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/" target="_blank" rel="noopener">Blue Marble clouds</a>, and <a href="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/" target="_blank" rel="noopener">Black Marble 2016</a> by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA GSFC. Reduced for the web. Light, ocean reflections and atmosphere are simulated.</p>
+  <p><b>Earth photos</b> · ArcGIS Map Viewer displays Esri World Imagery. Street photographs are © Grab and KartaView Contributors, CC BY-SA 4.0. Each service receives the selected coordinates when you open its view. The site does not save the photo location.</p>
   <p><b>3D streets</b> · MapLibre renders Mapterhorn elevation data, street labels and OpenStreetMap buildings from OpenFreeMap. Heights may be estimated. Terrain and street providers receive tile requests for the area on screen.</p>
   <p><b>Earth in Planets</b> · NASA day, night and cloud maps with calculated sunlight. Zooming into Orbit Earth loads daylight imagery from <a href="https://cloudless.eox.at/" target="_blank" rel="noopener noreferrer">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025), <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>. EOX receives tile requests for the area you view. The mosaic is not live.</p>
   <p><b>Milky Way glow:</b> computed from Gaia DR3 (ESA/Gaia/DPAC): the summed light of a random sample of 2% of the stars fainter than G = 14 (35.6 million stars), scaled up to the whole catalogue and smoothed over about 1 degree, so it shows the dust lanes and star clouds but nothing finer than that. Not a photograph; the dust lanes are simply where Gaia sees fewer stars.</p>
@@ -617,9 +659,9 @@
   <div class="events glass" id="events" role="group" aria-label="Moment"></div>
 </footer>
 
-<script src="boot.js"></script>
+<script src="boot.js?v=20261213d"></script>
 <script type="module" src="immersive.js"></script>
-<script src="ui.js" defer></script>
+<script src="ui.js?v=20261213d" defer></script>
 <script type="module" src="crew.js"></script>
 <script type="module" src="onboarding.js"></script>
 </body>

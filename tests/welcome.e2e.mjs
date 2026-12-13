@@ -20,6 +20,8 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
       window.locationRequests = 0;
       navigator.geolocation.getCurrentPosition = () => { window.locationRequests++; };
     });
+    // The sky must start even if the user's network blocks the old library CDN.
+    await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
     // Keep the real projection and texture decoder, without hitting a public WMTS in CI.
     let offline = false;
     const tiles = [];
@@ -35,7 +37,9 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
         body: Buffer.from(png,'base64'), contentType: 'image/png', headers: { 'access-control-allow-origin': '*' },
       });
     });
-    await page.route('**/app.js', (route) => route.abort()); // Simulate a rendering dependency failing.
+    // An old cached birthday module lacks the current sharing helpers and used to break 3D startup.
+    await page.route('**/birthday.js', route => route.fulfill({ contentType:'text/javascript', body:'export const LINK_KEY = "b";' }));
+    await page.route('**/app.js*', (route) => route.abort()); // Simulate a rendering dependency failing.
     await page.goto(base);
     await page.waitForSelector('#wDate[max]');
     if (await page.evaluate(() => window.heardBoot.canGL)) {
@@ -67,12 +71,27 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
       assert.ok(tiles.some(t => t.endsWith('/WGS84/13/' + row + '/' + col + '.jpg')), 'centre WGS84 tile at maximum zoom');
       await globe.press('ArrowRight');
       await page.waitForFunction(old => document.querySelector('#earthMap').href !== old, maps.href);
-      // The next zoom opens the embedded view. A blocked CDN must not trap visitors there.
+      // The next zoom opens the embedded view. A missing local library must not trap visitors there.
       await page.route('**/maplibre-gl@*/**', route => route.abort());
       await page.click('#earthIn');
       await page.waitForFunction(() => document.querySelector('#streetStatus').textContent.includes('unavailable'));
       assert.ok(await page.isVisible('#streetView'));
       assert.equal(new URL(page.url()).origin, new URL(base).origin);
+      await page.route('https://www.arcgis.com/**', route => route.fulfill({contentType:'text/html', body:'<p>Aerial image test</p>'}));
+      await page.route('https://api.kartaview.org/**', route => route.fulfill({json:{result:{data:[]}}, headers:{'access-control-allow-origin':'*'}}));
+      await page.click('#streetPhotos');
+      const frame = new URL(await page.getAttribute('#photoScene iframe','src'));
+      assert.equal(frame.host, 'www.arcgis.com');
+      assert.equal(frame.searchParams.get('level'), '19');
+      assert.equal(await page.evaluate(() => window.locationRequests), 0);
+      await page.fill('#photoCoords','12.97175, 77.59583');
+      await page.click('#photoFind button[type=submit]');
+      assert.ok((await page.getAttribute('#photoScene iframe','src')).includes('77.595830%2C12.971750'));
+      await page.click('[data-photo-mode=street]');
+      await page.waitForFunction(() => document.querySelector('#photoInfo').textContent.includes('No street photos'));
+      await page.click('#photoClose');
+      await page.waitForFunction(() => document.getElementById('photoCoords').value === '');
+      assert.equal(await page.evaluate(() => window.locationRequests), 0);
       await page.click('#streetBack');
       await page.waitForSelector('#earthExitDetail');
       await page.click('#earthExitDetail');
@@ -135,7 +154,7 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
       assert.match(await page.innerText('#textStars'), /Proxima Centauri/);
     }
     if (await page.evaluate(() => window.heardBoot.canGL)) {
-      await page.unroute('**/app.js');
+      await page.unroute('**/app.js*');
       await page.goto(base + '/?3d#b=1990-05-17');
       const preview = await page.innerText('#wSharePreview');
       assert.match(preview, /Year only.*1 July 1990/);
