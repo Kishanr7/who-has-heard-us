@@ -170,7 +170,7 @@
   #solarPanel .rates button { font: inherit; font-size: 11.5px; color: var(--ink); background: rgba(127,214,255,.1); border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; cursor: pointer; }
   #solarPanel .rates button[aria-pressed="true"] { background: rgba(127,214,255,.22); color: var(--accent); }
   #solarPanel .rates button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  #solarPanel .globeRow { display: flex; gap: 10px; align-items: center; } #solarPanel canvas#globe { width: 92px; height: 92px; flex: none; }
+  #solarPanel .globeRow { display: flex; gap: 10px; align-items: center; } #solarPanel canvas#globe { width: 108px; height: 108px; flex: none; }
   #solarPanel summary { cursor: pointer; color: var(--accent); font-size: 11.5px; }
   #solarPanel details > span { display: block; margin-top: 6px; }
   #solarPanel .mono { font-variant-numeric: tabular-nums; }
@@ -354,7 +354,16 @@
 </head>
 <body>
 <dialog id="earthViewer" aria-labelledby="earthHeading">
-  <div class="earth-stage"></div>
+  <div class="earth-stage">
+    <div id="earthNav" hidden>
+      <button id="earthIn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+      <button id="earthOut" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+      <button id="earthHome" type="button" title="Return to orbit" aria-label="Return to orbit">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" width="21" height="21" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+      </button>
+    </div>
+    <div class="earth-target" aria-hidden="true"></div>
+  </div>
   <div class="earth-title">
     <div><div class="eyebrow">Solar system &nbsp; / &nbsp; 03</div><h2 id="earthHeading">Earth</h2></div>
     <button type="button" id="earthBack" autofocus>Close &nbsp; ×</button>
@@ -376,6 +385,15 @@
       </div>
     </div>
     <p class="earth-source">Calculated sunlight · NASA composites, 2002–2016 · Clouds are illustrative</p>
+    <div id="earthDetail" hidden>
+      <div class="earth-place">
+        <span id="earthCoords"></span>
+        <a id="earthMap" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
+      </div>
+      <p id="earthResolution" role="status"></p>
+      <p class="earth-credit"><a href="https://cloudless.eox.at/" target="_blank" rel="noopener noreferrer">EOxCloudless</a> by <a href="https://eox.at/" target="_blank" rel="noopener noreferrer">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2025) · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a></p>
+      <button type="button" id="earthExitDetail">Return to orbit</button>
+    </div>
   </div>
 </dialog>
 <div id="scene"></div>
@@ -468,7 +486,8 @@
     <button data-rate="1" aria-pressed="true">Real time</button><button data-rate="3600" aria-pressed="false">1 hour/s</button><button data-rate="86400" aria-pressed="false">1 day/s</button><button data-rate="864000" aria-pressed="false">10 days/s</button>
   </div>
   <div class="rates"><button id="solarNow">Back to now</button><button id="solarSignal" title="Start a light-speed ring from Earth at this moment">Send a signal now</button><button id="shortSolarDate">Your date</button></div>
-  <div class="globeRow"><button type="button" data-earth title="Explore day and night on Earth"><canvas id="globe" width="180" height="180" aria-hidden="true"></canvas>Orbit Earth ↗</button><span id="globeNote" class="muted"></span></div>
+  <button id="earthExplore" type="button" data-earth hidden>Explore satellite imagery ↗</button>
+  <div class="globeRow"><button type="button" data-earth title="Explore day and night on Earth"><canvas id="globe" width="240" height="240" aria-hidden="true"></canvas>Orbit Earth ↗</button><span id="globeNote" class="muted"></span></div>
   <span class="muted" id="solarScale">Orbit distances are to scale. Globes are enlarged.</span>
   <span id="solarSpeed"></span>
   <span id="solarRing" class="muted" hidden></span>
@@ -531,7 +550,7 @@
   <p><b>Distances of the fainter Gaia stars:</b> Bailer-Jones et al. 2021, <i>AJ</i> 161, 147 (geometric estimates from Gaia parallaxes), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; stored here in light-years.</p>
   <p><b>Cover artwork</b> · An AI-generated illustration of sunrise over Earth. The sky map uses catalogue positions.</p>
   <p><b>3D Earth</b> · NASA Earth Observatory. <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/" target="_blank" rel="noopener">Blue Marble, July 2004</a> by Reto Stöckli, <a href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/" target="_blank" rel="noopener">Blue Marble clouds</a>, and <a href="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/" target="_blank" rel="noopener">Black Marble 2016</a> by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA GSFC. Reduced for the web. Light, ocean reflections and atmosphere are simulated.</p>
-  <p><b>Earth locator (Planets view):</b> coastlines from Natural Earth 110m (public domain, naturalearthdata.com), rounded to 0.1 degree; day/night from the Sun position in <code>solar.js</code>. Drawn, not a photograph.</p>
+  <p><b>Earth in Planets</b> · NASA day, night and cloud maps with calculated sunlight. Zooming into Orbit Earth loads daylight imagery from <a href="https://cloudless.eox.at/" target="_blank" rel="noopener noreferrer">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025), <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>. EOX receives tile requests for the area you view. The mosaic is not live.</p>
   <p><b>Milky Way glow:</b> computed from Gaia DR3 (ESA/Gaia/DPAC): the summed light of a random sample of 2% of the stars fainter than G = 14 (35.6 million stars), scaled up to the whole catalogue and smoothed over about 1 degree, so it shows the dust lanes and star clouds but nothing finer than that. Not a photograph; the dust lanes are simply where Gaia sees fewer stars.</p>
   <p><b>Data service:</b> this work is based in part on services provided by the GAVO data center.</p>
   <p><b>Capella’s bright pair</b> has measured spectral classes G8 III and G0 III. <a href="https://doi.org/10.1088/0004-637X/807/1/26" target="_blank" rel="noopener">Torres et al. 2015</a>.</p>

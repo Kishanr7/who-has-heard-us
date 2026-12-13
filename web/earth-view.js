@@ -1,6 +1,7 @@
 // Camera orbits an Earth-fixed coordinate frame. Sun and stellar hour angles follow the selected UTC time.
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { navigation } from './earth-nav.js';
+import { satelliteLayer } from './earth-tiles.js';
 import { loadCatalogue } from './signal.js';
 import { julianDate } from './astro.js';
 import { gmstDeg, subSolarPoint } from './solar.js';
@@ -69,13 +70,7 @@ export function viewEarth() {
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'Earth. Use arrow keys to orbit, plus and minus to zoom.');
   stage.appendChild(canvas);
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, .05, 100);
-  const controls = new OrbitControls(camera, canvas);
-  controls.enablePan = false;
-  controls.enableDamping = !reduced;
-  controls.dampingFactor = .085;
-  controls.rotateSpeed = .54;
-  controls.zoomSpeed = .8;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, .00005, 100);
   const earth = makeEarth(), stars = starField();
   scene.add(stars, earth.group);
 
@@ -129,40 +124,71 @@ export function viewEarth() {
   listen($('earthNow'), 'click', () => {
     elapsed = 0; live = true; stop(); updateTime();
   });
+  const view = { lat: 0, lon: 0, h: 1 };
+  let changed = true, detail = false, offline = false;
+  const nav = navigation(canvas, camera, view, listen, () => { changed = true; intro = false; }, reduced);
+  const resolution = $('earthResolution');
+  const layer = satelliteLayer(scene, () => { dirty = true; }, state => {
+    if (state === 'offline') {
+      offline = true;
+      layer.hide();
+      nav.offline(true);
+      changed = true;
+    }
+    const text = {
+      loading: 'Loading satellite imagery…',
+      ready: 'Daylight mosaic · Sentinel-2, 2025 · 10 m source imagery',
+      partial: 'Some tiles unavailable · Lower resolution in places',
+      offline: 'Satellite tiles unavailable · Showing NASA overview',
+    }[state];
+    if (resolution.textContent !== text) resolution.textContent = text;
+  }, reduced);
   function fit() {
     const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
     const prior = distance;
     const diameter = Math.min(w * .85, h * .91);
     distance = Math.hypot(1, h / (diameter * Math.tan(camera.fov * degrees / 2)));
     camera.aspect = w / h; camera.updateProjectionMatrix();
-    controls.minDistance = 1.19; controls.maxDistance = distance * 2.35;
-    if (prior) camera.position.setLength(camera.position.length() * distance / prior);
     render.setPixelRatio(Math.min(devicePixelRatio || 1, 2, 2600 / Math.max(w, h)));
     render.setSize(w,h,false);
     stars.material.uniforms.pixels.value = render.getPixelRatio();
-    dirty = true;
+    if (!prior || !detail && Math.abs(view.h - prior + 1) < .001) view.h = distance - 1;
+    nav.fit(distance - 1);
+    changed = true;
   }
   fit(); updateTime();
   const { latDeg, lonDeg } = subSolarPoint(julianDate(new Date(base)));
-  const finalLon = lonDeg + 72;
+  const finalLon = (lonDeg + 72 + 540) % 360 - 180;
   const latitude = 19 + latDeg * .26;
-  vectorAt(latitude, finalLon, camera.position).multiplyScalar(distance);
-  controls.update();
-  controls.addEventListener('change', () => { dirty = true; });
-  controls.addEventListener('start', () => { intro = false; });
-  listen(canvas, 'keydown', (e) => {
-    if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-'].includes(e.key)) return;
-    e.preventDefault();
-    intro = false;
-    const p = new THREE.Spherical().setFromVector3(camera.position);
-    if (e.key === 'ArrowLeft') p.theta -= .13;
-    else if (e.key === 'ArrowRight') p.theta += .13;
-    else if (e.key === 'ArrowUp') p.phi -= .13;
-    else if (e.key === 'ArrowDown') p.phi += .13;
-    else p.radius *= e.key === '-' ? 1.14 : .88;
-    camera.position.setFromSpherical(p.makeSafe());
-    controls.update();
-  });
+  view.lat = latitude; view.lon = finalLon;
+  function place() {
+    vectorAt(view.lat, view.lon, camera.position).multiplyScalar(1 + view.h);
+    camera.lookAt(0,0,0);
+    nav.buttons();
+    earth.setDaylight(1 - THREE.MathUtils.smoothstep(view.h, .6, .8));
+    if (detail !== (view.h < .6)) {
+      detail = !detail;
+      dialog.toggleAttribute('data-detail',detail);
+      $('earthDetail').hidden = !detail;
+      if (detail) stop();
+      else {
+        layer.hide();
+        offline = false;
+        nav.offline(false);
+      }
+    }
+    if (detail) {
+      const angle = (d, a, b) => Math.abs(d).toFixed(5) + '°' + (d < 0 ? b : a);
+      $('earthCoords').textContent = angle(view.lat,'N','S') + '  ' + angle(view.lon,'E','W');
+      const center = view.lat.toFixed(6) + '%2C' + view.lon.toFixed(6);
+      const mpp = 2 * Math.tan(camera.fov * degrees / 2) * view.h * 6371000 / canvas.clientHeight;
+      const zoom = THREE.MathUtils.clamp(Math.round(Math.log2(156543 * Math.cos(view.lat * degrees) / mpp)) + 2, 2, 18);
+      $('earthMap').href = 'https://www.google.com/maps/@?api=1&map_action=map&basemap=satellite&center=' + center + '&zoom=' + zoom;
+      if (!offline) layer.update(camera, Math.min(canvas.height, canvas.clientHeight * 1.35));
+    }
+    changed = false;
+    dirty = true;
+  }
   listen(dialog, 'keydown', (e) => e.stopPropagation());
   const observer = new ResizeObserver(fit);
   observer.observe(stage);
@@ -179,11 +205,15 @@ export function viewEarth() {
       start ??= time;
       const t = Math.min(1, (time - start) / 2300);
       approach = (1 - t) ** 3;
-      vectorAt(latitude + 8 * approach, finalLon + 26 * approach, camera.position).multiplyScalar(distance * (1 + .48 * approach));
+      view.lat = latitude + 8 * approach;
+      view.lon = (finalLon + 26 * approach + 540) % 360 - 180;
+      view.h = distance * (1 + .48 * approach) - 1;
       intro = t < 1;
-      dirty = true;
+      changed = true;
     }
-    controls.update();
+    nav.tick(dt);
+    if (changed) place();
+    layer.animate(dt);
     if (dirty) {
       stars.position.copy(camera.position);
       render.render(scene, camera);
@@ -203,7 +233,9 @@ export function viewEarth() {
   function destroy() {
     disposed = true;
     cancelAnimationFrame(request);
-    observer.disconnect(); listeners.abort(); controls.dispose();
+    observer.disconnect(); listeners.abort(); layer.dispose();
+    dialog.removeAttribute('data-detail');
+    $('earthDetail').hidden = $('earthNav').hidden = true;
     stars.geometry.dispose(); stars.material.dispose(); earth.dispose();
     render.dispose(); render.forceContextLoss(); canvas.remove();
     tools.hidden = true;
@@ -222,7 +254,7 @@ export function viewEarth() {
     $('earthClouds').hidden = !clouds;
     $('earthCities').hidden = !night;
     status.textContent = '';
-    stop(); tools.hidden = false;
+    stop(); tools.hidden = $('earthNav').hidden = false;
     fit();
     request = requestAnimationFrame(draw);
   });

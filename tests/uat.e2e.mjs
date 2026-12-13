@@ -318,6 +318,15 @@ for (const pname of chosen) {
   });
   await step('Planets view: solid globes, and flying to a planet brings it to the middle, large, with its card', async () => {
     const { c, q, bad } = await side(); await q.evaluate(() => window.__heard.setView('solar')); await q.waitForTimeout(1500);
+    await q.waitForFunction(() => {
+      const canvas = document.querySelector('#globe');
+      const colors = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
+      return window.__heard.orrery().globes.Earth.uni.uHas.value && new Set(new Uint32Array(colors.data.buffer)).size > 1000;
+    }, null, { timeout: 15000 });
+    await q.selectOption('#destination', 'Earth');
+    await q.click('#earthExplore');
+    await q.waitForSelector('#earthPlay');
+    await q.click('#earthBack');
     const small = await q.evaluate(() => window.__heard.orrery().globes.Saturn.px);
     await q.selectOption('#destination', 'Saturn'); await q.waitForTimeout(3500);
     const r = await q.evaluate(() => { const H = window.__heard, g = H.orrery().globes.Saturn, v = g.tilt.position.clone().project(H.solar.cam); return { px: g.px, off: Math.hypot(v.x, v.y), title: document.querySelector('#info h3')?.textContent, picked: H.orrery().pick((v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2), mapped: H.orrery().globes.Jupiter.uni.uHas.value }; });

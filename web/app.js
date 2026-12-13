@@ -13,6 +13,7 @@ import { renderBall } from './starball.js';
 import { createFlightSound } from './flight-sound.js';
 import { playFlight } from './flight3d.js';
 import { makeOrrery } from './orrery.js';
+import { vectorAt } from './earth.js';
 import { makeSun } from './sun.js';
 import { wrapLines } from './flight.js';
 import { dateToYear, replyRadius, loadCatalogue, signalStart, nearestIndex, FIRST_SIGNAL } from './signal.js';
@@ -982,6 +983,7 @@ destination.onchange = () => solarFocus(destination.value || null);
 function solarFocus(name) {
   destination.value = name || '';
   $('solarPanel').classList.toggle('focused', !!name);
+  $('earthExplore').hidden = name !== 'Earth';
   const o = orrery(); if (!name && !o.focused) return; o.flyTo(name);
   if (!name) { $('info').classList.remove('on'); return; }
   if (name === 'Sun') showBody('sun'); else { const q = sky.planets.data?.find((x) => x.name === name); if (q) showPlanet(q); else $('info').classList.remove('on'); }
@@ -1023,40 +1025,71 @@ function updateSolar(full = true) { // positions every frame; orbit lines and th
 document.querySelectorAll('#solarPanel [data-rate]').forEach((b) => { b.onclick = () => { solarSetRate(+b.dataset.rate); updateSolar(); }; });
 $('solarNow').onclick = () => { globe.viewRA = null; solarSetRate(1); setSkyMoment(null); solarResetClock(Date.now()); updateSolar(); };
 $('solarSignal').onclick = () => { if (solar.clock.rate > 3600) solarSetRate(3600); /* faster than this the ring crosses the picture in under a second */ solar.signal = { t: solarNow(), c: solar.pos.Earth.clone() }; updateSolar(); };
-// ---- Earth globe in the Planets panel: turns at the sidereal rate, day/night from the Sun direction, your place marked.
-// The camera is fixed to the stars (so the turn you see is the sidereal one, 15.04 deg/h); its direction is chosen when the view opens
-// (or on Back to now) as 90 deg of right ascension east of the Sun, 25 deg above the equator, so the day/night line starts side-on.
-// Day/night line = where the Sun is at the geometric horizon (no refraction, no twilight). Coastlines: Natural Earth 110m (public domain).
-const globe = { cv: $('globe'), viewRA: null, coast: null, last: 0 };
+// Render the same Earth meshes, textures, spin and sunlight into the Planets locator.
+// A second camera on the existing renderer avoids another WebGL context and texture uploads.
+const globe = {
+  cv: $('globe'), viewRA: null, last: 0,
+  scene: new THREE.Scene(), camera: new THREE.OrthographicCamera(-1.06,1.06,1.06,-1.06,.1,10),
+};
 globe.ctx = globe.cv.getContext('2d');
-fetch('data/coast.json').then((r) => r.json()).then((d) => { globe.coast = d; }).catch(() => {});
-const globePt = (latD, lonD, G) => { const p = latD * DEG, l = lonD * DEG + G; return [Math.cos(p) * Math.cos(l), Math.cos(p) * Math.sin(l), Math.sin(p)]; };
-const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-function drawGlobe(ms, jd) {
-  const ctx = globe.ctx, W = globe.cv.width, R = W / 2 - 3, c = W / 2;
-  const sun = sunPosition(jd), sv = [Math.cos(sun.dec) * Math.cos(sun.ra), Math.cos(sun.dec) * Math.sin(sun.ra), Math.sin(sun.dec)];
-  if (globe.viewRA == null) globe.viewRA = sun.ra + Math.PI / 2;
-  const vd = 25 * DEG, f = [Math.cos(vd) * Math.cos(globe.viewRA), Math.cos(vd) * Math.sin(globe.viewRA), Math.sin(vd)];
-  const rn = Math.hypot(f[1], f[0]), r = [-f[1] / rn, f[0] / rn, 0], u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
-  const G = gmstDeg(jd) * DEG;
-  const img = ctx.createImageData(W, W), d = img.data;
-  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-    const nx = (x + 0.5 - c) / R, ny = -(y + 0.5 - c) / R, q = nx * nx + ny * ny, i = (y * W + x) * 4;
-    if (q > 1) { d[i + 3] = 0; continue; }
-    const nz = Math.sqrt(1 - q), n = [r[0] * nx + u[0] * ny + f[0] * nz, r[1] * nx + u[1] * ny + f[1] * nz, r[2] * nx + u[2] * ny + f[2] * nz];
-    const day = dot3(n, sv), t = Math.max(0, Math.min(1, (day + 0.04) / 0.08)), s = t * t * (3 - 2 * t);
-    d[i] = 8 + s * 38; d[i + 1] = 14 + s * 78; d[i + 2] = 30 + s * 120; d[i + 3] = 255;
+globe.scene.background = new THREE.Color(0x0a172b);
+function drawGlobe(jd) {
+  const source = orrery().globes.Earth;
+  const { ctx, cv, scene, camera } = globe;
+  if (!globe.tilt) {
+    globe.tilt = new THREE.Group();
+    globe.tilt.quaternion.copy(source.tilt.quaternion);
+    const ball = new THREE.Group();
+    for (const mesh of source.ball.children) {
+      const layer = new THREE.Mesh(mesh.geometry, mesh.material);
+      layer.scale.copy(mesh.scale);
+      ball.add(layer);
+    }
+    globe.tilt.add(ball);
+    scene.add(globe.tilt);
   }
-  ctx.putImageData(img, 0, 0);
-  const proj = (latD, lonD) => { const p = globePt(latD, lonD, G); return [c + R * dot3(p, r), c - R * dot3(p, u), dot3(p, f)]; };
-  const path = (pts, style, w) => { ctx.beginPath(); let pen = false; for (const [x, y, z] of pts) { if (z <= 0) { pen = false; continue; } pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true; } ctx.strokeStyle = style; ctx.lineWidth = w; ctx.stroke(); };
-  for (let la = -60; la <= 60; la += 30) path(Array.from({ length: 73 }, (_, k) => proj(la, k * 5 - 180)), 'rgba(160,200,255,.18)', 0.6);
-  for (let lo = -180; lo < 180; lo += 30) path(Array.from({ length: 37 }, (_, k) => proj(k * 5 - 90, lo)), 'rgba(160,200,255,.18)', 0.6);
-  if (globe.coast) for (const ln of globe.coast) { const pts = []; for (let k = 0; k < ln.length; k += 2) pts.push(proj(ln[k + 1], ln[k])); path(pts, 'rgba(235,245,255,.85)', 0.8); }
-  ctx.beginPath(); ctx.arc(c, c, R, 0, 7); ctx.strokeStyle = 'rgba(160,200,255,.35)'; ctx.lineWidth = 1; ctx.stroke();
-  const me = proj(lat, lon), mv = globePt(lat, lon, G), alt = Math.asin(dot3(mv, sv)) / DEG;
-  if (me[2] > 0) { ctx.beginPath(); ctx.arc(me[0], me[1], 3.2, 0, 7); ctx.fillStyle = '#ffd36a'; ctx.fill(); ctx.beginPath(); ctx.arc(me[0], me[1], 6, 0, 7); ctx.strokeStyle = '#ffd36a'; ctx.lineWidth = 1; ctx.stroke(); }
-  $('globeNote').textContent = `Gold dot: your place. The Sun is ${Math.abs(alt).toFixed(0)}° ${alt >= 0 ? 'above' : 'below'} your horizon (no refraction). Earth turns 15.04° an hour against the stars.`;
+  const earth = globe.tilt.children[0];
+  earth.rotation.copy(source.ball.rotation);
+  const sun = sunPosition(jd), sidereal = gmstDeg(jd);
+  // Fixed among the stars so rotation is visible. At 10 days/s track the day side
+  // instead, avoiding a ten-hertz flash of the night side.
+  const fast = solar.clock.rate > 86400;
+  if (globe.viewRA == null || fast) globe.viewRA = sun.ra / DEG + 52;
+  const tilt = globe.tilt.quaternion;
+  vectorAt(16, globe.viewRA, camera.position).applyQuaternion(tilt).multiplyScalar(3);
+  camera.up.set(0,1,0).applyQuaternion(tilt);
+  camera.lookAt(0,0,0);
+
+  // Copy the small viewport before the full Planets frame replaces it.
+  const screen = renderer.domElement, w = Math.min(cv.width,screen.width,screen.height);
+  const size = w / renderer.getPixelRatio(), old = renderer.getViewport(new THREE.Vector4());
+  renderer.setViewport(0,0,size,size);
+  renderer.setScissor(0,0,size,size);
+  renderer.setScissorTest(true);
+  try {
+    renderer.render(scene,camera);
+    ctx.drawImage(screen, 0,screen.height-w,w,w, 0,0,cv.width,cv.height);
+  } finally {
+    renderer.setScissorTest(false);
+    renderer.setViewport(old);
+  }
+  const here = vectorAt(lat,lon + sidereal);
+  const altitude = Math.asin(THREE.MathUtils.clamp(here.dot(vectorAt(sun.dec / DEG, sun.ra / DEG)), -1, 1)) / DEG;
+  here.applyQuaternion(tilt);
+  const visible = here.dot(camera.position) > 0;
+  if (visible) {
+    here.project(camera);
+    const x = cv.width * (1 + here.x) / 2, y = cv.height * (1 - here.y) / 2;
+    ctx.beginPath(); ctx.arc(x,y,5,0,Math.PI*2);
+    ctx.fillStyle = '#ffd36a'; ctx.fill();
+    ctx.strokeStyle = '#20130a'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x,y,9,0,Math.PI*2);
+    ctx.strokeStyle = '#ffd36a'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  const place = visible ? 'Gold dot · Your place' : 'Your place is on the far side';
+  const note = place + '. Sun ' + Math.abs(altitude).toFixed(0) + '° ' +
+    (altitude >= 0 ? 'above' : 'below') + ' your horizon (no refraction).';
+  if ($('globeNote').textContent !== note) $('globeNote').textContent = note;
 }
 // ---------- glow (bloom) per scene ----------
 const NO_BLOOM = new URLSearchParams(location.search).has('nobloom'); // debug switch
@@ -2309,7 +2342,10 @@ function frame() {
     solar.controls.update();
     const nowP = performance.now(), txt = nowP - (solar.lastText || 0) > 250; if (txt) solar.lastText = nowP;
     updateSolar(txt);
-    if (nowP - globe.last > 50) { globe.last = nowP; if (solar.clock.rate > 86400) { $('globeNote').textContent = 'Earth turns too fast at this rate to draw the globe.'; globe.ctx.clearRect(0, 0, globe.cv.width, globe.cv.width); } else { const ms = solarNow(); drawGlobe(ms, julianDate(new Date(ms))); } }
+    if (!solar.orrery.focused && nowP - globe.last > (solar.clock.rate === 1 && globe.viewRA != null ? 500 : 50)) {
+      globe.last = nowP;
+      drawGlobe(julianDate(new Date(solarNow())));
+    }
     renderer.render(solar.scene, solar.cam);
   } else {
     if (performance.now() - lastSkyUpdate > 30000) { updateSkyPositions(); updateWhere(); placeMarker(); lastSkyUpdate = performance.now(); } // the sky turns

@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 
 const { chromium, webkit, firefox } = createRequire(path.resolve(process.env.PW_DIR || '.', 'x.js'))('playwright');
-const base = process.argv[2] || 'http://localhost:8765';
+const base = (process.argv[2] || 'http://localhost:8765').replace(/\/$/, '');
 const engines = { chromium, webkit, firefox };
 
 for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
@@ -19,6 +19,21 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
     await page.addInitScript(() => {
       window.locationRequests = 0;
       navigator.geolocation.getCurrentPosition = () => { window.locationRequests++; };
+    });
+    // Keep the real projection and texture decoder, without hitting a public WMTS in CI.
+    let offline = false;
+    const tiles = [];
+    const png = await page.evaluate(() => {
+      const tile = document.createElement('canvas');
+      tile.width = tile.height = 16;
+      tile.getContext('2d').fillRect(0,0,16,16);
+      return tile.toDataURL().split(',')[1];
+    });
+    await page.route('https://tiles.maps.eox.at/**', route => {
+      tiles.push(route.request().url());
+      return offline ? route.abort() : route.fulfill({
+        body: Buffer.from(png,'base64'), contentType: 'image/png', headers: { 'access-control-allow-origin': '*' },
+      });
     });
     await page.route('**/app.js', (route) => route.abort()); // Simulate a rendering dependency failing.
     await page.goto(base);
@@ -41,6 +56,31 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
       await page.waitForFunction(() => Number(document.querySelector('#earthMinute').value) > 721);
       await page.click('#earthNow');
       assert.equal(await page.inputValue('#earthMinute'), '0');
+      assert.equal(tiles.length, 0);
+      for (let i = 0; i < 15; i++) await globe.press('=');
+      await page.waitForSelector('#earthIn:disabled');
+      await page.waitForFunction(() => document.querySelector('#earthResolution').textContent.includes('Sentinel-2'));
+      const maps = new URL(await page.getAttribute('#earthMap','href'));
+      assert.equal(maps.searchParams.get('basemap'), 'satellite');
+      const [lat,lon] = maps.searchParams.get('center').split(',').map(Number);
+      const row = Math.floor((90-lat) / 180 * 8192), col = Math.floor((180+lon) / 180 * 8192);
+      assert.ok(tiles.some(t => t.endsWith('/WGS84/13/' + row + '/' + col + '.jpg')), 'centre WGS84 tile at maximum zoom');
+      await globe.press('ArrowRight');
+      await page.waitForFunction(old => document.querySelector('#earthMap').href !== old, maps.href);
+      await page.click('#earthExitDetail');
+      await page.waitForSelector('#earthPlay');
+      await page.keyboard.press('Escape');
+      await globe.waitFor({ state: 'detached' });
+
+      offline = true;
+      await page.click('#orbitEarth');
+      await page.waitForSelector('#earthPlay');
+      for (let i = 0; i < 5; i++) await globe.press('=');
+      await page.waitForFunction(() => document.querySelector('#earthResolution').textContent.includes('unavailable'));
+      await page.waitForSelector('#earthIn:disabled');
+      await globe.press('Home');
+      await page.waitForSelector('#earthPlay');
+      assert.ok(await page.isEnabled('#earthIn'));
       await page.keyboard.press('Escape');
       await globe.waitFor({ state: 'detached' });
       assert.ok(await page.isHidden('#earthViewer'));

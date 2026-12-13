@@ -24,7 +24,7 @@ const ground = `
   varying vec3 worldNormal, eye;
   uniform vec3 uSun;
   uniform sampler2D uMap, nightMap, cloudMap;
-  uniform float lights, clouds, uHas;
+  uniform float lights, clouds, uHas, daylight;
   void main() {
     vec3 N = normalize(worldNormal), V = normalize(eye), L = normalize(uSun);
     float mu = max(0., dot(N, V)), cosSun = dot(N, L);
@@ -50,14 +50,14 @@ const ground = `
     float twilight = smoothstep(-.25,.17,cosSun);
     rgb = mix(rgb,vec3(.25,.56,1.),haze*(.07+.63*twilight));
     rgb += vec3(.32,.72,1.) * pow(1.-mu,10.) * (.1+.75*twilight);
-    gl_FragColor = vec4(rgb,1.);
+    gl_FragColor = vec4(mix(rgb, base, daylight),1.);
   }`;
 
 const clouds = `
   varying vec2 surfaceUV;
   varying vec3 worldNormal, eye;
   uniform vec3 uSun;
-  uniform float clouds;
+  uniform float clouds, daylight;
   uniform sampler2D cloudMap;
   void main() {
     vec3 N=normalize(worldNormal);
@@ -66,11 +66,12 @@ const clouds = `
     float twilight=smoothstep(-.08,.15,d);
     vec3 light=mix(vec3(.12,.18,.31),vec3(.97,.985,1.),.36*twilight+.64*sqrt(max(0.,d)));
     light += vec3(.24,.075,.015)*exp(-abs(d)*17.);
-    gl_FragColor=vec4(light,clouds*c*(.23+.74*twilight));
+    gl_FragColor=vec4(light,(1.-daylight)*clouds*c*(.23+.74*twilight));
   }`;
 
 const air = `
   varying vec3 worldNormal, eye;
+  uniform float daylight;
   uniform vec3 uSun;
   void main() {
     vec3 N=normalize(worldNormal);
@@ -79,7 +80,7 @@ const air = `
     float light=smoothstep(-.32,.22,dawn);
     float falloff=pow(clamp(mu/.285,0.,1.),4.2);
     vec3 tint=mix(vec3(.075,.33,.93),vec3(.34,.82,1.),falloff);
-    gl_FragColor=vec4(tint,falloff*(.08+.63*light));
+    gl_FragColor=vec4(tint,(1.-daylight)*falloff*(.08+.63*light));
   }`;
 
 // Shared by the close-up Earth viewer and Planets. The cloud layer is a composite, not live weather.
@@ -90,7 +91,7 @@ export function makeEarth(detail = true) {
   const uniforms = {
     uSun: { value: new THREE.Vector3(1,0,0) }, uHas: { value: 0 },
     uMap: { value: null }, nightMap: { value: null }, cloudMap: { value: null },
-    lights: { value: 1 }, clouds: { value: 1 },
+    lights: { value: 1 }, clouds: { value: 1 }, daylight: { value: 0 },
   };
   const layer = (fragmentShader, scale, extra = {}) => {
     const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, ...extra }));
@@ -99,8 +100,8 @@ export function makeEarth(detail = true) {
     return mesh;
   };
   const surface = layer(ground, 1);
-  layer(clouds, 1.0016, { transparent: true, depthWrite: false });
-  layer(air, 1.042, { transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending });
+  const cloud = layer(clouds, 1.0016, { transparent: true, depthWrite: false });
+  const haze = layer(air, 1.042, { transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending });
   const maps = [];
   const load = (key, file) => {
     let done;
@@ -118,6 +119,10 @@ export function makeEarth(detail = true) {
   const ready = Promise.all([load('uMap','day'), load('nightMap','night'), load('cloudMap','clouds')]);
   return {
     group, surface, uniforms, ready,
+    setDaylight(amount) {
+      uniforms.daylight.value = amount;
+      cloud.visible = haze.visible = amount < 1;
+    },
     illuminate(jd) {
       const sun = subSolarPoint(jd);
       vectorAt(sun.latDeg, sun.lonDeg, uniforms.uSun.value);
