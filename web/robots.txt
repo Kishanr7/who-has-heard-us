@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://heard.kishanr7.com/sitemap.xml

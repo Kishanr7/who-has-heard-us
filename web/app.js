@@ -1947,7 +1947,7 @@ async function birthdayCard() {
   if (bcc) y = wrap(`On this date · ${bcc.label}.`, y + 4, 900, 34, 2);
   else if (ev.wiki && ev.wiki[0]) y = wrap(`${ev.wiki[0].year}, same date: ${ev.wiki[0].text}`, y + 4, 900, 34, 2);
   g.fillStyle = '#8d97b5'; g.font = `400 24px ${sans}`; g.fillText('Passed, not necessarily heard.' + (ev.wiki ? '  On-this-day text: Wikipedia, CC BY-SA 4.0.' : ''), cx, 1352);
-  g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + location.host, cx, 1405);
+  g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + new URL(publicBase(location.href)).host, cx, 1405);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png')), file = new File([blob], 'my-birthday-signal.png', { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Who has heard us?', text: `A signal sent ${exact ? 'on ' + f.longDate : 'in ' + ev.ymd[0]} has passed ${fmtNum(st.all)} stars.` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -2145,7 +2145,7 @@ async function msgCard(i, text, year, lo, hi, to = '', sentLabel = '') {
   g.fillStyle = '#7fd6ff'; g.font = `400 140px ${serif}`; g.fillText(String(year), cx, 1150);
   g.fillStyle = '#8d97b5'; g.font = `400 24px ${sans}`; if (hi > lo) g.fillText(`(between ${lo} and ${hi}, given the uncertainty in the distance)`, cx, 1200);
   g.fillText('A keepsake: nothing was sent. Reached, not necessarily heard.', cx, 1250);
-  g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + location.host, cx, 1295);
+  g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + new URL(publicBase(location.href)).host, cx, 1295);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png')), file = new File([blob], 'message-to-a-star.png', { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Who has heard us?', text: `A message to ${S.name[i]} would arrive around ${year}.` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);

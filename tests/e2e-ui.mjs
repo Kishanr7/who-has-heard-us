@@ -23,7 +23,7 @@ const TARGETS = [
   { name: 'laptop-chrome-1280', engine: chromium, dev: { viewport: { width: 1280, height: 720 } } },
   { name: 'phone-landscape', engine: chromium, dev: { ...devices['Pixel 7 landscape'] } },
 ];
-const CSP = (fs.readFileSync(new URL('../netlify.toml', import.meta.url), 'utf8').match(/Content-Security-Policy\s*=\s*"([^"]+)"/) || [])[1];
+const CSP = fs.readFileSync(new URL('../web/_headers', import.meta.url), 'utf8').match(/^[ \t]*Content-Security-Policy:[ \t]*(.+)$/mi)[1];
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const report = [];
 

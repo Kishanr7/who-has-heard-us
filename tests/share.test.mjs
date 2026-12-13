@@ -9,9 +9,10 @@ const uni = 'Happy birthday, Zoë! 你好 🌟 — always, Ñandú';
 ok('accents, other scripts and emoji survive', rt({ star: 'Tau Ceti', text: uni, to: 'Zoë' }).text === uni && rt({ star: 'Tau Ceti', text: uni, to: 'Zoë' }).to === 'Zoë');
 const long = 'x'.repeat(500), r = rt({ star: 'Sirius', text: long, to: 'y'.repeat(100) });
 ok('words are cut to the box limit (140) and the name to 24', r.text.length === MAX_TEXT && r.to.length === MAX_TO);
-ok('a full-length message in a full-length emoji worst case stays a short link', shareUrl('https://who-has-heard-us-kish.netlify.app/', { star: 'Alpha Centauri', text: '🌟'.repeat(70), to: '🌟'.repeat(12) }).length < 1200);
-ok('a typical message makes a link under 400 characters', shareUrl('https://who-has-heard-us-kish.netlify.app/', { star: 'Sirius', text: 'Happy birthday, Mum. I hope you see this one. Always.', to: 'Mum' }).length < 400);
-ok('a copy without https shares the public https address', publicBase('http://127.0.0.1:8770/') === SITE && SITE.startsWith('https://'));
+ok('a full-length message in a full-length emoji worst case stays a short link', shareUrl(SITE, { star: 'Alpha Centauri', text: '🌟'.repeat(70), to: '🌟'.repeat(12) }).length < 1200);
+ok('a typical message makes a link under 400 characters', shareUrl(SITE, { star: 'Sirius', text: 'Happy birthday, Mum. I hope you see this one. Always.', to: 'Mum' }).length < 400);
+ok('a copy without https shares the public https address', publicBase('http://127.0.0.1:8770/') === SITE && SITE === 'https://heard.kishanr7.com/');
+ok('Pages previews share the public address', publicBase('https://branch.example.pages.dev/') === SITE);
 ok('an https copy shares its own address', publicBase('https://x.test/a') === 'https://x.test/a');
 ok('an existing hash on the base address is replaced, not stacked', (shareUrl('https://x.test/a#old', { star: 'Sirius', text: 'Hi' }).match(/#/g) || []).length === 1);
 ok('line breaks and control characters become spaces', rt({ star: 'Sirius', text: 'a\nb\u0000c\td' }).text === 'a b c d');
@@ -24,5 +25,9 @@ ok('markup is kept as plain text (callers must still escape it when they put it 
 ok('the payload uses only address-safe characters', /^[A-Za-z0-9_-]+$/.test(encodeMessage({ star: 'Sirius', text: 'a?b/c+d=e&f#g' })));
 // a pasted link shows a picture: the preview tag must point at a file we ship, on the same public address the app shares
 { const { readFileSync } = await import('node:fs'); const html = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8'), src = (html.match(/property="og:image" content="([^"]+)"/) || [])[1] || '';
+  ok('the canonical and Open Graph URLs match the public address', html.includes(`rel="canonical" href="${SITE}"`) && html.includes(`property="og:url" content="${SITE}"`));
+  ok('both preview tags use the same image', html.includes(`name="twitter:image" content="${src}"`));
+  ok('robots points to the public sitemap', readFileSync(new URL('../web/robots.txt', import.meta.url), 'utf8').includes('Sitemap: ' + SITE + 'sitemap.xml'));
+  ok('the sitemap lists the public address', readFileSync(new URL('../web/sitemap.xml', import.meta.url), 'utf8').includes(`<loc>${SITE}</loc>`));
   ok('the preview picture is on the public address and is a file in web/', src.startsWith(SITE) && readFileSync(new URL('../web/' + src.slice(SITE.length), import.meta.url)).subarray(0, 2).toString('hex') === 'ffd8'); }
 console.log(`\nshare.test: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
