@@ -5,6 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Changed
+- Prepared the static site for Cloudflare Pages at heard.kishanr7.com with updated share links, search metadata and response headers.
 - The 3D birthday card now respects exact-date consent. Both screens preview the shared count and explain year-only calculations. Saving from the birthday card opens the selected date and clock. Added a control to forget a saved location.
 - Redesigned the birthday form, result, sharing card, sky controls and responsive layouts. The share link and image use the year unless the visitor includes the full date.
 - Fixed the nearest star and birthday counts. The small index preserves the catalogue's precision. Alpha Centauri A and B share an orbital distance estimate and Polaris uses a Gaia DR3 estimate for its companion.

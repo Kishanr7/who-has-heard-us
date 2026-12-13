@@ -22,6 +22,12 @@ The sphere represents a light-speed travel distance. Detection depends on the or
 | `tests/` | Astronomy checks against published worked examples |
 | `sources/` | Downloaded catalogues (not committed, see below) |
 
+## Hosting
+
+[Who Has Heard Us?](https://heard.kishanr7.com/) is a static site on Cloudflare Pages. Use the repository root, no framework or build command, and publish `web/`. The data is checked in. No Node runtime or environment variables are required to serve the site.
+
+Keep the separate `netlify-redirect` branch out of `main`. Once the custom domain is live, point Netlify at that branch to redirect old links.
+
 ## Run it locally
 
 ```
@@ -60,7 +66,7 @@ The Planets locator reuses the 3D Earth meshes. At close zoom, Orbit Earth switc
 
 Select **3D streets** or zoom one step past the satellite limit to open [MapLibre GL JS](https://maplibre.org/) inside the viewer. The map uses [Mapterhorn terrain and credits](https://mapterhorn.com/attribution/), [OpenFreeMap](https://openfreemap.org/), [© OpenMapTiles](https://openmaptiles.org/), [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and the EOX mosaic above. The map providers receive tile requests for the viewed region. No API key or device location is required. Terrain uses an elevation model at 1× vertical scale. Buildings use mapped footprints and reported or estimated heights. This is an overhead map without photographic façades or street panoramas. Use the right mouse button to rotate and tilt or use the controls on the map. **Earth** returns to the same location on the globe.
 
-Three.js 0.160.0 and MapLibre GL JS 5.24.1 are served with their licenses from `web/vendor/`. When changing shared module exports, update the related import map versions, matching module preloads and the import map hash in `netlify.toml` together.
+Three.js 0.160.0 and MapLibre GL JS 5.24.1 are served with their licenses from `web/vendor/`. When changing shared module exports, update the related import map versions, matching module preloads and the import map hash in `web/_headers` together.
 
 The cover illustration in [orbit-dawn.webp](web/assets/orbit-dawn.webp) was made with the built-in image generation tool. The creative brief called for a wide, realistic orbital sunrise with city lights and a fine atmospheric rim at lower right, dark space for typography at left, a restrained Milky Way and no embedded labels. The signal rings and typography are rendered separately.
 

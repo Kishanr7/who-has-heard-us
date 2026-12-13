@@ -9,7 +9,7 @@ const BASE = (process.argv[2] || 'http://localhost:8765').replace(/\/$/, '');
 const OUT = process.argv[3] || path.join(process.cwd(), 'sizes-out');
 fs.mkdirSync(OUT, { recursive: true });
 const audit = fs.readFileSync(new URL('./ui-audit.js', import.meta.url), 'utf8');
-const CSP = (fs.readFileSync(new URL('../netlify.toml', import.meta.url), 'utf8').match(/Content-Security-Policy\s*=\s*"([^"]+)"/) || [])[1];
+const CSP = fs.readFileSync(new URL('../web/_headers', import.meta.url), 'utf8').match(/^[ \t]*Content-Security-Policy:[ \t]*(.+)$/mi)[1];
 const SIZES = [[280, 520], [320, 480], [320, 568], [360, 640], [375, 667], [390, 844], [412, 915], [430, 932], [480, 800], [600, 960], [768, 1024], [820, 1180], [1024, 768], [1024, 1366],
   [1280, 720], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440], [568, 320], [667, 375], [740, 360], [844, 390], [915, 412], [1024, 600], [1280, 500]];
 const engines = process.env.ENGINES ? process.env.ENGINES.split(',') : ['chromium', 'webkit'];
