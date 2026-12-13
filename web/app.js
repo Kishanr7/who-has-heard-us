@@ -12,10 +12,12 @@ import { makeGlow } from './glow.js';
 import { renderBall } from './starball.js';
 import { createFlightSound } from './flight-sound.js';
 import { playFlight } from './flight3d.js';
-import { makeOrrery, earthTexture } from './orrery.js';
+import { makeOrrery } from './orrery.js';
+import { vectorAt } from './earth.js';
 import { makeSun } from './sun.js';
 import { wrapLines } from './flight.js';
-import { dateToYear, replyRadius, loadCatalogue, signalStart, FIRST_SIGNAL } from './signal.js';
+import { dateToYear, replyRadius, loadCatalogue, signalStart, nearestIndex, FIRST_SIGNAL } from './signal.js';
+import { midyear, setShareDate, sharesExactDate, sharePreview } from './birthday.js';
 import { initDatePicker, momentLabel } from './date-picker.js';
 import { OCCASIONS, datedOccasions } from './occasions.js';
 import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, compass as compassOf, eqOfDate, altAz, tonightLine, MIN_ALT } from './nightwatch.js';
@@ -63,7 +65,7 @@ const { columns: C, rows: R } = starsJson;
 const N = R.length;
 const S = {
   ra: new Float64Array(N + 1), dec: new Float64Array(N + 1), mag: new Float32Array(N + 1), vis: new Uint8Array(N + 1),
-  d16: new Float32Array(N + 1), d50: new Float32Array(N + 1), d84: new Float32Array(N + 1), hasErr: new Uint8Array(N + 1),
+  d16: new Float64Array(N + 1), d50: new Float64Array(N + 1), d84: new Float64Array(N + 1), hasErr: new Uint8Array(N + 1),
   etz: new Uint8Array(N + 1), planets: [], name: [], con: [], spect: [], src: [], rgb: new Float32Array((N + 1) * 3),
   absMag: new Float32Array(N + 1), teff: new Float32Array(N + 1), type: [], typeEst: new Uint8Array(N + 1),
 };
@@ -150,7 +152,7 @@ const ringFrag = `
   void main() {
     vec2 p = gl_PointCoord * 2.0 - 1.0; float r = length(p);
     float ring = smoothstep(0.62, 0.72, r) * (1.0 - smoothstep(0.80, 0.92, r));
-    float a = ring * (vReached > 0.75 ? 0.55 : 0.25);
+    float a = ring * (vReached > 0.75 ? 0.55 : 0.25) * vAlpha;
     if (a < 0.01) discard;
     gl_FragColor = vec4(uRing, a);
   }`;
@@ -455,6 +457,7 @@ try {
   const guess = { 'Asia/Kolkata': [20.6, 78.9], 'Asia/Calcutta': [20.6, 78.9], 'Europe/London': [51.5, -0.1], 'America/New_York': [40.7, -74.0], 'America/Los_Angeles': [34.0, -118.2], 'Europe/Berlin': [52.5, 13.4], 'Asia/Singapore': [1.35, 103.8], 'Australia/Sydney': [-33.9, 151.2] }[tz];
   if (guess) [lat, lon] = guess;
 } catch (_) { /* keep default */ }
+const approximateCoords = [lat, lon];
 try { const sv = JSON.parse(localStorage.getItem('heard-us-pos') || 'null'); if (Array.isArray(sv) && sv.length === 2 && sv.every(Number.isFinite) && Math.abs(sv[0]) <= 90 && Math.abs(sv[1]) <= 180) { [lat, lon] = sv; approximatePlace = false; } } catch (_) { /* no saved place */ }
 $('lat').value = lat; $('lon').value = lon;
 
@@ -876,7 +879,7 @@ function eqVec(ra, dec, d) { return [Math.cos(dec) * Math.cos(ra) * d, Math.sin(
 // the Sun / Earth: the Sun itself, held at the same size on screen however far away you are
 const spaceSun = makeSun(); space.scene.add(spaceSun);
 function sizeSpaceSun() {
-  spaceSun.scale.setScalar(13 * space.cam.position.length() * 2 * Math.tan(space.cam.fov * DEG / 2) / innerHeight);
+  spaceSun.scale.setScalar(8 * space.cam.position.length() * 2 * Math.tan(space.cam.fov * DEG / 2) / innerHeight);
   if (!reduceMotion) spaceSun.userData.uTime.value = performance.now() / 1000;
 }
 // distance rings on the ecliptic plane + Earth transit zone
@@ -965,7 +968,6 @@ function orrery() {
   for (let i = 0; i < N; i++) if (S.vis[i]) { const u = unitVec(S.ra[i], S.dec[i]), y = u[1] * ce + u[2] * se, z = -u[1] * se + u[2] * ce, v = ecl([u[0], y, z]), b = Math.max(0.18, Math.min(1, (6.6 - S.mag[i]) / 5)); sp.push(v.x, v.y, v.z); sc.push(S.rgb[i * 3] * b, S.rgb[i * 3 + 1] * b, S.rgb[i * 3 + 2] * b); }
   solar.orrery = makeOrrery({ scene: solar.scene, camera: solar.cam, controls: solar.controls, names: PLANET_NAMES, maps: GLOBE_MAPS, stars: { pos: new Float32Array(sp), col: new Float32Array(sc) }, reduceMotion });
   solar.dots.visible = false; solar.sunDot.visible = false; solar.orbits.forEach((l) => { l.visible = false; });
-  fetch('data/coast.json').then((r) => r.json()).then((d) => { const u = solar.orrery.globes.Earth.uni; u.uMap.value = earthTexture(d); u.uHas.value = 1; }).catch(() => {});
   return solar.orrery;
 }
 // Tap a globe to fly to it (its card opens); tap empty space to come back.
@@ -977,10 +979,16 @@ function orrery() {
     down = null; solarFocus(orrery().pick(e.clientX, e.clientY));
   });
 }
+const destination = $('destination');
+for (const name of ['Sun', ...PLANET_NAMES]) destination.add(new Option(name, name));
+destination.onchange = () => solarFocus(destination.value || null);
 function solarFocus(name) {
+  destination.value = name || '';
+  $('solarPanel').classList.toggle('focused', !!name);
+  $('earthExplore').hidden = name !== 'Earth';
   const o = orrery(); if (!name && !o.focused) return; o.flyTo(name);
   if (!name) { $('info').classList.remove('on'); return; }
-  if (name === 'Sun') showBody('sun'); else { const q = sky.planets.data && sky.planets.data.find((x) => x.name === name); if (q) showPlanet(q); else $('info').classList.remove('on'); }
+  if (name === 'Sun') showBody('sun'); else { const q = sky.planets.data?.find((x) => x.name === name); if (q) showPlanet(q); else $('info').classList.remove('on'); }
 }
 function updateSolar(full = true) { // positions every frame; orbit lines and the text a few times a second (orbits shift only ~0.003 AU per century)
   const ms = solarNow(), jd = julianDate(new Date(ms)), P = planetPositions(jd);
@@ -993,7 +1001,7 @@ function updateSolar(full = true) { // positions every frame; orbit lines and th
   });
   if (redraw) solarOrbitJd = jd;
   solar.dots.geometry.attributes.position.needsUpdate = true;
-  orrery().update(solar.pos);
+  orrery().update(solar.pos, jd);
   // the signal ring: a circle of radius c * (time since sent), centred where Earth was, in the ecliptic plane
   const sg = solar.signal, ring = solar.signalRing;
   if (sg) {
@@ -1013,46 +1021,77 @@ function updateSolar(full = true) { // positions every frame; orbit lines and th
   const pxAU = 2 * solar.cam.position.distanceTo(solar.controls.target) * Math.tan(solar.cam.fov * DEG / 2) / innerHeight; // AU per screen pixel
   const pxDays = pxAU / (sp.speed * 86400 / 149597870.7);
   $('solarSpeed').innerHTML = `Earth: <b>${sp.speed.toFixed(2)} km/s</b>, ${sp.r.toFixed(4)} AU from the Sun. <span class="muted">At true real time this is nearly invisible: about ${pxDays < 1 ? Math.round(pxDays * 24) + ' hours' : pxDays.toFixed(1) + ' days'} per pixel at this zoom.</span>`;
-  $('solarHow').innerHTML = `Speed by the vis-viva equation, v² = GM(2/r − 1/a), from the same Standish elements, with GM☉ = 1.3271244×10²⁰ m³/s² (IAU 2015). It agrees with an independent JPL-based ephemeris (astropy built-in) to under 0.01 km/s on 7 dates from 1949 to 2047. It is the Earth-Moon barycentre's speed; the Moon swings Earth about 12 m/s either way. It varies from about 29.3 km/s in July to 30.3 km/s in January.${reduceMotion ? ' Reduced motion is on, so the clock steps once a second instead of moving smoothly.' : ''}`;
-  $('solarLines').innerHTML = `A signal leaving Earth reaches the Moon in 1.3 seconds, Mars in ${fmtLT(lt('Mars'))}, Jupiter in ${fmtLT(lt('Jupiter'))} and Neptune in ${fmtLT(lt('Neptune'))} (at these positions; these times change as the planets move). Every broadcast has long since left this picture: the oldest are now about 100 light-years out, a ring some 6 million AU wide. Reached, not necessarily heard.${y < 1800 || y > 2050 ? ' <span class="muted">This date is outside the model\'s 1800-2050 range, so positions are extrapolated and less certain.</span>' : ''}`;
+  $('solarHow').innerHTML = `Speed by the vis-viva equation, v² = GM(2/r − 1/a), from the same Standish elements, with GM☉ = 1.3271244×10²⁰ m³/s² (IAU 2015). We estimate the speed of the Earth–Moon system’s centre of mass. On seven sample dates from 1949 to 2047, the difference from <a href="https://docs.astropy.org/en/stable/coordinates/solarsystem.html" target="_blank" rel="noopener noreferrer">Astropy’s built-in ephemeris</a> was under 0.01 km/s. It varies from about 29.3 km/s in July to 30.3 km/s in January.${reduceMotion ? ' Reduced motion is on, so the clock steps once a second instead of moving smoothly.' : ''}`;
+  $('solarLines').innerHTML = `Light from Earth takes about 1.3 seconds to reach the Moon on average. It reaches Mars in ${fmtLT(lt('Mars'))}, Jupiter in ${fmtLT(lt('Jupiter'))} and Neptune in ${fmtLT(lt('Neptune'))} (at these positions; these times change as the planets move). Light travels about 63,241 AU in a Julian year (365.25 days). These are travel times, independent of detectability.${y < 1800 || y > 2050 ? ' <span class="muted">This date is outside the model\'s 1800-2050 range, so positions are extrapolated and less certain.</span>' : ''}`;
 }
 document.querySelectorAll('#solarPanel [data-rate]').forEach((b) => { b.onclick = () => { solarSetRate(+b.dataset.rate); updateSolar(); }; });
 $('solarNow').onclick = () => { globe.viewRA = null; solarSetRate(1); setSkyMoment(null); solarResetClock(Date.now()); updateSolar(); };
 $('solarSignal').onclick = () => { if (solar.clock.rate > 3600) solarSetRate(3600); /* faster than this the ring crosses the picture in under a second */ solar.signal = { t: solarNow(), c: solar.pos.Earth.clone() }; updateSolar(); };
-// ---- Earth globe in the Planets panel: turns at the sidereal rate, day/night from the Sun direction, your place marked.
-// The camera is fixed to the stars (so the turn you see is the sidereal one, 15.04 deg/h); its direction is chosen when the view opens
-// (or on Back to now) as 90 deg of right ascension east of the Sun, 25 deg above the equator, so the day/night line starts side-on.
-// Day/night line = where the Sun is at the geometric horizon (no refraction, no twilight). Coastlines: Natural Earth 110m (public domain).
-const globe = { cv: $('globe'), viewRA: null, coast: null, last: 0 };
+// Render the same Earth meshes, textures, spin and sunlight into the Planets locator.
+// A second camera on the existing renderer avoids another WebGL context and texture uploads.
+const globe = {
+  cv: $('globe'), viewRA: null, last: 0,
+  scene: new THREE.Scene(), camera: new THREE.OrthographicCamera(-1.06,1.06,1.06,-1.06,.1,10),
+};
 globe.ctx = globe.cv.getContext('2d');
-fetch('data/coast.json').then((r) => r.json()).then((d) => { globe.coast = d; }).catch(() => {});
-const globePt = (latD, lonD, G) => { const p = latD * DEG, l = lonD * DEG + G; return [Math.cos(p) * Math.cos(l), Math.cos(p) * Math.sin(l), Math.sin(p)]; };
-const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-function drawGlobe(ms, jd) {
-  const ctx = globe.ctx, W = globe.cv.width, R = W / 2 - 3, c = W / 2;
-  const sun = sunPosition(jd), sv = [Math.cos(sun.dec) * Math.cos(sun.ra), Math.cos(sun.dec) * Math.sin(sun.ra), Math.sin(sun.dec)];
-  if (globe.viewRA == null) globe.viewRA = sun.ra + Math.PI / 2;
-  const vd = 25 * DEG, f = [Math.cos(vd) * Math.cos(globe.viewRA), Math.cos(vd) * Math.sin(globe.viewRA), Math.sin(vd)];
-  const rn = Math.hypot(f[1], f[0]), r = [-f[1] / rn, f[0] / rn, 0], u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
-  const G = gmstDeg(jd) * DEG;
-  const img = ctx.createImageData(W, W), d = img.data;
-  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-    const nx = (x + 0.5 - c) / R, ny = -(y + 0.5 - c) / R, q = nx * nx + ny * ny, i = (y * W + x) * 4;
-    if (q > 1) { d[i + 3] = 0; continue; }
-    const nz = Math.sqrt(1 - q), n = [r[0] * nx + u[0] * ny + f[0] * nz, r[1] * nx + u[1] * ny + f[1] * nz, r[2] * nx + u[2] * ny + f[2] * nz];
-    const day = dot3(n, sv), t = Math.max(0, Math.min(1, (day + 0.04) / 0.08)), s = t * t * (3 - 2 * t);
-    d[i] = 8 + s * 38; d[i + 1] = 14 + s * 78; d[i + 2] = 30 + s * 120; d[i + 3] = 255;
+globe.scene.background = new THREE.Color(0x0a172b);
+function drawGlobe(jd) {
+  const source = orrery().globes.Earth;
+  const { ctx, cv, scene, camera } = globe;
+  if (!globe.tilt) {
+    globe.tilt = new THREE.Group();
+    globe.tilt.quaternion.copy(source.tilt.quaternion);
+    const ball = new THREE.Group();
+    for (const mesh of source.ball.children) {
+      const layer = new THREE.Mesh(mesh.geometry, mesh.material);
+      layer.scale.copy(mesh.scale);
+      ball.add(layer);
+    }
+    globe.tilt.add(ball);
+    scene.add(globe.tilt);
   }
-  ctx.putImageData(img, 0, 0);
-  const proj = (latD, lonD) => { const p = globePt(latD, lonD, G); return [c + R * dot3(p, r), c - R * dot3(p, u), dot3(p, f)]; };
-  const path = (pts, style, w) => { ctx.beginPath(); let pen = false; for (const [x, y, z] of pts) { if (z <= 0) { pen = false; continue; } pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true; } ctx.strokeStyle = style; ctx.lineWidth = w; ctx.stroke(); };
-  for (let la = -60; la <= 60; la += 30) path(Array.from({ length: 73 }, (_, k) => proj(la, k * 5 - 180)), 'rgba(160,200,255,.18)', 0.6);
-  for (let lo = -180; lo < 180; lo += 30) path(Array.from({ length: 37 }, (_, k) => proj(k * 5 - 90, lo)), 'rgba(160,200,255,.18)', 0.6);
-  if (globe.coast) for (const ln of globe.coast) { const pts = []; for (let k = 0; k < ln.length; k += 2) pts.push(proj(ln[k + 1], ln[k])); path(pts, 'rgba(235,245,255,.85)', 0.8); }
-  ctx.beginPath(); ctx.arc(c, c, R, 0, 7); ctx.strokeStyle = 'rgba(160,200,255,.35)'; ctx.lineWidth = 1; ctx.stroke();
-  const me = proj(lat, lon), mv = globePt(lat, lon, G), alt = Math.asin(dot3(mv, sv)) / DEG;
-  if (me[2] > 0) { ctx.beginPath(); ctx.arc(me[0], me[1], 3.2, 0, 7); ctx.fillStyle = '#ffd36a'; ctx.fill(); ctx.beginPath(); ctx.arc(me[0], me[1], 6, 0, 7); ctx.strokeStyle = '#ffd36a'; ctx.lineWidth = 1; ctx.stroke(); }
-  $('globeNote').textContent = `Gold dot: your place. The Sun is ${Math.abs(alt).toFixed(0)}° ${alt >= 0 ? 'above' : 'below'} your horizon (no refraction). Earth turns 15.04° an hour against the stars.`;
+  const earth = globe.tilt.children[0];
+  earth.rotation.copy(source.ball.rotation);
+  const sun = sunPosition(jd), sidereal = gmstDeg(jd);
+  // Fixed among the stars so rotation is visible. At 10 days/s track the day side
+  // instead, avoiding a ten-hertz flash of the night side.
+  const fast = solar.clock.rate > 86400;
+  if (globe.viewRA == null || fast) globe.viewRA = sun.ra / DEG + 52;
+  const tilt = globe.tilt.quaternion;
+  vectorAt(16, globe.viewRA, camera.position).applyQuaternion(tilt).multiplyScalar(3);
+  camera.up.set(0,1,0).applyQuaternion(tilt);
+  camera.lookAt(0,0,0);
+
+  // Copy the small viewport before the full Planets frame replaces it.
+  const screen = renderer.domElement, w = Math.min(cv.width,screen.width,screen.height);
+  const size = w / renderer.getPixelRatio(), old = renderer.getViewport(new THREE.Vector4());
+  renderer.setViewport(0,0,size,size);
+  renderer.setScissor(0,0,size,size);
+  renderer.setScissorTest(true);
+  try {
+    renderer.render(scene,camera);
+    ctx.drawImage(screen, 0,screen.height-w,w,w, 0,0,cv.width,cv.height);
+  } finally {
+    renderer.setScissorTest(false);
+    renderer.setViewport(old);
+  }
+  const here = vectorAt(lat,lon + sidereal);
+  const altitude = Math.asin(THREE.MathUtils.clamp(here.dot(vectorAt(sun.dec / DEG, sun.ra / DEG)), -1, 1)) / DEG;
+  here.applyQuaternion(tilt);
+  const visible = here.dot(camera.position) > 0;
+  if (visible) {
+    here.project(camera);
+    const x = cv.width * (1 + here.x) / 2, y = cv.height * (1 - here.y) / 2;
+    ctx.beginPath(); ctx.arc(x,y,5,0,Math.PI*2);
+    ctx.fillStyle = '#ffd36a'; ctx.fill();
+    ctx.strokeStyle = '#20130a'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x,y,9,0,Math.PI*2);
+    ctx.strokeStyle = '#ffd36a'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  const place = visible ? 'Gold dot · Your place' : 'Your place is on the far side';
+  const note = place + '. Sun ' + Math.abs(altitude).toFixed(0) + '° ' +
+    (altitude >= 0 ? 'above' : 'below') + ' your horizon (no refraction).';
+  if ($('globeNote').textContent !== note) $('globeNote').textContent = note;
 }
 // ---------- glow (bloom) per scene ----------
 const NO_BLOOM = new URLSearchParams(location.search).has('nobloom'); // debug switch
@@ -1107,14 +1146,19 @@ function updateSpace() {
   space.idx.forEach((i, k) => {
     const M = S.absMag[i];
     // most neighbours are faint red dwarfs (M ~ 10-16): keep them small and dim so bright stars stand out
-    const size = Math.max(1.3, Math.min(10, 1.6 + (8 - M) * 0.6));
-    g.size.array[k] = size * DPR;
-    g.alpha.array[k] = Math.max(0.14, Math.min(1, 0.2 + (10 - M) / 9));
-    g.color.array.set(S.rgb.subarray(i * 3, i * 3 + 3), k * 3);
+    const size = Math.max(1.2, Math.min(6.8, 1.6 + (7 - M) * .41));
     const st = reachedState(i, ev, spaceYear);
-    g.reached.array[k] = st; rg.reached.array[k] = st; rg.alpha.array[k] = 1;
+    // Briefly illuminate a star when the wave clears its measured distance interval.
+    const past = spaceYear - ev.t - S.d84[i];
+    const pulse = !reduceMotion && playing && st === 1 && past >= 0 && past < 1.4
+      ? Math.pow(1 - past / 1.4, 2) : 0;
+    const bright = Math.max(.08, Math.min(.72, .12 + (9 - M) * .062));
+    g.size.array[k] = (size + pulse * 4 + (st ? .65 : 0)) * DPR;
+    g.alpha.array[k] = Math.min(1, bright * (st ? 1.35 : .6) + pulse * .62);
+    g.color.array.set(S.rgb.subarray(i * 3, i * 3 + 3), k * 3);
+    g.reached.array[k] = st; rg.reached.array[k] = st; rg.alpha.array[k] = .72;
     // rings only for planetary systems the signal has reached
-    rg.size.array[k] = st && S.planets[i].length ? Math.max(10, size * 2.2) * DPR : 0;
+    rg.size.array[k] = st && S.planets[i].length ? Math.max(8, size * 1.8) * DPR : 0;
   });
   for (const k of ['size', 'alpha', 'reached', 'color']) g[k].needsUpdate = true;
   for (const k of ['size', 'alpha', 'reached']) rg[k].needsUpdate = true;
@@ -1160,7 +1204,11 @@ function openDatePicker(save = false) {
   setView('sky', () => {
     $('settings').classList.add('open');
     $('dtPick').open = true;
-    if (save) $('savedDates').open = true;
+    if (save) {
+      const birthday = events.find(ev => ev.id === 'birthday');
+      if (birthday?.moment) fillDatePicker(birthday.moment, birthday.fromWelcome);
+      $('savedDates').open = true;
+    }
     $(save ? 'savedName' : 'dtD').focus();
   });
 }
@@ -1168,18 +1216,21 @@ $('shortSolarDate').onclick = () => openDatePicker();
 addEventListener('heard-date', () => openDatePicker());
 // From the birthday screen (start.js): light up what the signal from that date has reached, and turn tonight's sky to the star it is passing.
 addEventListener('heard-birthday', (e) => {
-  const { ymd, star } = e.detail || {}, m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || ''); if (!m) return;
+  const { ymd, star, play } = e.detail || {}, m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || ''); if (!m) return;
   const [y, mo, d] = m.slice(1).map(Number), dt = new Date(Date.UTC(y, mo - 1, d, 12)), bd = events.find((x) => x.id === 'birthday');
-  Object.assign(bd, { t: signalStart(dt), exact: dt, exactLabel: `${d} ${MONTHS[mo - 1]} ${y}`, ymd: [y, mo, d], wiki: null });
+  const moment = { y, m: mo, d, h: 12, minute: 0, zone: 'utc', instant: dt.getTime() };
+  Object.assign(bd, { moment, fromWelcome: true, t: signalStart(dt), exact: dt, exactLabel: `${d} ${MONTHS[mo - 1]} ${y}`, ymd: [y, mo, d], wiki: null });
   select(bd);
+  if (play) { startRace(bd); return; }
   const i = starIndexByName.get(star); if (i != null) setView('sky', () => showInSky(i));
 });
-initDatePicker(() => lon, (moment) => {
+const fillDatePicker = initDatePicker(() => lon, (moment) => {
   const { y, m, d, instant } = moment, dt = new Date(instant), label = momentLabel(moment);
   const utc = 'UTC ' + dt.toISOString().slice(0, 16).replace('T', ' ');
   const bd = events.find((e) => e.id === 'birthday');
   if (instant <= Date.now()) {
-    Object.assign(bd, { t: signalStart(dt), exact: dt, exactLabel: label, ymd: [y, m, d], wiki: null });
+    setShareDate(null, false);
+    Object.assign(bd, { moment, fromWelcome: false, t: signalStart(dt), exact: dt, exactLabel: label, ymd: [y, m, d], wiki: null });
     select(bd); setSkyMoment(bd);
     $('dtMsg').textContent = utc + '. The card shows the signal from this date.';
     showYourDay(bd);
@@ -1192,10 +1243,16 @@ initDatePicker(() => lon, (moment) => {
   }
 });
 function select(ev) {
+  if (playing || race.on) { playing = false; raceStop(); $('play').textContent = 'Play'; }
+  race.hudUntil = 0;
+  $('raceHud').hidden = true;
+  $('raceBtn').textContent = '▶ Watch the signal spread';
   active = ev;
+  $('stat').classList.remove('open');
+  $('summaryToggle').setAttribute('aria-expanded','false');
   evBar.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.id === ev.id));
   spaceYear = nowYear();
-  // our star census is complete only to 130 ly, so the timeline stops when the signal gets there
+  // Limit the timeline to the radius drawn in the space view.
   $('year').min = (Math.ceil(ev.t * 10) / 10).toFixed(1); // never before the moment itself (step is 0.1 yr)
   $('year').max = ev.kind === 'beamed' ? Math.ceil(ev.t + 460) : (ev.t + NEAR_LY).toFixed(1);
   $('year').value = spaceYear;
@@ -1223,25 +1280,31 @@ function refresh() {
   const st = computeStats(ev, year);
   const radius = Math.max(0, year - ev.t); lastRefresh = { st, radius, year };
   const when = view === 'space' ? `By ${Math.floor(year)}` : 'Today';
+  const beam = ev.kind === 'beamed';
+  $('lightYears').textContent = radius.toFixed(radius > 0 && radius < 10 ? 2 : 1);
+  $('reachLabel').textContent = beam ? 'Destination' : st.all === 1 ? 'Star reached' : 'Stars reached';
+  $('numReached').textContent = beam ? ev.target : fmtNum(st.all);
+  $('worldLabel').textContent = beam ? 'Arrival' : st.planets === 1 ? 'Known planet' : 'Known planets';
+  $('numWorlds').textContent = beam ? ev.targetDistanceLy.map((d) => Math.floor(ev.t + d)).join('–') : fmtNum(st.planets);
+  const detail = $('signalDetail');
   if (ev.kind === 'beamed') {
-    const ti = starIndexByName.get(ev.target), a = arrival(ti, ev);
     const [dLo, dHi] = ev.targetDistanceLy; const lo = ev.t + dLo, hi = ev.t + dHi; // sourced distance range (events.json)
-    $('stat').innerHTML = `${ev.blurb} ${Math.abs(year - nowYear()) < 0.051 ? 'The message is now' : 'By ' + Math.floor(year) + ', the message is'} <b>${radius.toFixed(1)} light-years</b> out. It reaches ${ev.target} somewhere <b>between ${Math.round(lo)} and ${Math.round(hi)}</b>.<span class="caveat">${ev.caveat}</span>`;
-  } else if (ev.id === 'birthday' && ev.exact && radius < nearestStarLy) {
-    $('stat').innerHTML = `A signal sent on that date has gone <b>${fmtLightDist(radius)}</b> from Earth. That is still inside our own neighbourhood: it has not reached any star yet. The nearest, ${nearestStarName} (4.2 light-years), gets it around <b>${Math.floor(ev.t + nearestStarLy)}</b>.`;
+    detail.innerHTML = `${ev.blurb} ${Math.abs(year - nowYear()) < 0.051 ? 'The message is now' : 'By ' + Math.floor(year) + ', the message is'} <b>${radius.toFixed(1)} light-years</b> out. It reaches ${ev.target} somewhere <b>between ${Math.floor(lo)} and ${Math.floor(hi)}</b>.<span class="caveat">${ev.caveat}</span>`;
+  } else if (ev.id === 'birthday' && ev.exact && radius < firstReached) {
+    detail.innerHTML = `A signal sent on that date has gone <b>${fmtLightDist(radius)}</b> from Earth. That is still inside our own neighbourhood: it has not reached any star yet. The nearest, ${nearestStarName} (${nearestStarLy.toFixed(2)} light-years), gets it around <b>${Math.floor(ev.t + nearestStarLy)}</b>.`;
   } else {
     const L = st.latest >= 0 ? ` Recent highlight: <b>${S.name[st.latest]}</b> (${fmtWhen(st.latestT, (S.d84[st.latest] - S.d16[st.latest]) || null)}).` : '';
-    const edge = radius >= NEAR_LY - 0.05 ? ' <span class="caveat">Our star census is complete only out to 130 light-years, so we stop counting there.</span>' : '';
-    $('stat').innerHTML = `${when}, the ${ev.id === 'birthday' ? 'signals from your date are' : 'signal is'} <b>${radius.toFixed(1)} light-years</b> from Earth. It has passed <b>${fmtNum(st.all)} stars</b>, <b>${fmtNum(st.planetSys)} planetary systems</b> (${fmtNum(st.planets)} known planets) and <b>${st.naked} of the ${fmtNum(nakedTotal)} stars</b> you can see with the naked eye. Of all ${fmtNum(st.all)} reached stars, <b>${st.etz}</b> could see Earth cross the Sun.${L}<span class="caveat">${ev.caveat}</span>${edge}${ev.id === 'birthday' && ev.exact ? ' <button class="linkbtn" id="bdOpen">See your day and share it</button>' : ''}`;
+    const edge = radius >= NEAR_LY - 0.05 ? ' <span class="caveat">This timeline stops at 130 light-years. Some faint stars are missing even within this range.</span>' : '';
+    detail.innerHTML = `${when}, the ${ev.id === 'birthday' ? 'signals from your date are' : 'signal is'} <b>${radius.toFixed(1)} light-years</b> from Earth. It has passed <b>${fmtNum(st.all)} stars</b>, <b>${fmtNum(st.planetSys)} planetary systems</b> (${fmtNum(st.planets)} known planets) and <b>${st.naked} of the ${fmtNum(nakedTotal)} stars</b> you can see with the naked eye. Of all ${fmtNum(st.all)} reached stars, <b>${st.etz}</b> could see Earth cross the Sun.${L}<span class="caveat">${ev.caveat}</span>${edge}${ev.id === 'birthday' && ev.exact ? ' <button class="linkbtn" id="bdOpen">See your day and share it</button>' : ''}`;
   }
   if (view === 'space' && ev.kind === 'leak' && $('replyRing').checked) {
     const line = document.createElement('div'); line.className = 'replyResult';
     line.textContent = `Immediate light-speed reply · ${replyRadius(ev.t, year).toFixed(1)} light-years · ${fmtNum(st.replyStars)} stars, ${fmtNum(st.replyHosts)} with known planets`;
-    $('stat').prepend(line);
+    detail.prepend(line);
   }
   if (view === 'sky') updateSkyStyle(); else if (view === 'space') updateSpace();
   $('yearLbl').textContent = Math.floor(spaceYear);
-  if (selected != null) showInfo(selected);
+  if (selected != null && $('info').classList.contains('on')) showInfo(selected);
 }
 
 // ---------- info panel ----------
@@ -1391,7 +1454,7 @@ function showInfo(i) {
     evHtml += `<div class="ev"><b>${ev.label}</b> <span class="muted">· ${ev.id === 'birthday' ? 'your date' : new Date(ev.date).getUTCFullYear()}</span><br>${txt}</div>`;
   }
   const where = view === 'sky' ? (sky.alt[i] > 0 ? `${(sky.alt[i] / DEG).toFixed(0)}° above your horizon ${skyDate ? 'that night' : 'right now'}` : `below your horizon ${skyDate ? 'that night' : 'right now'}`) : '';
-  const src = S.src[i] === 'GDR3' ? 'Gaia space telescope (ESA), as a distance estimate by Bailer-Jones et al. 2021,' : S.src[i] === 'GCNS' ? 'Gaia space telescope (ESA)' : S.src[i] === 'HIP2' ? 'Hipparcos satellite (ESA)' : S.src[i] === 'CURATED' ? 'Gaia measurement of its companion star (see credits)' : 'HYG star catalogue';
+  const src = S.src[i] === 'GDR3' ? 'Gaia space telescope (ESA), as a distance estimate by Bailer-Jones et al. 2021,' : S.src[i] === 'GCNS' ? 'Gaia space telescope (ESA)' : S.src[i] === 'HIP2' ? 'Hipparcos satellite (ESA)' : S.src[i] === 'CURATED' ? (S.name[i] === 'Polaris' ? 'Gaia measurement of Polaris B (see credits)' : 'Alpha Centauri orbital parallax (see credits)') : 'HYG star catalogue';
   const type = S.type[i] ? `${S.type[i][0].toUpperCase()}${S.type[i].slice(1)}${S.typeEst[i] ? ' (estimated from its brightness)' : ''}.` : '';
   $('info').innerHTML = `<button class="close" aria-label="Close">×</button>
     <h2>${displayName(i)}</h2>
@@ -1409,7 +1472,7 @@ function showInfo(i) {
     ${evHtml}
     <h3>Could they hear us?</h3>
     ${hearHtml(d)}
-    ${S.planets[i].length ? `<h3>Known planets</h3><p class="explain">${S.planets[i].slice(0, 8).join(', ')}${S.planets[i].length > 8 ? '…' : ''}</p>` : ''}
+    ${S.planets[i].length ? `<h3>Known planets</h3>${S.name[i] === 'TOI-2267 A' ? '<p class="muted">This point represents the close pair TOI-2267 A and B. The list includes planets in the whole system.</p>' : ''}<p class="explain">${S.planets[i].slice(0, 8).map(escHtml).join(', ')}${S.planets[i].length > 8 ? '…' : ''}</p>` : ''}
     ${S.etz[i] ? `<p class="explain muted">This star sits in Earth's transit zone: from there, Earth passes in front of the Sun once a year, so astronomers there could spot our planet the way we spot theirs.</p>` : ''}`;
   $('info').classList.add('on'); countUp($('info'));
   $('info').querySelector('.close').onclick = () => { $('info').classList.remove('on'); selected = null; placeMarker(); };
@@ -1531,7 +1594,7 @@ function showPlanet(q) {
   const map = GLOBE_MAPS[q.name], fig = map ? `<div class="pball${q.name === 'Saturn' ? ' bands' : ''}" role="img" aria-label="${q.name}, turning" style="--map:url(${map})"></div>` : '';
   $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>${q.name}</h3>
     <p class="where">${q.alt > 0 ? `${(q.alt / DEG).toFixed(0)}° above your horizon ${when}` : `below your horizon ${when}`}</p>${fig}
-    <p class="explain">A planet of our own solar system, about ${q.distAU.toFixed(2)} AU away ${when}. Light, and any radio broadcast, takes about ${mins < 90 ? mins.toFixed(0) + ' minutes' : (mins / 60).toFixed(1) + ' hours'} to reach it, so every broadcast Earth has ever sent has long since passed it (reached, not necessarily heard). About ${(2 * q.rad * ARCSEC).toFixed(0)} arcseconds across, magnitude about ${q.mag.toFixed(1)}.</p>
+    <p class="explain">A planet of our own solar system, about ${q.distAU.toFixed(2)} AU away ${when}. Light, and any radio broadcast, takes about ${mins < 90 ? mins.toFixed(0) + ' minutes' : (mins / 60).toFixed(1) + ' hours'} to reach it, so even signals from yesterday could already have passed it. About ${(2 * q.rad * ARCSEC).toFixed(0)} arcseconds across, magnitude about ${q.mag.toFixed(1)}.</p>
     <p class="muted fine">Position from JPL's approximate elements (checked against Meeus's worked example to about 0.05°); magnitude from the Astronomical Almanac formulas, ignoring Saturn's rings. The ball above is the planet's surface map turned slowly; in the sky it is drawn as a dot or small disc.</p>`;
   $('info').classList.add('on');
   $('info').querySelector('.close').onclick = () => $('info').classList.remove('on');
@@ -1590,7 +1653,7 @@ function hover(e) {
   renderer.domElement.style.cursor = i >= 0 ? 'pointer' : (view === 'sky' ? 'grab' : 'default');
   if (i < 0) { tip.style.display = 'none'; return; }
   const st = reachedState(i, active, view === 'space' ? spaceYear : nowYear());
-  tip.innerHTML = `${S.name[i]} <span>${isNaN(S.d50[i]) ? 'distance unknown' : (S.d50[i] < 100 ? S.d50[i].toFixed(1) : Math.round(S.d50[i])) + ' light-years'}${st === 1 ? ' · reached' : ''}</span>`;
+  tip.innerHTML = `${escHtml(S.name[i])} <span>${isNaN(S.d50[i]) ? 'distance unknown' : (S.d50[i] < 100 ? S.d50[i].toFixed(1) : Math.round(S.d50[i])) + ' light-years'}${st === 1 ? ' · reached' : ''}</span>`;
   tip.style.left = e.clientX + 14 + 'px'; tip.style.top = e.clientY + 14 + 'px'; tip.style.display = 'block';
 }
 
@@ -1639,10 +1702,13 @@ renderer.domElement.addEventListener('wheel', (e) => {
 
 $('tonight').addEventListener('click', () => setSkyMoment(null));
 let positionRequest = 0;
-function usePlace(latitude, longitude) {
-  lat = latitude; lon = longitude; approximatePlace = false;
+function usePlace(latitude, longitude, approximate = false) {
+  lat = latitude; lon = longitude; approximatePlace = approximate;
   $('lat').value = lat; $('lon').value = lon;
-  try { localStorage.setItem('heard-us-pos', JSON.stringify([lat, lon])); } catch { /* The current session still has the place. */ }
+  if (!approximate) {
+    try { localStorage.setItem('heard-us-pos', JSON.stringify([lat, lon])); } catch { /* The current session still has the place. */ }
+    dispatchEvent(new Event('heard-place-active'));
+  }
   if (skyMomentEvent && !skyMomentEvent.exact) setSkyMoment(skyMomentEvent);
   else { updateSkyPositions(); updateWhere(); globe.viewRA = null; }
   if (view === 'solar') updateSolar();
@@ -1658,26 +1724,29 @@ function manualPlace() {
 }
 $('lat').addEventListener('change', manualPlace);
 $('lon').addEventListener('change', manualPlace);
-function locate(explicit) {
+function locate() {
   const request = ++positionRequest;
-  if (!navigator.geolocation) { if (explicit) $('geoStatus').textContent = 'Location is unavailable. Enter coordinates here.'; return; }
-  if (explicit) $('geoStatus').textContent = 'Finding your location…';
+  if (!navigator.geolocation) { $('geoStatus').textContent = 'Location is unavailable. Enter coordinates here.'; return; }
+  $('geoStatus').textContent = 'Finding your location…';
   navigator.geolocation.getCurrentPosition((p) => {
     if (request !== positionRequest) return;
     $('geoStatus').textContent = '';
     usePlace(+p.coords.latitude.toFixed(2), +p.coords.longitude.toFixed(2));
   }, (err) => {
-    if (explicit && request === positionRequest) $('geoStatus').textContent = err.code === 1
+    if (request === positionRequest) $('geoStatus').textContent = err.code === 1
       ? 'Location permission is off. Enter coordinates or allow location in your browser.'
       : 'Could not determine your location. Enter coordinates or try Locate again.';
   }, { maximumAge: 3600000, timeout: 15000 });
 }
-$('geo').addEventListener('click', () => locate(true));
-if (approximatePlace && navigator.geolocation && !new URLSearchParams(location.search).has('drive')) {
-  const ask = () => { if (approximatePlace && !positionRequest) locate(false); };
-  if (navigator.permissions?.query) navigator.permissions.query({ name: 'geolocation' }).then((r) => { if (r.state !== 'denied') ask(); }).catch(ask);
-  else ask();
-}
+$('geo').addEventListener('click', locate);
+addEventListener('heard-forget', () => {
+  positionRequest++;
+  usePlace(...approximateCoords, true);
+});
+addEventListener('heard-place', (event) => {
+  const { lat, lon } = event.detail ?? {};
+  if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) usePlace(lat, lon);
+});
 $('day').addEventListener('change', () => { showDaylight = $('day').checked; updateSkyPositions(); updateWhere(); });
 // ---------- point your phone at the sky (device orientation) ----------
 // Android Chrome gives an absolute `deviceorientationabsolute` (alpha from north); iOS Safari needs a permission tap and gives webkitCompassHeading
@@ -1735,6 +1804,12 @@ function setView(v, ready) {
   if (v === view) { fade.classList.remove('on'); ready?.(); return; }
   fade.classList.add('on');
   viewTimer = setTimeout(() => {
+    if (v !== 'sky') {
+      skyFly++;
+      document.querySelectorAll('.skynote,.skyping').forEach((node) => node.remove());
+    }
+    selected = null;
+    $('info').classList.remove('on');
     view = v;
     $('vSky').setAttribute('aria-pressed', v === 'sky'); $('vSpace').setAttribute('aria-pressed', v === 'space'); $('vSolar').setAttribute('aria-pressed', v === 'solar');
     space.controls.enabled = v === 'space'; solar.controls.enabled = v === 'solar';
@@ -1764,14 +1839,15 @@ $('play').addEventListener('click', () => {
 // ---------- "your day": facts computed for the moment you picked, and a picture to share (made on this device; nothing is uploaded) ----------
 const SIGNS = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
 const SIGN_GLYPH = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
-const nearestStarLy = 4.25, nearestStarName = 'Proxima Centauri'; // the nearest star to the Sun, 4.24 light-years (the catalogue's own distances for the very brightest neighbours are not as good)
+const nearestId = nearestIndex(S.d50, N);
+const nearestStarLy = S.d50[nearestId], nearestStarName = S.name[nearestId], firstReached = S.d84[nearestId];
 const fmtLightDist = (ly) => { const days = Math.max(0, ly) * 365.25; if (days < 1 / 24) { const minutes = Math.floor(days * 1440); return minutes < 1 ? 'less than one light-minute' : minutes + (minutes === 1 ? ' light-minute' : ' light-minutes'); } const hours = Math.round(days * 24); return days < 1 ? `${hours} light-hour${hours === 1 ? '' : 's'}` : days < 60 ? `${days.toFixed(0)} light-days` : `${ly.toFixed(2)} light-years`; };
 const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function signOf(lon) { const k = Math.floor(lon / 30) % 12, into = lon - Math.floor(lon / 30) * 30; return { k, name: SIGNS[k], edge: into < 0.5 ? SIGNS[(k + 11) % 12] : into > 29.5 ? SIGNS[(k + 1) % 12] : null }; }
 const broadcastOn = (ymd) => { const k = `${ymd[0]}-${String(ymd[1]).padStart(2, '0')}-${String(ymd[2]).padStart(2, '0')}`; return broadcastsJson.broadcasts.find((b) => b.dates.includes(k)) || null; }; // a famous broadcast made on this calendar day, if one is listed
 function dayFacts(ev) {
   const jd = ev.exact.getTime() / 86400000 + 2440587.5, sun = sunPosition(jd), moon = moonPosition(jd), st = computeStats(ev, nowYear());
-  const ageYears = nowYear() - ev.t; // how far the signal has travelled (dates before the first TV broadcast count from 1936)
+  const ageYears = nowYear() - ev.t; // how far the signal has travelled (dates before the Berlin Olympics broadcast count from 1936)
   let star = null; // the naked-eye star whose light, reaching us now, left it about when you were born (distance in light-years = your age in years)
   if (ageYears > 4.5) { let plain = null; for (let i = 0; i < N; i++) { if (!S.vis[i] || /^(HIP|Gaia|Gl |GJ)/.test(S.name[i]) || !(S.d50[i] > 0)) continue; const df = Math.abs(S.d50[i] - ageYears); if (!star || df < star.df) star = { i, df }; if (!/^\d/.test(S.name[i]) && (!plain || df < plain.df)) plain = { i, df }; } if (plain && plain.df <= Math.max(0.6, 0.03 * ageYears)) star = plain; } // prefer a star with a proper or Bayer name over a bare catalogue number such as "1 Centauri" when both fit
   const [y, m, d] = ev.ymd, wd = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
@@ -1788,28 +1864,47 @@ async function loadWiki(ev) { // opt-in: asks Wikipedia's "on this day" service 
   if (!r.ok) throw new Error('wiki ' + r.status); const j = await r.json();
   ev.wiki = (j.events || []).filter((e) => e.text && e.year && cheerful(e.text)).sort((a, b) => Math.abs(a.year - y) - Math.abs(b.year - y)).slice(0, 3).map((e) => ({ year: e.year, text: e.text }));
 }
+function shareDay(ev, exact) {
+  if (exact) return { ...ev };
+  const y = ev.ymd[0], date = new Date(midyear(String(y)) + 'T12:00:00Z');
+  const start = new Date(Math.min(date.getTime(), Date.now()));
+  return { kind: ev.kind, id: ev.id, ymd: [y, 7, 1], exact: start, t: signalStart(start) };
+}
+function birthdayKey(ev) { return ev.ymd.map(n => String(n).padStart(2, '0')).join('-'); }
 function showYourDay(ev) {
   patch('birthday');
-  const f = dayFacts(ev), recent = f.radius < nearestStarLy, sg = (x) => `${SIGN_GLYPH[x.k]} ${x.name}${x.edge ? ` (right on the border with ${x.edge})` : ''}`;
-  const near = !recent && f.star && f.star.df <= Math.max(0.6, 0.03 * f.ageYears), sn = f.star ? S.name[f.star.i] : '', sdist = f.star ? S.d50[f.star.i].toFixed(S.d50[f.star.i] < 100 ? 1 : 0) : '';
+  const f = dayFacts(ev), recent = f.radius < firstReached, sg = (x) => `${SIGN_GLYPH[x.k]} ${x.name}${x.edge ? ` (right on the border with ${x.edge})` : ''}`;
+  const near = !recent && f.star && S.d16[f.star.i] <= f.radius && f.radius <= S.d84[f.star.i], sn = f.star ? S.name[f.star.i] : '', sdist = f.star ? S.d50[f.star.i].toFixed(S.d50[f.star.i] < 100 ? 1 : 0) : '';
   const bc = broadcastOn(ev.ymd);
-  const onday = bc ? `<div class="onday"><h3>Sent that day</h3><p class="explain"><b>${escHtml(bc.label)}.</b> ${escHtml(bc.blurb)} Its signal is now <b>${recent ? fmtLightDist(f.radius) : `${f.radius.toFixed(0)} light-years`}</b> from Earth.</p><p class="muted fine">${bc.sources.map((u) => `<a href="${escHtml(u)}" target="_blank" rel="noopener noreferrer">source</a>`).join(' · ')}</p></div>` : '';
+  const onday = bc ? `<div class="onday"><h3>On this date</h3><p class="explain"><b>${escHtml(bc.label)}.</b> ${escHtml(bc.blurb)}${bc.kind === 'tv' ? '' : ' The sphere below models a separate signal sent in every direction.'}</p><p class="muted fine">${bc.sources.map((u) => `<a href="${escHtml(u)}" target="_blank" rel="noopener noreferrer">source</a>`).join(' · ')}</p></div>` : '';
   let next = -1;
   for (let i = 0; i < N; i++) {
     if (!S.vis[i] || !S.name[i] || /^(HIP|Gaia|Gl |GJ)\b/.test(S.name[i]) || !(S.d50[i] > f.radius)) continue;
     if (next < 0 || S.d50[i] < S.d50[next]) next = i;
   }
   const milestone = next < 0 ? '' : `<h3>Next bright star along the way</h3><p class="explain"><button class="starlink" data-sky="${next}">${escHtml(S.name[next])}</button> · estimated arrival ${fmtWhen(ev.t + S.d50[next], S.hasErr[next] ? S.d84[next] - S.d16[next] : null)}.</p><p class="explain muted">${escHtml(whenToLook(next))}</p>`;
-  const lead = recent ? '' : `<p class="lead">${ev.exact.getTime() < FIRST_SIGNAL ? 'Almost nothing escaped Earth before the first TV broadcast on 1 August 1936 (AM radio mostly bounced off the ionosphere), so this counts from then. ' : 'The TV and radar signals from that day are still travelling. '}${near ? `It is passing <button class="starlink" data-sky="${f.star.i}">${sn}</button> right now.` : `It is <b>${f.radius.toFixed(0)} light-years</b> out now.`}</p>`;
-  const wiki = ev.wiki ? `<h3>On this date in history</h3>${ev.wiki.length ? '' : '<p class="explain muted">Nothing cheerful turned up for this date.</p>'}${ev.wiki.map((e) => `<p class="explain"><b>${e.year}</b> ${escHtml(e.text)}</p>`).join('')}<p class="muted fine">From Wikipedia (CC BY-SA 4.0), shown for the same month and day in the nearest years to yours. Only cheerful or curious events are kept: anything about killing, war or disaster is filtered out (an automatic filter, so a few odd ones may slip through or good ones be missed).</p>` : '<p><button class="linkbtn" id="bdWiki">Add what happened on this date (asks Wikipedia)</button></p>';
+  const lead = recent ? '' : `<p class="lead">${ev.exact.getTime() < FIRST_SIGNAL ? 'This map starts with the televised Berlin Olympics on 1 August 1936, so this counts from then. ' : 'The TV and radar signals from that day are still travelling. '}${near ? `It may be passing <button class="starlink" data-sky="${f.star.i}">${sn}</button> right now.` : `It is <b>${f.radius.toFixed(0)} light-years</b> out now.`}</p>`;
+  const wiki = ev.wiki ? `<h3>On this date in history</h3>${ev.wiki.length ? '' : '<p class="explain muted">Nothing cheerful turned up for this date.</p>'}${ev.wiki.map((e) => `<p class="explain"><b>${e.year}</b> ${escHtml(e.text)}</p>`).join('')}<p class="muted fine">From Wikipedia (CC BY-SA 4.0), shown for the same month and day in the nearest years to yours. Only cheerful or curious events are kept: anything about killing, war or disaster is filtered out (an automatic filter, so a few odd ones may slip through or good ones be missed).</p>` : '<p><button class="linkbtn" id="bdWiki">Look up this day on Wikipedia (sends the month and day)</button></p>';
   selected = null; placeMarker();
   $('info').innerHTML = `<button class="close" aria-label="Close">×</button><h3>${recent ? 'This day' : 'Your day'}</h3><p class="where">${f.wd} ${f.date}</p>${lead}${onday}
     <p class="explain">${f.days < 1 ? 'That is today. ' : recent ? `That was <b>${fmtNum(f.days)}</b> days ago. ` : ''}The Moon was <b>${f.phase}</b> (${f.illum}% lit, about ${f.moonAge.toFixed(0)} days into its cycle) and in <b>${sg(f.moonSign)}</b>. The Sun was in <b>${sg(f.sun)}</b> in the Western (tropical) zodiac, the sign system that astrology uses; the constellation the Sun was actually in differs by about one sign today.</p>
-    ${near ? `<p class="explain">${sn} is ${sdist} light-years away, so the light you can see from it tonight left it around ${ev.exact.getTime() < FIRST_SIGNAL ? 'the year of the first TV broadcast' : 'the year of that day'}.</p>` : f.star && !recent ? `<p class="explain">The nearest bright star to that distance is <b>${sn}</b>, ${sdist} light-years away.</p>` : ''}
+    ${near ? `<p class="explain">${sn} is ${sdist} light-years away, so the light you can see from it tonight left it around ${ev.exact.getTime() < FIRST_SIGNAL ? 'the year of the Berlin Olympics broadcast' : 'the year of that day'}.</p>` : f.star && !recent ? `<p class="explain">A bright star near that distance is <button class="starlink" data-sky="${f.star.i}">${escHtml(sn)}</button>, ${sdist} light-years away.</p>` : ''}
     ${f.star && !recent ? `<p class="actions"><button class="shareBtn" data-sky="${f.star.i}">Show me ${escHtml(sn)} in the sky</button> </p><p class="muted fine">Send ${escHtml(sn)} a message for this date:</p><p class="actions occs">${[['birthday', 'Birthday'], ['anniversary', 'Anniversary'], ['memory', 'In memory'], ['baby', 'New baby'], ['other', 'Something else']].map(([id, lb]) => `<button class="shareBtn" data-msg="${f.star.i}" data-occ="${id}" data-date="${escHtml(f.longDate)}">${lb}</button>`).join(' ')}</p>` : ''}
-    ${recent ? `<p class="explain">A signal sent from Earth then has gone <b>${fmtLightDist(f.radius)}</b>: it has not reached any star yet. The nearest, ${nearestStarName} (4.2 light-years), gets it around <b>${Math.floor(ev.t + nearestStarLy)}</b>. Pick an earlier date, such as a birthday, to see how many stars its signal has passed.</p>` : `<p class="explain">A signal sent from Earth that day has gone <b data-to="${f.radius.toFixed(0)}">${f.radius.toFixed(0)}</b> light-years and passed <b data-to="${f.st.all}">${fmtNum(f.st.all)}</b> stars, <b data-to="${f.st.planetSys}">${fmtNum(f.st.planetSys)}</b> with known planets (passed, not necessarily heard).</p>`}
-    ${milestone}${recent ? '' : wiki}<p class="actions"><button id="bdShare" class="shareBtn">Share this as a picture</button> <button id="bdSave" class="shareBtn">Save or edit this date</button></p>
+    ${recent ? `<p class="explain">A signal sent from Earth then has gone <b>${fmtLightDist(f.radius)}</b>: it has not reached any star yet. The nearest, ${nearestStarName} (${nearestStarLy.toFixed(2)} light-years), gets it around <b>${Math.floor(ev.t + nearestStarLy)}</b>. Pick an earlier date, such as a birthday, to see how many stars its signal has passed.</p>` : `<p class="explain">A signal sent from Earth that day has gone <b data-to="${f.radius.toFixed(0)}">${f.radius.toFixed(0)}</b> light-years and passed <b data-to="${f.st.all}">${fmtNum(f.st.all)}</b> stars, <b data-to="${f.st.planetSys}">${fmtNum(f.st.planetSys)}</b> with known planets (passed, not necessarily heard).</p>`}
+    ${milestone}${recent ? '' : wiki}
+    <label class="bdPrivacy"><input type="checkbox" id="bdExact"> Include my exact date in the picture and text</label>
+    <p class="muted" id="bdPreview" role="status"></p>
+    <p class="actions"><button id="bdShare" class="shareBtn">Share this as a picture</button> <button id="bdSave" class="shareBtn">Save or edit this date</button></p>
     <p class="muted fine">Moon and Sun positions from the Meeus series used elsewhere on this page (the Moon's sign is good to about half a degree). Astrology is not astronomy: the signs are a convention, not a measurement of anything about you.</p>`;
+  const checkbox = $('bdExact'), key = birthdayKey(ev);
+  checkbox.checked = sharesExactDate(key);
+  const preview = () => {
+    setShareDate(key, checkbox.checked);
+    const count = checkbox.checked ? f.st.all : computeStats(shareDay(ev, false), nowYear()).all;
+    $('bdPreview').textContent = sharePreview(key, count, checkbox.checked);
+  };
+  checkbox.onchange = preview;
+  preview();
   $('info').classList.add('on'); $('info').querySelector('.close').onclick = () => $('info').classList.remove('on'); countUp($('info'));
 }
 // Numbers in a card that count up from zero when it opens (a short, quiet flourish; the final text is the real value and is what a screen reader reads).
@@ -1819,8 +1914,10 @@ function countUp(root) {
 }
 const cardFonts = () => Promise.race([Promise.all(['600 40px Fraunces', 'italic 400 32px Fraunces', '400 28px Nunito', '500 28px Nunito', '600 32px Nunito'].map((x) => document.fonts.load(x))), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}); // the picture is drawn on a canvas, which does not wait for web fonts by itself
 async function birthdayCard() {
-  const ev = events.find((e) => e.id === 'birthday'); if (!ev || !ev.exact) return;
-  const f = dayFacts(ev), W = 1080, Hh = 1440, st = f.st; const recent = f.radius < nearestStarLy;
+  const selected = events.find((e) => e.id === 'birthday'); if (!selected?.exact) return;
+  const exact = sharesExactDate(birthdayKey(selected)) && !!$('bdExact')?.checked;
+  const ev = shareDay(selected, exact);
+  const f = dayFacts(ev), W = 1080, Hh = 1440, st = f.st; const recent = f.radius < firstReached;
   await cardFonts();
   const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d');
   g.fillStyle = '#03050b'; g.fillRect(0, 0, W, Hh);
@@ -1832,25 +1929,27 @@ async function birthdayCard() {
   g.fillStyle = '#ffc978'; g.beginPath(); g.arc(cx, cy, 7, 0, 7); g.fill();
   g.textAlign = 'center'; const serif = 'Fraunces, Georgia, serif', sans = 'Nunito, system-ui, sans-serif';
   const wrap = (txt, y, maxW, lh, max) => { const words = txt.split(' '); let line = '', n = 0; for (const w of words) { if (g.measureText(line + w).width > maxW && line) { g.fillText(line.trim(), cx, y); y += lh; line = ''; if (++n >= max) return y; } line += w + ' '; } g.fillText(line.trim(), cx, y); return y + lh; };
-  g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText('A SIGNAL SENT FROM EARTH ON', cx, 100);
-  g.fillStyle = '#e8ecf7'; g.font = `500 62px ${serif}`; g.fillText(f.longDate, cx, 175);
-  g.fillStyle = '#8d97b5'; g.font = `400 29px ${sans}`; g.fillText(`${f.wd} · Moon ${f.phase}, ${f.illum}% lit`, cx, 238);
-  g.fillText(`Sun in ${f.sun.name} ${SIGN_GLYPH[f.sun.k]} · Moon in ${f.moonSign.name} ${SIGN_GLYPH[f.moonSign.k]}`, cx, 282);
+  g.fillStyle = '#8d97b5'; g.font = `500 28px ${sans}`; g.fillText(exact ? 'A SIGNAL SENT FROM EARTH ON' : 'A SIGNAL FROM MY BIRTH YEAR', cx, 100);
+  g.fillStyle = '#e8ecf7'; g.font = `500 62px ${serif}`; g.fillText(exact ? f.longDate : String(ev.ymd[0]), cx, 175);
+  g.fillStyle = '#8d97b5'; g.font = `400 29px ${sans}`; if (exact) {
+    g.fillText(`${f.wd} · Moon ${f.phase}, ${f.illum}% lit`, cx, 238);
+    g.fillText(`Sun in ${f.sun.name} ${SIGN_GLYPH[f.sun.k]} · Moon in ${f.moonSign.name} ${SIGN_GLYPH[f.moonSign.k]}`, cx, 282);
+  } else g.fillText(ev.ymd[0] <= 1936 ? 'Counted from 1 August 1936' : 'Estimated from 1 July · Year only', cx, 238);
   g.fillStyle = '#7fd6ff'; g.font = `500 140px ${serif}`; g.fillText(fmtNum(st.all), cx, 1030);
   g.fillStyle = '#e8ecf7'; g.font = `500 42px ${sans}`; g.fillText('stars passed so far', cx, 1085);
   g.fillStyle = '#8d97b5'; g.font = `400 31px ${sans}`; g.fillText(`${recent ? fmtLightDist(f.radius) : f.radius.toFixed(0) + ' light-years'} out · ${fmtNum(st.planetSys)} stars with known planets`, cx, 1140);
   let y = 1205; g.font = `400 27px ${sans}`;
-  const nearC = f.star && f.star.df <= Math.max(0.6, 0.03 * f.ageYears);
+  const nearC = f.star && S.d16[f.star.i] <= f.radius && f.radius <= S.d84[f.star.i];
   g.fillStyle = '#e8ecf7'; g.font = `italic 400 32px ${serif}`;
-  y = wrap(recent ? `The first star, ${nearestStarName}, is about ${nearestStarLy.toFixed(1)} light-years away. The signal reaches it around ${Math.floor(ev.t + nearestStarLy)}.` : `The TV and radar signals from that day are still travelling.${nearC ? ` It is passing ${S.name[f.star.i]} now.` : ''}`, y, 880, 42, 2);
-  const bcc = broadcastOn(ev.ymd);
+  y = wrap(recent ? `The first star, ${nearestStarName}, is about ${nearestStarLy.toFixed(1)} light-years away. The signal reaches it around ${Math.floor(ev.t + nearestStarLy)}.` : `The TV and radar signals from that day are still travelling.${nearC ? ` It may be passing ${S.name[f.star.i]} now.` : ''}`, y, 880, 42, 2);
+  const bcc = exact && broadcastOn(ev.ymd);
   g.fillStyle = '#ffc978'; g.font = `400 27px ${sans}`;
-  if (bcc) y = wrap(`Sent that day: ${bcc.label}.`, y + 4, 900, 34, 2);
+  if (bcc) y = wrap(`On this date · ${bcc.label}.`, y + 4, 900, 34, 2);
   else if (ev.wiki && ev.wiki[0]) y = wrap(`${ev.wiki[0].year}, same date: ${ev.wiki[0].text}`, y + 4, 900, 34, 2);
   g.fillStyle = '#8d97b5'; g.font = `400 24px ${sans}`; g.fillText('Passed, not necessarily heard.' + (ev.wiki ? '  On-this-day text: Wikipedia, CC BY-SA 4.0.' : ''), cx, 1352);
   g.fillStyle = '#7fd6ff'; g.font = `600 32px ${sans}`; g.fillText('Who has heard us?  ' + location.host, cx, 1405);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png')), file = new File([blob], 'my-birthday-signal.png', { type: 'image/png' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Who has heard us?', text: `A signal sent on ${f.longDate} has passed ${fmtNum(st.all)} stars.` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Who has heard us?', text: `A signal sent ${exact ? 'on ' + f.longDate : 'in ' + ev.ymd[0]} has passed ${fmtNum(st.all)} stars.` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 document.addEventListener('click', (e) => {
@@ -1887,6 +1986,7 @@ async function showInSky(i) {
   const a = azAlt(i), up = a.alt > 0, y0 = yaw, p0 = pitch, ty = a.az * DEG, tp = (up ? Math.max(6, Math.min(70, a.alt)) : 6) * DEG;
   const dy = ((ty - y0) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI, id = ++skyFly, T = reduceMotion ? 1 : Math.min(2200, 700 + Math.abs(dy) * 520), t0 = performance.now();
   await new Promise((res) => { const step = () => { if (id !== skyFly) return res(); const k = Math.min(1, (performance.now() - t0) / T), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; yaw = y0 + dy * e; pitch = p0 + (tp - p0) * e; applySkyCam(); placeMarker(); if (k < 1) nextFrame(step); else res(); }; step(); });
+  if (skyFly !== id || view !== 'sky') return false;
   if (!skyDate && up && a.alt >= MIN_ALT && i === dailyPick().i) patch('look', nightOf(Date.now(), lon)); // you turned the sky to tonight's star while it is really up
   const dir = COMPASS8[Math.round(a.az / 45) % 8];
   skyNote(up ? `${S.name[i]} is ${Math.round(a.alt)}° above your horizon, toward the ${dir}${skyDate ? ' (on that night)' : ''}.` : `${S.name[i]} is below your horizon ${skyDate ? 'on that night' : 'right now'}, toward the ${dir}. ${skyDate ? 'Try another time of night to see it.' : whenToLook(i)}`);
@@ -1913,8 +2013,10 @@ huntUpdateBtn();
 document.addEventListener('click', (e) => { const id = e.target && e.target.id; if (id === 'huntBtn') showHunt(); else if (id === 'huntReset') { huntFound.clear(); huntSave(); huntUpdateBtn(); showHunt(); } });
 
 // ---------- star of the day: the same star for everyone on a given UTC day, chosen from named naked-eye stars within 200 light-years ----------
-const BROADCASTS = [[1936.6, 'the Berlin Olympics, the first big TV broadcast'], [1939.3, 'the opening of the 1939 New York World Fair, with a speech by President Roosevelt'], [1953.4, 'the coronation of Queen Elizabeth II'], [1960.7, 'the first Kennedy-Nixon television debate'],
-  [1964.1, 'the Beatles on the Ed Sullivan Show'], [1969.55, 'the Moon landing'], [1985.5, 'Live Aid'], [1997.7, 'the funeral of Diana, Princess of Wales'], [2008.6, 'the opening of the Beijing Olympics'], [2010.5, 'the football World Cup final in Johannesburg']];
+const BROADCASTS = broadcastsJson.broadcasts.filter((b) => b.kind === 'tv').map((b) => {
+  const timestamp = events.find((e) => e.id === b.id)?.date ?? b.dates[0] + 'T12:00:00Z';
+  return [dateToYear(new Date(timestamp)), escHtml(b.label)];
+});
 const dailyPool = []; for (let i = 0; i < N; i++) if (S.vis[i] && !isNaN(S.d50[i]) && S.d50[i] > 4 && S.d50[i] < 200 && !/^(HIP|Gaia|Gl |GJ)/.test(S.name[i])) dailyPool.push(i);
 const dailyStars = dailyPool.map((i) => ({ ra: S.ra[i], dec: S.dec[i], mag: S.mag[i] }));
 // One star a night: the named star that stays up longest in this evening's dark hours where you are, never the same one twice in half a year (nightwatch.js).
@@ -1950,7 +2052,7 @@ function showDaily(shared) {
   const pick = dailyPick(), i = shared ? starIndexByName.get(shared.star) : pick.i, d = S.d50[i], now = nowYear(), reachedUpTo = now - d; // broadcasts aired up to this year have passed the star
   showInfo(i);
   const last = [...BROADCASTS].reverse().find((b) => b[0] <= reachedUpTo), next = BROADCASTS.find((b) => b[0] > reachedUpTo);
-  const story = `<h3>${shared ? 'Shared star · ' + shared.date : 'Star of the day'}</h3><p class="explain"><b>${escHtml(S.name[i])}</b>, ${d.toFixed(d < 20 ? 1 : 0)} light-years away. ${reachedUpTo >= BROADCASTS[0][0] ? `Broadcasts sent up to the year <b>${Math.floor(reachedUpTo)}</b> have passed it.` : 'Even the 1936 Berlin Olympics broadcast is still travelling toward it.'} ${last ? `The most recent on our short list is ${last[1]} (${Math.floor(last[0])}), which passed it in ${Math.floor(last[0] + d)}.` : 'Nothing on our short list has got there yet.'} ${next ? `${next[1][0].toUpperCase() + next[1].slice(1)} (${Math.floor(next[0])}) arrives in ${Math.floor(next[0] + d)}.` : ''}${S.planets[i].length ? ` It has ${S.planets[i].length === 1 ? 'a known planet' : S.planets[i].length + ' known planets'}.` : ''}${S.etz[i] ? ' From there, Earth can be seen crossing the Sun.' : ''}</p>`;
+  const story = `<h3>${shared ? 'Shared star · ' + shared.date : 'Star of the day'}</h3><p class="explain"><b>${escHtml(S.name[i])}</b>, ${d.toFixed(d < 20 ? 1 : 0)} light-years away. ${reachedUpTo >= dateToYear(new Date(FIRST_SIGNAL)) ? `At light speed, signals sent by about <b>${Math.floor(reachedUpTo)}</b> have passed it.` : 'Even the 1936 Berlin Olympics broadcast is still travelling toward it.'} ${last ? `The most recent on our short list is ${last[1]} (${Math.floor(last[0])}), which would have passed it around ${Math.floor(last[0] + d)}.` : 'Nothing on our short list has got there yet.'} ${next ? `${next[1][0].toUpperCase() + next[1].slice(1)} (${Math.floor(next[0])}) arrives in ${Math.floor(next[0] + d)}.` : ''}${S.planets[i].length ? ` It has ${S.planets[i].length === 1 ? 'a known planet' : S.planets[i].length + ' known planets'}.` : ''}${S.etz[i] ? ' From there, Earth can be seen crossing the Sun.' : ''}</p>`;
   const why = pick.win.polar === 'day' ? 'The sky does not get properly dark where you are at this time of year, so this is simply the star that is highest around midnight.' : `Picked from the named stars for being up longest after dark tonight where you are: ${Math.floor(pick.minutes / 60)} h ${pick.minutes % 60 ? (pick.minutes % 60) + ' min' : ''} above ${MIN_ALT}°, between ${fmtClock(pick.win.start, lon)} and ${fmtClock(pick.win.end, lon)}. A different star every night, and none comes round again within six months.`;
   const info = $('info'), close = info.querySelector('.close'); close.insertAdjacentHTML('afterend', story + `<p class="explain look"><b>When to look.</b> ${escHtml(whenToLook(i))} <span class="muted">${shared ? 'Viewing times use your current place and night.' : escHtml(why)}</span></p>${pick.win.polar === 'day' ? '' : nightCurve(i, pick.win)}<p class="explain" id="lookLine">${shared ? '' : (() => { const run = lookStreak(crewLooks(), nightOf(Date.now(), lon)); return run >= 2 ? `You have looked for the star of the day ${run} nights in a row. Look again tonight to keep it going.` : run === 1 ? 'You looked for the star of the day last night. Look again tonight to start a streak.' : 'Turn the sky to it while it is up and tonight counts as a look: it earns a patch in the crew log.'; })()}</p><p><button class="linkbtn" id="dailyShare" data-share="${i}" data-share-date="${shared?.date || localDay()}">Send this star to a friend</button></p>`);
   if (view === 'sky') { const a = azAlt(i); if (a.alt > 0) { yaw = a.az * DEG; pitch = Math.max(5, Math.min(70, a.alt)) * DEG; applySkyCam(); } }
@@ -2071,12 +2173,19 @@ setTimeout(() => { if (DRIVE || reduceMotion) return; // after the module has fi
   setTimeout(meteor, 20000 + Math.random() * 30000);
 }, 0);
 
-// ---------- the race: the signal spreading from the first TV broadcast to today ----------
-const RACE_YEARS_PER_S = 7;
-const race = { on: false, list: [], k: 0, capAt: 0, hudUntil: 0 };
+// ---------- the race: the signal spreading from the Berlin Olympics broadcast to today ----------
+const race = { on: false, list: [], k: 0, capAt: 0, hudUntil: 0, follow: false, speed: 7 };
+space.controls.addEventListener('start', () => { race.follow = false; });
+function followWave() {
+  // Keep the shell in view as it grows. A manual drag or zoom hands back the camera.
+  const radius = spaceYear - active.t;
+  const range = Math.hypot(23, 4.6 * radius / Math.min(space.cam.aspect, 1));
+  space.cam.position.setLength(range);
+}
 function raceBuild(ev) { // moments worth announcing, in time order: bright named stars as the signal passes them, and the later broadcasts going out
   const out = [], now = nowYear();
-  for (let i = 0; i < N; i++) { if (!(S.mag[i] < 2.6) || /^(HIP|Gaia|Gl |GJ)/.test(S.name[i]) || !(S.d50[i] > 0)) continue; const t = ev.t + S.d50[i]; if (t <= now) out.push({ t, text: `The signal passes ${S.name[i]}, ${S.d50[i] < 10 ? S.d50[i].toFixed(1) : Math.round(S.d50[i])} light-years away` }); }
+  for (let i = 0; i < N; i++) { if (!(S.mag[i] < 2.6) || /^(HIP|Gaia|Gl |GJ)/.test(S.name[i]) || !(S.d50[i] > 0)) continue; const t = ev.t + S.d84[i]; if (t <= now) out.push({ t, text: `Passed ${S.name[i]} · ${S.d50[i] < 10 ? S.d50[i].toFixed(1) : Math.round(S.d50[i])} light-years away` }); }
+  if (ev.t + S.d84[nearestId] <= now) out.push({ t: ev.t + S.d84[nearestId], big: true, text: 'First star reached · ' + S.name[nearestId] });
   for (const e of events) if (e.kind === 'leak' && e.date && e.t > ev.t && e.t <= now) out.push({ t: e.t, text: `${e.label}: another broadcast goes out`, big: true });
   return out.sort((a, b) => a.t - b.t);
 }
@@ -2088,18 +2197,39 @@ function raceHud() {
   while (race.on && race.k < race.list.length && race.list[race.k].t <= spaceYear) { const m = race.list[race.k++]; if (m.big || nowT - race.capAt > 700) { $('raceC').textContent = m.text; race.capAt = nowT; } }
   if (nowT - race.capAt > 2600 && race.on) $('raceC').textContent = '';
   $('raceY').textContent = r.year >= nowYear() - 0.05 ? 'Today' : Math.floor(r.year);
-  $('raceS').innerHTML = `<b>${r.radius.toFixed(0)}</b> ${r.radius.toFixed(0) === '1' ? 'light-year' : 'light-years'} out · <b>${fmtNum(r.st.all)}</b> stars passed · <b>${fmtNum(r.st.planetSys)}</b> with planets${$('replyRing').checked ? ' · ' + fmtNum(r.st.replyStars) + ' within reply range' : ''}`;
+  $('raceS').innerHTML = `<b>${r.radius.toFixed(r.radius < 10 ? 1 : 0)}</b> ${r.radius.toFixed(r.radius < 10 ? 1 : 0) === '1' ? 'light-year' : 'light-years'} out · <b>${fmtNum(r.st.all)}</b> stars passed · <b>${fmtNum(r.st.planetSys)}</b> with planets${$('replyRing').checked ? ' · ' + fmtNum(r.st.replyStars) + ' within reply range' : ''}`;
 }
 function raceStop() { document.body.classList.remove('racing'); if (!race.on) return; race.on = false; race.hudUntil = performance.now() + 2500; $('raceBtn').textContent = '↻ Watch it spread again'; }
-function raceDone() { patch('race'); document.body.classList.remove('racing'); race.on = false; race.hudUntil = performance.now() + 9000; $('raceC').textContent = `That is how far the signal has got. Everything inside it has been passed, not necessarily heard.`; $('raceBtn').textContent = '↻ Watch it spread again'; }
-function startRace() {
+function raceDone() { patch('race'); document.body.classList.remove('racing'); race.on = false; race.hudUntil = performance.now() + 9000; $('raceC').textContent = `The wave has reached this far. Detecting a signal also depends on its strength and direction.`; $('raceBtn').textContent = '↻ Watch it spread again'; }
+function startRace(ev) {
   if (race.on) { raceStop(); playing = false; $('play').textContent = 'Play'; return; }
-  const ev = events.find((e) => e.id === 'olympics1936'); if (!ev) return;
+  if (!ev) return;
+  selected = null; placeMarker();
+  $('info').classList.remove('on');
   if (active !== ev) select(ev);
-  const go = () => { spaceYear = ev.t; $('year').value = spaceYear; race.list = raceBuild(ev); race.k = 0; race.capAt = 0; race.on = true; playing = true; document.body.classList.add('racing'); $('play').textContent = 'Pause'; $('raceBtn').textContent = '■ Stop'; $('raceC').textContent = 'August 1936: the Berlin Olympics TV broadcast leaves Earth'; race.capAt = performance.now(); refresh(); };
-  if (view !== 'space') { setView('space'); setTimeout(go, reduceMotion ? 20 : 420); } else go();
+  setView('space', () => {
+    spaceYear = ev.t;
+    $('year').value = spaceYear;
+    race.list = raceBuild(ev);
+    race.k = 0;
+    race.on = playing = true;
+    race.follow = !reduceMotion;
+    race.speed = Math.max(.001, (nowYear() - ev.t) / 14);
+    space.controls.target.set(0, 0, 0);
+    if (race.follow) followWave();
+    document.body.classList.add('racing');
+    $('play').textContent = 'Pause';
+    $('raceBtn').textContent = '■ Stop';
+    $('raceC').textContent = ev.id === 'birthday' && ev.exact.getTime() >= FIRST_SIGNAL
+      ? 'Your signal leaves Earth · ' + ev.exactLabel
+      : 'August 1936 · The Berlin Olympics broadcast leaves Earth';
+    race.capAt = performance.now();
+    refresh(); raceHud();
+  });
 }
-$('raceBtn').addEventListener('click', startRace); addEventListener('heard-race', startRace);
+const berlin = () => events.find((e) => e.id === 'olympics1936');
+$('raceBtn').addEventListener('click', () => startRace(active.id === 'birthday' ? active : berlin()));
+addEventListener('heard-race', () => startRace(berlin()));
 
 // keep the canvas and the glow buffers matched to the window; a page loaded while hidden starts at size 0
 let sizedW = 0, sizedH = 0;
@@ -2112,7 +2242,7 @@ function fitToWindow() {
   if (!sky.composer) {
     // Wait for a real viewport, then use the atmosphere already calculated for this place and time.
     sky.composer = makeComposer(sky.scene, sky.cam, 0);
-    space.composer = makeComposer(space.scene, space.cam, 0.4);
+    space.composer = makeComposer(space.scene, space.cam, 0.22);
     syncSkyBloom();
   }
   sky.composer.setSize(w, h); space.composer.setSize(w, h);
@@ -2135,7 +2265,7 @@ function drawLabels() {
   const boxes = [];
   const put = (x, y, text, cls) => {
     // skip a label whose box would overlap one already placed (earlier calls have priority)
-    const w = text.length * (cls === 'con' ? 7.2 : 6.3) + 4, h = 14;
+    const w = text.length * (cls === 'con' ? 7.2 : 6.3) + (view === 'space' ? 22 : 4), h = view === 'space' ? 30 : 14;
     const x0 = cls === 'con' ? x - w / 2 : x + 8, y0 = y - h / 2;
     for (const b of boxes) if (x0 < b[2] && x0 + w > b[0] && y0 < b[3] && y0 + h > b[1]) return;
     boxes.push([x0, y0, x0 + w, y0 + h]);
@@ -2170,9 +2300,9 @@ function drawLabels() {
     for (const i of spaceLabelIdx) {
       const k = spaceLabelK.get(i);
       v3.set(space.xyz[k * 3], space.xyz[k * 3 + 1], space.xyz[k * 3 + 2]).project(space.cam);
-      if (onScreen()) put(sx(), sy(), S.name[i], reachedState(i, active, spaceYear) ? 'reached' : '');
+      if (onScreen() && sy() > (race.on ? 175 : 72) && sy() < innerHeight - (race.on ? 125 : 185)) put(sx(), sy(), S.name[i], reachedState(i, active, spaceYear) ? 'reached' : '');
     }
-    for (const rl of ringLabels) { v3.copy(rl.v).project(space.cam); if (onScreen()) put(sx(), sy(), `${rl.r} light-years`, 'ring'); }
+    if (!race.on) for (const rl of ringLabels) { v3.copy(rl.v).project(space.cam); if (onScreen()) put(sx(), sy(), `${rl.r} light-years`, 'ring'); }
   }
   for (let k = n; k < pool.length; k++) pool[k].style.display = 'none';
 }
@@ -2221,7 +2351,7 @@ function adaptTick() {
   }
 }
 function frame() {
-  if (document.querySelector('#flight:not([data-sky])')) { clock.getDelta(); if (!DRIVE) requestAnimationFrame(frame); return; } // the message film covers the sky: do not draw it
+  if (document.querySelector('#flight:not([data-sky]), #earthViewer[open]')) { clock.getDelta(); if (!DRIVE) requestAnimationFrame(frame); return; } // the message film covers the sky: do not draw it
   if (FPS) fpsTick();
   if (!(PR_FIXED > 0)) adaptTick();
   if (!fitToWindow()) {
@@ -2238,7 +2368,8 @@ function frame() {
   if (view === 'space') {
     if (playing) {
       const end = race.on ? Math.min(+$('year').max, nowYear()) : +$('year').max;
-      spaceYear = Math.min(end, spaceYear + dt * (race.on ? RACE_YEARS_PER_S : 12)); // 12 years per second (7 in the race, so there is time to read)
+      spaceYear = Math.min(end, spaceYear + Math.min(dt, .5) * (race.on ? race.speed : 12));
+      if (race.on && race.follow) followWave();
       $('year').value = spaceYear;
       if (spaceYear >= end) { playing = false; $('play').textContent = 'Play'; if (race.on) raceDone(); }
       refresh(); if (race.on || race.hudUntil) raceHud();
@@ -2249,7 +2380,10 @@ function frame() {
     solar.controls.update();
     const nowP = performance.now(), txt = nowP - (solar.lastText || 0) > 250; if (txt) solar.lastText = nowP;
     updateSolar(txt);
-    if (nowP - globe.last > 50) { globe.last = nowP; if (solar.clock.rate > 86400) { $('globeNote').textContent = 'Earth turns too fast at this rate to draw the globe.'; globe.ctx.clearRect(0, 0, globe.cv.width, globe.cv.width); } else { const ms = solarNow(); drawGlobe(ms, julianDate(new Date(ms))); } }
+    if (!solar.orrery.focused && nowP - globe.last > (solar.clock.rate === 1 && globe.viewRA != null ? 500 : 50)) {
+      globe.last = nowP;
+      drawGlobe(julianDate(new Date(solarNow())));
+    }
     renderer.render(solar.scene, solar.cam);
   } else {
     if (performance.now() - lastSkyUpdate > 30000) { updateSkyPositions(); updateWhere(); placeMarker(); lastSkyUpdate = performance.now(); } // the sky turns

@@ -1,5 +1,5 @@
-// Daily Ping: one real star a day, the same for everyone on that calendar date. Guess the year Earth's first
-// outbound signal (the 1936 TV broadcast) reached it. Three tries, each miss says "later" or "earlier".
+// Daily Ping: one real star a day, the same for everyone on that calendar date. Guess the year the
+// 1936 Berlin broadcast reached it. Three tries, each miss says "later" or "earlier".
 // Pure functions (no DOM, no clock), unit-tested in tests/daily-ping.test.mjs.
 import { dateToYear, FIRST_SIGNAL } from './signal.js';
 

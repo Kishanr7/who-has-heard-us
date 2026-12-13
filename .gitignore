@@ -15,3 +15,8 @@ coverage-raw/
 uat-out/
 e2e-out/
 sizes-out/
+.env
+.env.*
+!.env.example
+*.pem
+*.key

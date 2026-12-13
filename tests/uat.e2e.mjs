@@ -54,9 +54,9 @@ for (const pname of chosen) {
       await page.fill('#wDate', '1990-05-17'); const t0 = Date.now(); await page.click('#wForm .go');
       await page.waitForSelector('#wCount', { timeout: 3000 }); const ms = Date.now() - t0;
       const txt = await resultText(page), shown = +(await page.innerText('#wCount')).replace(/,/g, ''), radius = yearOf(Date.now()) - yearOf(Date.UTC(1990, 4, 17, 12));
-      const lo = countWithin(radius - 0.01).all, hi = countWithin(radius + 0.01).all;
-      if (!(shown >= lo && shown <= hi)) throw new Error(`shown ${shown}, catalogue ${lo}-${hi}`);
-      if (!/passing|passed|about to reach/.test(txt) || !/between [\d.]+ and [\d.]+/.test(txt) || !/not that anyone heard it/.test(txt)) throw new Error(txt.slice(0, 400));
+      const exact = countWithin(radius).all;
+      if (shown !== exact) throw new Error(`shown ${shown}, catalogue ${exact}`);
+      if (!/passing|passed|heading towards/.test(txt) || !/between [\d.]+ and [\d.]+/.test(txt) || !/not that anyone heard it/.test(txt)) throw new Error(txt.slice(0, 400));
       if (process.env.TIMING) console.log(`  result in ${ms} ms`); return true;
     });
     await step('the 3D sky loads behind the result and turns to the star', async () => {
@@ -72,14 +72,14 @@ for (const pname of chosen) {
       const txt = await resultText(page); return /Born 21 July 1969/.test(txt);
     });
     await step('a year-only #y= link opens the result for 1 July of that year, without a date in the field', async () => {
-      await page.goto(BASE + '/#y=1990', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#wCount', { timeout: 5000 });
+      await page.goto(BASE + '/#y=1990', { waitUntil: 'domcontentloaded' }); await page.getByRole('heading', { name: 'Born in 1990' }).waitFor({ timeout: 5000 });
       const txt = await resultText(page), shown = +(await page.innerText('#wCount')).replace(/,/g, ''), radius = yearOf(Date.now()) - yearOf(Date.UTC(1990, 6, 1, 12));
-      return /Born in 1990/.test(txt) && /1 July 1990/.test(txt) && (await page.inputValue('#wDate')) === '' && (await page.locator('#wExact').count()) === 0 && shown >= countWithin(radius - 0.01).all && shown <= countWithin(radius + 0.01).all;
+      return /Born in 1990/.test(txt) && /1 July 1990/.test(txt) && (await page.inputValue('#wDate')) === '' && (await page.locator('#wExact').count()) === 0 && shown === countWithin(radius).all;
     });
-    await step('a date before 1936 counts from the first TV broadcast', async () => {
+    await step('a date before 1936 counts from the Berlin Olympics broadcast', async () => {
       await page.click('[data-w=change]'); await page.fill('#wDate', '1920-11-02'); await page.click('#wForm .go'); await page.waitForSelector('#wCount');
       const txt = await resultText(page), shown = +(await page.innerText('#wCount')).replace(/,/g, ''), radius = yearOf(Date.now()) - yearOf(Date.UTC(1936, 7, 1, 12));
-      return /1 August 1936/.test(txt) && shown >= countWithin(radius - 0.01).all && shown <= countWithin(radius + 0.01).all;
+      return /1 August 1936/.test(txt) && shown === countWithin(radius).all;
     });
     await step('share makes a picture and a #b= link', async () => {
       await page.evaluate(() => { window.__shared = null; navigator.share = async (d) => { window.__shared = { text: d.text, url: d.url, files: (d.files || []).map((f) => [f.name, f.type, f.size]) }; }; navigator.canShare = () => true; });
@@ -119,8 +119,11 @@ for (const pname of chosen) {
     const chips = [['Berlin Olympics on TV', events.find((e) => e.id === 'olympics1936').date], ['Moon landing', events.find((e) => e.id === 'apollo11').date]]; const bad = [];
     for (const [label, iso] of chips) {
       await page.getByRole('button', { name: new RegExp(label) }).click(); await page.waitForTimeout(700);
-      const txt = await page.innerText('.stat'); const num = (re) => +((txt.match(re) || [0, '0'])[1]).replace(/,/g, ''), ly = num(/signal is ([\d.]+) light-years/), stars_ = num(/passed ([\d,]+) stars/);
+      const metrics = await page.locator('#summaryToggle strong').allInnerTexts();
+      await page.click('#summaryToggle');
+      const txt = await page.innerText('#signalDetail'); const num = (re) => +((txt.match(re) || [0, '0'])[1]).replace(/,/g, ''), ly = num(/signal is ([\d.]+) light-years/), stars_ = num(/passed ([\d,]+) stars/);
       const sys = +((txt.match(/stars, ([\d,]+) planetary systems/) || [])[1] || '0').replace(/,/g, ''), pl = +((txt.match(/\(([\d,]+) known planets\)/) || [])[1] || '0').replace(/,/g, '');
+      if (+metrics[0] !== ly || +metrics[1].replace(/,/g,'') !== stars_ || +metrics[2].replace(/,/g,'') !== pl) bad.push('Summary and details disagree');
       const years = (Date.now() - Date.parse(iso)) / 86400000 / 365.2425; if (Math.abs(ly - years) > 0.15) bad.push(`${label}: ${ly} ly vs ${years.toFixed(2)}`);
       const lo = countWithin(ly - 0.06), hi = countWithin(ly + 0.06);
       if (!(stars_ >= lo.all - 2 && stars_ <= hi.all + 2)) bad.push(`${label}: ${stars_} stars not in ${lo.all}..${hi.all}`);
@@ -131,7 +134,8 @@ for (const pname of chosen) {
   });
 
   await step('the beamed Beatles song: distance out and the Polaris arrival years follow from the sourced distance range', async () => {
-    const ev = events.find((e) => e.id === 'atu2008'); await page.getByRole('button', { name: /Beatles beamed/ }).click(); await page.waitForTimeout(700); const txt = await page.innerText('.stat');
+    const ev = events.find((e) => e.id === 'atu2008'); await page.getByRole('button', { name: /Beatles beamed/ }).click(); await page.locator('#numReached').filter({ hasText: 'Polaris' }).waitFor();
+    await page.click('#summaryToggle'); const txt = await page.innerText('#signalDetail');
     const ly = +(txt.match(/now ([\d.]+) light-years out/) || [0, 0])[1], a = txt.match(/between (\d{4}) and (\d{4})/), t0 = Date.parse(ev.date) / 86400000 / 365.2425 + 1970;
     const years = (Date.now() - Date.parse(ev.date)) / 86400000 / 365.2425; return a && Math.abs(ly - years) < 0.15 && Math.abs(+a[1] - (t0 + ev.targetDistanceLy[0])) < 1 && Math.abs(+a[2] - (t0 + ev.targetDistanceLy[1])) < 1;
   });
@@ -147,13 +151,13 @@ for (const pname of chosen) {
   await step('Sirius is about 8.6 light-years away and Polaris several hundred (published values)', async () => { const i = await page.evaluate(() => window.__heard.S.name.indexOf('Sirius')), j = await page.evaluate(() => window.__heard.S.name.indexOf('Polaris')); return Math.abs(R[i][C.d50] - 8.6) < 0.1 && R[j][C.d50] > 320 && R[j][C.d50] < 470; });
 
   // ---------- 4. your day: facts, the sourced broadcast of the day, and the picture to share
-  await step('every listed broadcast date shows its own "Sent that day" entry with a source link', async () => {
+  await step('every listed broadcast date shows its own "On this date" entry with a source link', async () => {
     const bad = []; await openPicker(page);
     for (const b of broadcasts) for (const d of b.dates) { const [y, m, dd] = d.split('-').map(Number); await setDay(page, dd, m, y); const txt = await page.evaluate(() => { const o = document.querySelector('#info .onday'); return o ? { t: o.innerText, a: [...o.querySelectorAll('a')].map((a) => a.href + '|' + a.rel) } : null; });
       if (!txt) { bad.push(`${d}: no entry`); continue; } if (!txt.t.includes(b.label)) bad.push(`${d}: shows another entry`); if (!txt.a.length || !txt.a.every((x) => /^https:/.test(x) && /noopener/.test(x))) bad.push(`${d}: bad source link`); }
     if (bad.length) throw new Error(bad.slice(0, 5).join('; ')); return true;
   });
-  await step('dates with no listed broadcast show no "Sent that day" entry', async () => {
+  await step('dates with no listed broadcast show no "On this date" entry', async () => {
     const listed = new Set(broadcasts.flatMap((b) => b.dates)); const bad = [];
     for (const [y, m, d] of [[1977, 3, 3], [1990, 6, 17], [2001, 9, 5], [2015, 1, 22], [1950, 5, 5]]) { if (listed.has(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`)) continue; await setDay(page, d, m, y); if (await page.locator('#info .onday').count()) bad.push(`${y}-${m}-${d}`); }
     if (bad.length) throw new Error('unexpected entry on ' + bad.join(', ')); return true;
@@ -169,7 +173,7 @@ for (const pname of chosen) {
     await setDay(page, 9, 2, 1964); const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#bdShare')]); const f = path.join(OUT, `${pname}-card.png`); await dl.saveAs(f);
     const b = fs.readFileSync(f); const sig = b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a', w = b.readUInt32BE(16), h = b.readUInt32BE(20); return sig && w === 1080 && h === 1440 && b.length > 60000;
   });
-  await step('a future date shows the sky only, with no signal counts', async () => { await openForm(page); await page.selectOption('#dtY', '2090').catch(() => {}); await page.fill('#dtY', '2090'); await page.click('#dtGo'); await page.waitForTimeout(400); const t = await page.innerText('#dtMsg'); return /future/i.test(t); });
+  await step('a future date shows the sky only, with no signal counts', async () => { await openForm(page); await page.fill('#dtY', '2090'); await page.click('#dtGo'); await page.waitForTimeout(400); const t = await page.innerText('#dtMsg'); return /future/i.test(t); });
   await step('a year outside 1900 to 2100 is refused with a message', async () => { await openForm(page); await page.fill('#dtY', '1850'); await page.click('#dtGo'); await page.waitForTimeout(200); return /1900/.test(await page.innerText('#dtMsg')); });
   await step('a day that does not exist (31 February) is refused', async () => { await openForm(page); await page.fill('#dtY', '2000'); await page.selectOption('#dtM', '2'); await page.selectOption('#dtD', '31'); await page.click('#dtGo'); await page.waitForTimeout(200); return /does not exist/i.test(await page.innerText('#dtMsg')); });
 
@@ -212,7 +216,7 @@ for (const pname of chosen) {
 
   // ---------- 5. the race: it moves forward, distance and counts only grow
   await step('the race plays forward and never counts backwards', async () => {
-    if (await page.locator('#info.on').count()) await page.click('#info .close'); if (await page.evaluate(() => document.getElementById('settings').classList.contains('open'))) await page.click('#moreBtn'); await page.click('#raceBtn'); await page.waitForFunction(() => document.getElementById('raceY').textContent.trim() !== '', null, { timeout: 8000 }); const seen = []; for (let k = 0; k < 6; k++) { await page.waitForTimeout(450); seen.push(await page.evaluate(() => ({ y: +document.getElementById('raceY').textContent, s: document.getElementById('raceS').textContent }))); }
+    if (await page.locator('#info.on').count()) await page.click('#info .close'); if (await page.evaluate(() => document.getElementById('settings').classList.contains('open'))) await page.click('#moreBtn'); await page.click('[data-id=olympics1936]'); await page.click('#raceBtn'); await page.waitForFunction(() => document.getElementById('raceY').textContent.trim() !== '', null, { timeout: 8000 }); const seen = []; for (let k = 0; k < 6; k++) { await page.waitForTimeout(450); seen.push(await page.evaluate(() => ({ y: +document.getElementById('raceY').textContent, s: document.getElementById('raceS').textContent }))); }
     const ys = seen.map((x) => x.y), ss = seen.map((x) => +(x.s.match(/([\d,]+) stars passed/) || [0, '0'])[1].replace(/,/g, '')), ds = seen.map((x) => +(x.s.match(/([\d.]+) light-years out/) || [0, '0'])[1]);
     const mono = (a) => a.every((v, i) => i === 0 || v >= a[i - 1]); const coherent = ds.every((d, i) => Math.abs(d - (ys[i] - 1936.6)) < 2.2);
     return mono(ys) && mono(ss) && mono(ds) && ys[ys.length - 1] > ys[0] && coherent;
@@ -314,10 +318,19 @@ for (const pname of chosen) {
   });
   await step('Planets view: solid globes, and flying to a planet brings it to the middle, large, with its card', async () => {
     const { c, q, bad } = await side(); await q.evaluate(() => window.__heard.setView('solar')); await q.waitForTimeout(1500);
+    await q.waitForFunction(() => {
+      const canvas = document.querySelector('#globe');
+      const colors = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
+      return window.__heard.orrery().globes.Earth.uni.uHas.value && new Set(new Uint32Array(colors.data.buffer)).size > 1000;
+    }, null, { timeout: 15000 });
+    await q.selectOption('#destination', 'Earth');
+    await q.click('#earthExplore');
+    await q.waitForSelector('#earthPlay');
+    await q.click('#earthBack');
     const small = await q.evaluate(() => window.__heard.orrery().globes.Saturn.px);
-    await q.evaluate(() => window.__heard.solarFocus('Saturn')); await q.waitForTimeout(3500);
+    await q.selectOption('#destination', 'Saturn'); await q.waitForTimeout(3500);
     const r = await q.evaluate(() => { const H = window.__heard, g = H.orrery().globes.Saturn, v = g.tilt.position.clone().project(H.solar.cam); return { px: g.px, off: Math.hypot(v.x, v.y), title: document.querySelector('#info h3')?.textContent, picked: H.orrery().pick((v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2), mapped: H.orrery().globes.Jupiter.uni.uHas.value }; });
-    await q.evaluate(() => window.__heard.solarFocus(null)); const closed = await q.evaluate(() => !document.getElementById('info').classList.contains('on')); await c.close();
+    await q.selectOption('#destination', ''); const closed = await q.evaluate(() => !document.getElementById('info').classList.contains('on')); await c.close();
     const good = r.px > small * 3 && r.off < 0.15 && r.title === 'Saturn' && r.picked === 'Saturn' && r.mapped === 1 && closed && bad.length === 0;
     if (!good) throw new Error(JSON.stringify({ small, r, closed, bad })); return true;
   });

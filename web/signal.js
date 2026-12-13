@@ -3,16 +3,28 @@ export function dateToYear(date) {
   return y + (date.getTime() - start) / (Date.UTC(y + 1, 0, 1) - start);
 }
 
-// Earth's first real outbound signal: the live TV broadcast of the Berlin Olympics opening, 1 August 1936.
-// Earlier AM radio was mostly reflected or absorbed by the ionosphere, so a date before this counts from here.
+// Use the televised Berlin Olympics opening as a dated reference, not as the first transmission.
 export const FIRST_SIGNAL = Date.UTC(1936, 7, 1, 12);
 export const signalStart = (date) => dateToYear(new Date(Math.max(date.getTime(), FIRST_SIGNAL)));
 
+export function nearestIndex(distances, count = distances.length) {
+  let i = -1;
+  for (let j = 0; j < count; j++) {
+    if (distances[j] > 0 && (i < 0 || distances[j] < distances[i])) i = j;
+  }
+  return i;
+}
+
 export const replyRadius = (sent, year) => Math.max(0, year - sent) / 2;
 
-export async function loadCatalogue() {
+let catalogue;
+export function loadCatalogue() {
+  return catalogue ??= fetchCatalogue().catch((e) => { catalogue = null; throw e; });
+}
+
+async function fetchCatalogue() {
   const [stars, hyg] = await Promise.all(['stars', 'stars-hyg'].map(async (file) => {
-    const response = await fetch('data/' + file + '.json?v=20261208');
+    const response = await fetch('data/' + file + '.json?v=20261212c');
     if (!response.ok) throw Error('Could not load the star catalogue.');
     return response.json();
   }));

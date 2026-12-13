@@ -27,28 +27,70 @@ ok('every magnitude is plausible', badMag === 0, `(${badMag} bad)`);
 ok('almost every star has a name (a few bright HYG stars are unnamed)', noName <= 10, `(${noName} without)`);
 ok('every star has a planets list', badPlanets === 0, `(${badPlanets} bad)`);
 
+// The public credits describe the shipped snapshot. Flag stale figures on a data refresh.
+const credits = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8').split('<div id="sourceList">')[1].split('</div>')[0];
+const comets = J('../web/data/comets.json');
+ok('credits match the size and limits of the catalogue',
+  credits.includes(R.length.toLocaleString('en') + ' entries') && credits.includes(noDist + ' without distance estimates'));
+ok('credits match the comet snapshot', credits.includes(comets.comets.length + ' comets') &&
+  credits.includes(new Date(comets.snapshot).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone:'UTC' })));
+
+// Keep event arrival intervals, hand-checked distances and the merged public catalogue in sync.
+const curated = J('../pipeline/curated_distances.json').stars;
+for (const [name, distance] of Object.entries(curated)) {
+  const star = R.find((r) => r[C.name] === name);
+  ok(name + ' uses its sourced distance interval', !!star && distance.sources.length > 0 &&
+    ['d16','d50','d84'].every((k) => star[C[k]] === Math.round(distance[k] * 1000) / 1000));
+}
+const beam = J('../web/data/events.json').events.find((e) => e.id === 'atu2008');
+ok('Polaris arrival and map use the same interval', beam.targetDistanceLy[0] === curated.Polaris.d16 &&
+  beam.targetDistanceLy[1] === curated.Polaris.d84);
+
+// Independent of the host archive, check the original GCNS parallax column (mas).
+// VizieR J/A+A/649/A6. Apply the same global zero point as pipeline/heard.py.
+const parallaxes = new Map([
+  ['GJ 273', 264.127], ['GJ 411', 392.753], ['Gl 725 B', 283.838],
+  ['GJ 3222', 56.557], ['7 CMa', 48.849], ['VHS J125601.92-125723.9', 47.273],
+]);
+let checked = 0;
 // ---- cross-match with the Exoplanet Archive
 const cell = new Map(); // sky grid for fast matching, 0.5 degree cells
 const key = (ra, dec) => `${Math.floor(ra / 0.5)},${Math.floor((dec + 90) / 0.5)}`;
 R.forEach((r, i) => { const k = key(r[C.ra], r[C.dec]); (cell.get(k) || cell.set(k, []).get(k)).push(i); });
 const sep = (ra1, d1, ra2, d2) => { const a = Math.sin((d1 - d2) * DEG / 2) ** 2 + Math.cos(d1 * DEG) * Math.cos(d2 * DEG) * Math.sin((ra1 - ra2) * DEG / 2) ** 2; return 2 * Math.asin(Math.sqrt(a)) / DEG * 3600; }; // arcseconds
-const COMPLETE_PC = 30; // the catalogue holds every Gaia star out to about 100 light-years (checked below); farther out only the bright stars
-let overclaim = [], pdiff = [], matched = 0, distOk = 0, planetsOk = 0, worst = [], missing = [], hosts = 0;
-// The archive gives positions for 2016 (Gaia), ours are J2000, so a fast-moving star (up to ~10 arcsec a year) can sit 150 arcsec apart; among the stars that close we take the one whose distance fits best.
+const COMPLETE_PC = 30;
+let overclaim = [], pdiff = [], matched = 0, distOk = 0, planetsOk = 0, worst = [], missing = [], hosts = 0, checkedPlanets = 0;
+// Angular separation must choose the component independently of what we are testing.
+// Using the closest distance here can select a binary companion and hide real discrepancies.
+const used = new Set();
 for (const h of exo.rows) {
-  if (h.sy_dist > COMPLETE_PC || h.sy_vmag == null) continue; hosts++; // (hosts with no visual magnitude are brown dwarfs and similar, which Gaia's star catalogue does not carry)
+  if (h.sy_dist > COMPLETE_PC || h.sy_vmag == null) continue; hosts++; // Limit this comparison to hosts with visual magnitudes.
   let best = null; const dB = h.sy_dist * LY_PER_PC;
   for (let dr = -6; dr <= 6; dr++) for (let dd = -6; dd <= 6; dd++) {
-    const k = `${Math.floor(h.ra / 0.5) + dr},${Math.floor((h.dec + 90) / 0.5) + dd}`;
-    for (const i of cell.get(k) || []) { const s = sep(h.ra, h.dec, R[i][C.ra], R[i][C.dec]); if (s < 150) { const e = Math.abs(R[i][C.d50] - dB); if (!best || e < best.e) best = { i, s, e }; } }
+    const k = `${(Math.floor(h.ra / 0.5) + dr + 720) % 720},${Math.floor((h.dec + 90) / 0.5) + dd}`;
+    for (const i of cell.get(k) || []) { const s = sep(h.ra, h.dec, R[i][C.ra], R[i][C.dec]); if (s < 150 && (!best || s < best.s)) best = { i, s }; }
   }
   if (!best) { missing.push(`${h.hostname} (${dB.toFixed(0)} ly, V ${h.sy_vmag})`); continue; } matched++;
   const r = R[best.i], dA = r[C.d50], tol = Math.max(0.03 * dB, 3 * Math.max(Math.abs(h.sy_disterr1), Math.abs(h.sy_disterr2)) * LY_PER_PC);
+  if (parallaxes.has(h.hostname)) {
+    const ly = 1000 * LY_PER_PC / (parallaxes.get(h.hostname) + .017);
+    if (Math.abs(dA - ly) < .001) checked++;
+  }
   if (Math.abs(dA - dB) <= tol) distOk++; else worst.push(`${h.hostname}: ours ${dA.toFixed(2)} vs archive ${dB.toFixed(2)} ly`);
-  if (r[C.planets].length === h.sy_pnum) planetsOk++; else { if (r[C.planets].length > h.sy_pnum) overclaim.push(h.hostname); pdiff.push(`${h.hostname}: ours ${r[C.planets].length} vs archive ${h.sy_pnum}`); }
+  if (used.has(best.i)) throw new Error('two resolved hosts matched the same star: ' + h.hostname);
+  used.add(best.i);
+  // TOI-2267 is unresolved in the catalogue. Compare both components at their common position.
+  const system = exo.rows.filter((x) => x === h || (x.sy_vmag == null && x.sy_dist === h.sy_dist &&
+    x.hostname.replace(/ [A-Z]$/, '') === h.hostname.replace(/ [A-Z]$/, '') && sep(x.ra, x.dec, h.ra, h.dec) < 1));
+  const expected = system.flatMap((x) => x.planets).sort(), actual = [...r[C.planets]].sort();
+  checkedPlanets += expected.length;
+  if (actual.length === expected.length && actual.every((p, i) => p === expected[i])) planetsOk++;
+  else pdiff.push(`${h.hostname}: ours ${actual.join(', ')} vs archive ${expected.join(', ')}`);
+  if (actual.length > h.sy_pnum || actual.some((p) => !expected.includes(p))) overclaim.push(h.hostname);
 }
+ok('disputed archive distances reproduce GCNS parallaxes to .001 ly', checked === parallaxes.size, `(${checked}/${parallaxes.size})`);
 ok(`at least 97% of planet hosts within ${COMPLETE_PC} pc are in our catalogue`, matched / hosts >= 0.97, `(${matched}/${hosts}; missing: ${missing.slice(0, 8).join('; ')})`);
 ok('at least 97% of matched distances agree within 3% (or 3 sigma)', distOk / matched >= 0.97, `(${distOk}/${matched}; off: ${worst.slice(0, 6).join('; ')})`);
-ok("at least 90% of matched planet counts agree with the archive", planetsOk / matched >= 0.9, `(${planetsOk}/${matched}; differ: ${pdiff.join("; ")})`);
+ok(`all matched planet names agree with the archive (${checkedPlanets} planets)`, planetsOk === matched, `(${planetsOk}/${matched}; differ: ${pdiff.join("; ")})`);
 ok('we never list more planets than the archive does', overclaim.length === 0, `(${overclaim.join(', ')})`);
 process.exit(fail ? 1 : 0);

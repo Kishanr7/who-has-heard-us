@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 const require = createRequire((process.env.PW_DIR ? process.env.PW_DIR.replace(/[\\/]*$/, '/') : process.cwd() + '/') + 'x.js');
-const { chromium, webkit } = require('playwright');
+const { chromium, webkit, firefox } = require('playwright');
 const BASE = (process.argv[2] || 'http://localhost:8765').replace(/\/$/, '');
 const OUT = process.argv[3] || path.join(process.cwd(), 'sizes-out');
 fs.mkdirSync(OUT, { recursive: true });
@@ -16,7 +16,9 @@ const engines = process.env.ENGINES ? process.env.ENGINES.split(',') : ['chromiu
 const bad = [];
 let checks = 0;
 for (const en of engines) {
-  const browser = await (en === 'webkit' ? webkit : chromium).launch();
+  const engine = { chromium, webkit, firefox }[en];
+  if (!engine?.launch) throw new Error(`Unknown layout test browser: ${en}`);
+  const browser = await engine.launch();
   for (const [w, h] of SIZES) {
     const touch = w <= 900 || h <= 520;
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch && en === 'chromium', deviceScaleFactor: 1 });
@@ -44,7 +46,8 @@ for (const en of engines) {
       await page.click('#vSpace'); await page.waitForTimeout(600); await check('space');
       await page.click('#vSolar'); await page.waitForTimeout(600); await check('planets'); await page.screenshot({ path: path.join(OUT, `${en}-${w}x${h}-planets.png`) }).catch(() => {});
       await page.click('#vSky'); await page.waitForTimeout(300);
-      await page.click('#eye'); await page.waitForTimeout(1100); await check('controls hidden'); await page.click('#eye');
+      await page.click('#eye'); await page.waitForFunction(() => document.body.classList.contains('ui-hidden') && ['.brand', '#settings', '#events'].every((s) => getComputedStyle(document.querySelector(s)).opacity === '0'));
+      await check('controls hidden'); await page.click('#eye');
     } catch (e) { bad.push(`${tag} ERROR ${e.message.split('\n')[0].slice(0, 120)}`); }
     if (errs.length) bad.push(`${tag} page errors: ${[...new Set(errs)].slice(0, 2).join(' | ')}`);
     await ctx.close();

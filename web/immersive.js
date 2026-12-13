@@ -3,7 +3,7 @@
 // (or H) hides them until shown again, for screenshots. Nothing is removed from the page:
 // faded controls stay in the accessibility tree and Tab still reaches them (and shows them).
 const IDLE_MS = 4000;
-const CHROME = '.brand, .views, .eye, footer > *, .settings, #legend, #solarPanel, .credits';
+const CHROME = '#helpBtn, .brand, .views, .eye, footer > *, .settings, #legend, #solarPanel, .credits';
 const body = document.body;
 const eye = document.getElementById('eye');
 const info = document.getElementById('info');
@@ -17,6 +17,7 @@ const typing = (el) => !!el?.matches?.('input:not([type=checkbox]):not([type=ran
 // never fade while the user is dragging or typing, a panel is open or a control has keyboard focus
 let hovering = false;
 function busy() {
+  if (body.classList.contains('welcome') || body.classList.contains('text-sky') || body.classList.contains('racing') || document.querySelector('dialog[open]')) return true;
   if (hovering || pressed || info.classList.contains('on') || credits.open) return true;
   const a = document.activeElement;
   return !!a && a !== body && (typing(a) || a.matches(':focus-visible'));
@@ -59,6 +60,7 @@ for (const t of ['pointermove', 'wheel', 'touchstart']) addEventListener(t, wake
 
 addEventListener('keydown', (e) => {
   swallowClick = false; wake();
+  if (body.classList.contains('welcome') || body.classList.contains('text-sky')) return;
   if ((e.key === 'h' || e.key === 'H') && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target)) {
     e.preventDefault(); setHidden(!hidden());
   }

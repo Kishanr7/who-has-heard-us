@@ -1,17 +1,27 @@
 name: tests
 
-# Runs only when started from the Actions tab (Run workflow). Run the same suites locally with `node tests/run-all.mjs`.
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   unit:
     name: data and astronomy checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=high
       - run: node tests/run-all.mjs --unit
 
   browsers:
@@ -24,19 +34,19 @@ jobs:
       fail-fast: false
       matrix:   # split into small jobs that run side by side: the runners draw with software WebGL and are several times slower than a laptop, so one long job took most of an hour
         include:
-          - { name: "chromium: place and time", engine: chromium, suites: "geo", profiles: "desktop" }
+          - { name: "chromium: place and time", engine: chromium, suites: "welcome,geo", profiles: "desktop" }
           - { name: "chromium: journeys, desktop", engine: chromium, suites: "uat", profiles: "desktop" }
           - { name: "chromium: journeys, phone", engine: chromium, suites: "uat", profiles: "pixel7" }
           - { name: "chromium: screens, phones", engine: chromium, suites: "ui", profiles: "desktop", only: "pixel7-chrome,galaxy-s9-chrome,phone-landscape" }
           - { name: "chromium: screens, desktops", engine: chromium, suites: "ui", profiles: "desktop", only: "windows-chrome,laptop-chrome-1280" }
-          - { name: "webkit: journeys", engine: webkit, suites: "uat", profiles: "webkitDesktop,iphone13" }
+          - { name: "webkit: journeys", engine: webkit, suites: "welcome,uat", profiles: "webkitDesktop,iphone13" }
           - { name: "webkit: screens", engine: webkit, suites: "ui", profiles: "webkitDesktop", only: "iphone13-safari,iphone-se-safari,ipad-safari,mac-safari" }
-          - { name: "firefox", engine: firefox, suites: "uat,ui", profiles: "firefoxDesktop", only: "windows-firefox" }
+          - { name: "firefox", engine: firefox, suites: "welcome,uat,ui", profiles: "firefoxDesktop", only: "windows-firefox" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
-      - run: npm install --no-save playwright@1.61.1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps ${{ matrix.engine }}
       - id: gl
         if: matrix.engine == 'firefox'
@@ -47,6 +57,7 @@ jobs:
       - if: matrix.engine != 'firefox' || steps.gl.outputs.webgl == 'true'
         run: node tests/run-all.mjs
         env:
+          ENGINES: ${{ matrix.engine }}
           SUITES: ${{ matrix.suites }}
           PROFILES: ${{ matrix.profiles }}
           ONLY: ${{ matrix.only }}

@@ -13,14 +13,21 @@ const stars = read('stars.json'), starsHyg = read('stars-hyg.json');
 const C = Object.fromEntries(stars.cols.map((n, i) => [n, i]));
 starsHyg.rows.forEach((row, i) => { if (row) starsHyg.cols.forEach((n, j) => { if (row[j] != null) stars.rows[i][C[n]] = row[j]; }); });
 const far = stars.rows.filter((r) => r[C.d50] != null).map((r) => r[C.d84] ?? r[C.d50]);
-const fullCount = (radius) => far.filter((d) => d <= radius).length;
 
-// Counts agree with the catalogue (index distances are rounded to 0.01 light-year, so test away from exact edges).
-for (const radius of [0, 3, 4.3, 10, 25.05, 40.123, 63.5, 88.9, 90.4, 120, 149.9]) {
-  const exact = fullCount(radius), near = [fullCount(radius - 0.006), fullCount(radius + 0.006)];
-  const got = countPassed(index, radius);
-  assert.ok(got >= near[0] && got <= near[1], `radius ${radius}: index says ${got}, catalogue ${exact}`);
+
+// Compare every far edge, then sweep all birthday dates at a fixed instant.
+const farSorted = far.filter((value) => value <= index.maxLy).sort((a,b) => a-b);
+assert.deepEqual(Array.from(index.far), farSorted);
+assert.throws(() => mergeIndex({...base, unitsPerLy: 100}, hyg));
+const instant = new Date('2026-12-12T12:00:00Z');
+let reached = 0, datesChecked = 0;
+for (let t = +instant; t >= FIRST_SIGNAL; t -= 86400000) {
+  const radius = dateToYear(instant) - dateToYear(new Date(t));
+  while (farSorted[reached] <= radius) reached++;
+  assert.equal(countPassed(index, radius), reached);
+  datesChecked++;
 }
+assert.equal(datesChecked, 33006);
 assert.throws(() => countPassed(index, index.maxLy + 1), /only reaches/);
 
 // Every named star in the index is a real catalogue row with the same distances.
@@ -47,15 +54,24 @@ assert.ok(Math.abs(r.radius - (dateToYear(now) - dateToYear(birth))) < 1e-9);
 assert.equal(r.passed, countPassed(index, r.radius));
 assert.ok(r.passed > 300 && r.passed < 1000, 'a 36-light-year signal has passed several hundred stars');
 assert.equal(r.before1936, false);
-// Before 1936, the count starts at the first TV broadcast.
+// Before 1936, the count starts at the Berlin Olympics broadcast.
 const old = birthdayResult(index, new Date('1920-11-02T12:00:00Z'), now);
 assert.equal(old.before1936, true);
 assert.ok(Math.abs(old.radius - (dateToYear(now) - dateToYear(new Date(FIRST_SIGNAL)))) < 1e-9);
 // A very recent date has not reached any star yet.
 const baby = birthdayResult(index, new Date('2025-06-01T12:00:00Z'), now);
 assert.equal(baby.passed, 0);
-assert.match(shareSentence(baby), /^My birthday signal reaches (Toliman|Rigil Kentaurus) in \d+ years$/);
-assert.equal(shareSentence(birthdayResult(index, new Date(Date.UTC(2026, 11, 12, 12) - vega.d50 * 365.25 * 86400000), now)), 'My birthday signal is passing Vega right now');
+assert.equal(index.nearest.name, 'Proxima Centauri');
+assert.equal(index.nearest.d50, 4.246);
+assert.equal(index.named.find(s => s.name === 'Toliman').d50, 4.365);
+assert.equal(birthdayResult(index, new Date('2022-09-18T12:00:00Z'), now).passed, 0);
+assert.equal(birthdayResult(index, new Date('1938-09-08T12:00:00Z'), now).passed, 6617);
+assert.match(shareSentence(baby), /will reach Proxima Centauri/);
+assert.equal(passingStar({named:[vega]}, vega.d16 - 0.001).state, 'nearing');
+assert.equal(passingStar({named:[vega]}, vega.d84 + 0.001).state, 'passed');
+assert.equal(shareSentence({ ...r, passing: p }), 'My birthday signal may be passing Vega now');
+assert.equal(readBirthdayHash('#y=2099', now), null);
+assert.ok(readBirthdayHash('#y=2026', now));
 
 // The link carries the birth year by default (#y=, read as 1 July) and the exact date only when asked (#b=).
 assert.equal(birthdayHash('1990-05-17'), '#y=1990');
@@ -74,4 +90,4 @@ assert.throws(() => birthdayHash('17/05/1990', { exact: true }));
 // The year-only result is the 1 July result.
 assert.equal(birthdayResult(index, new Date(readBirthdayHash('#y=1990').ymd + 'T12:00:00Z'), now).passed, birthdayResult(index, new Date('1990-07-01T12:00:00Z'), now).passed);
 assert.ok(validYmd('1936-08-01') && !validYmd('2023-13-01'));
-console.log(`Birthday index checks passed (${index.far.length} distances, ${index.named.length} named stars, ${known.length} well known)`);
+console.log(`Birthday index checks passed (${datesChecked} dates, ${index.far.length} distances, ${index.named.length} named stars, ${known.length} well known)`);
