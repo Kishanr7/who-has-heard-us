@@ -1,7 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software" class="m-enter">
 <head>
 <meta charset="utf-8">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Who Has Heard Us? · Trace your birthday signal</title>
 <meta name="description" content="An interactive map of the real night sky: which stars Earth's broadcasts have reached so far, from the 1936 Olympics to your birthday, with measured distances and their uncertainties.">
@@ -345,7 +347,7 @@
   #textSky li { margin: 4px 0; }
 
 </style>
-<link rel="stylesheet" href="atlas.css?v=20261214a">
+<link rel="stylesheet" href="atlas.css?v=20261214b">
 <script type="importmap">
 { "imports": {
   "./app.js": "./app.js?v=20261213e",
@@ -356,7 +358,7 @@
   "./earth-view.js": "./earth-view.js?v=20261214a",
   "./onboarding.js": "./onboarding.js?v=20261213e",
   "./signal.js": "./signal.js?v=20261214a",
-  "./start.js": "./start.js?v=20261213d",
+  "./start.js": "./start.js?v=20261214a",
   "./street-view.js": "./street-view.js?v=20261214c",
   "./text-sky.js": "./text-sky.js?v=20261213d",
   "three": "./vendor/three@0.160.0/three.module.min.js",
@@ -438,55 +440,81 @@
 <div id="eyepiece" hidden><div id="eyeCap" class="glass"></div></div>
 <div id="labels"></div>
 <div class="hint" id="hint">Loading the star catalogue…</div>
-<section id="welcome" aria-label="Your birthday signal">
-  <div class="orbit" aria-hidden="true">
-    <div class="dawn"><div class="waves"><i></i><i></i><i></i><i></i></div></div>
-  </div>
-  <div class="atlas-nav">
-    <div class="atlas-name">
-      <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="4" fill="currentColor" stroke="none"/><path d="M14 14a11.3 11.3 0 0 0 0 16m16 0a11.3 11.3 0 0 0 0-16M9 9a18.4 18.4 0 0 0 0 26m26 0a18.4 18.4 0 0 0 0-26"/></svg>
-      Who Has Heard Us?
-    </div>
-    <nav aria-label="Explore">
-      <button data-w="about">About</button>
-      <button data-w="ping"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>Daily Ping</button>
-      <button data-w="skip" class="rim">Explore the sky <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></button>
-    </nav>
-  </div>
-  <div id="wAsk">
-    <div class="eyebrow"><i></i>Your birthday in space</div>
-    <h1>How far has your<br><em>signal</em> travelled?</h1>
-    <p class="hook">Imagine a radio signal leaving Earth on the day you were born. Travelling at the speed of light, which stars could it reach by today?</p>
-    <form id="wForm" novalidate>
-      <label for="wDate">Your birth date</label>
-      <div class="date-row">
-        <div class="date-field">
-          <input type="date" id="wDate" min="1900-01-01" required autocomplete="bday" aria-describedby="wError">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
+<main>
+<section id="welcome" class="hero" data-enter aria-label="Your birthday signal">
+  <div class="wrap">
+    <div class="hero-text">
+      <div class="orbit" aria-hidden="true"></div>
+      <a class="skip-date" href="#wDate">Skip to birth date</a>
+      <div class="atlas-nav">
+        <div class="atlas-name">
+          <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="4" fill="currentColor" stroke="none"/><path d="M14 14a11.3 11.3 0 0 0 0 16m16 0a11.3 11.3 0 0 0 0-16M9 9a18.4 18.4 0 0 0 0 26m26 0a18.4 18.4 0 0 0 0-26"/></svg>
+          Who Has Heard Us?
         </div>
-        <button type="submit" class="go">Trace my signal <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+        <nav aria-label="Explore">
+          <button data-w="about">About</button>
+          <button data-w="ping"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>Daily Ping</button>
+          <button data-w="skip" class="rim">Explore the sky <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></button>
+        </nav>
       </div>
-      <p id="wError" role="alert"></p>
-      <div class="date-meta">
-        <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>Your date stays on this device</span>
-        <button type="button" id="wLocate" title="Use your location for the sky map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10q0 5-8 12-8-7-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>Add location</button>
-        <button type="button" data-forget-place hidden>Forget my location</button>
+      <div id="wAsk" data-moment="word-highlight">
+        <h1 class="mo-wh__text">How far has your <br><em>signal</em> travelled?</h1>
+        <p class="hook hero__lead">If a radio signal left Earth on your birthday, which stars could it have reached by now?</p>
+        <form id="wForm" novalidate>
+          <label for="wDate">Your birth date</label>
+          <div class="date-row">
+            <div class="date-field">
+              <input type="date" id="wDate" min="1900-01-01" required autocomplete="bday" aria-describedby="wError">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
+            </div>
+            <button type="submit" class="go">Trace my signal <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+          </div>
+          <p id="wError" role="alert"></p>
+          <div class="date-meta">
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>Your date stays on this device</span>
+            <button type="button" id="wLocate" title="Use your location for the sky map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10q0 5-8 12-8-7-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>Add location</button>
+            <button type="button" data-forget-place hidden>Forget my location</button>
+          </div>
+          <span id="wPlaceMsg" role="status"></span>
+        </form>
       </div>
-      <span id="wPlaceMsg" role="status"></span>
-    </form>
+      <div id="wResult" hidden aria-live="polite"></div>
+      <button type="button" id="orbitEarth" class="hero__art" data-earth aria-label="Orbit Earth">
+        <span class="planet" aria-hidden="true">
+          <img src="assets/apollo-earth.jpg" srcset="assets/apollo-earth-small.jpg 780w, assets/apollo-earth.jpg 1400w"
+               sizes="(max-width: 720px) min(103vw, 58vh), (max-width: 950px) and (orientation: portrait) 81vw, min(49vw, 76vh)"
+               width="1400" height="1401" fetchpriority="high" alt="">
+        </span>
+        <span class="waves" aria-hidden="true">
+          <svg viewBox="-100 -100 200 200">
+            <circle r="20"/><circle r="42"/><circle r="68"/><circle r="99"/>
+          </svg>
+        </span>
+        <span class="orbit-link">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+          Orbit Earth
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+        </span>
+      </button>
+    </div>
+    <div class="archive" role="group" aria-label="Famous transmissions">
+      <span class="eyebrow">Or trace a broadcast</span>
+      <button data-w="event" data-event="olympics1936">
+        <span class="broadcast-photo"><img src="assets/berlin-owens.jpg" width="260" height="366" alt=""></span>
+        <span><time>1936</time>Berlin Olympics</span>
+      </button>
+      <button data-w="event" data-event="apollo11">
+        <span class="broadcast-photo"><img src="assets/apollo-aldrin.jpg" width="290" height="292" alt=""></span>
+        <span><time>1969</time>Moon landing</span>
+      </button>
+      <button data-w="event" data-event="atu2008">
+        <span class="broadcast-photo"><img src="assets/madrid-dish.jpg" width="300" height="199" alt=""></span>
+        <span><time>2008</time>The Beatles to Polaris</span>
+      </button>
+    </div>
   </div>
-  <div id="wResult" hidden aria-live="polite"></div>
-  <div class="archive" aria-label="Famous transmissions">
-    <span class="eyebrow">Or trace a broadcast</span>
-    <button data-w="event" data-event="olympics1936"><span>1936</span>Berlin Olympics</button>
-    <button data-w="event" data-event="apollo11"><span>1969</span>Moon landing</button>
-    <button data-w="event" data-event="atu2008"><span>2008</span>The Beatles to Polaris</button>
-  </div>
-  <button type="button" id="orbitEarth" data-earth>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
-    Orbit Earth <span aria-hidden="true">↗</span>
-  </button>
 </section>
+</main>
 
 <header>
   <div class="brand glass">
@@ -607,6 +635,11 @@
   <p><b>Milky Way</b> · Summed and smoothed light from a sample of 35.6 million faint Gaia DR3 stars, scaled to estimate the full glow. Constellation lines and names come from <a target="_blank" rel="noopener noreferrer" href="https://github.com/ofrohn/d3-celestial">d3-celestial</a> © 2015 Olaf Frohn, <a target="_blank" rel="noopener noreferrer" href="d3-celestial-LICENSE.txt">BSD 3-Clause</a>.</p>
   <p><b>Star images</b> · <a target="_blank" rel="noopener noreferrer" href="https://www.eso.org/public/images/eso2003a/">Betelgeuse</a> by ESO/M. Montargès et al., <a target="_blank" rel="noopener noreferrer" href="https://www.eso.org/public/images/eso1726a/">Antares</a> by ESO/K. Ohnaka and <a target="_blank" rel="noopener noreferrer" href="https://www.eso.org/public/images/eso2412b/">R Doradus</a> by ALMA (ESO/NAOJ/NRAO)/W. Vlemmings et al. Cropped and reduced, <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
 
+  <h3>Cover photography</h3>
+  <p><a href="https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17.jpg">Earth</a> by NASA’s Apollo 17 crew.
+    <a href="https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_183-R96374,_Berlin,_Olympiade,_Jesse_Owens_beim_Weitsprung.jpg">Jesse Owens</a> by Bundesarchiv, Bild 183-R96374 (<a href="https://creativecommons.org/licenses/by-sa/3.0/de/">CC BY-SA 3.0 DE</a>).
+    <a href="https://commons.wikimedia.org/wiki/File:Aldrin_Apollo_11_original.jpg">Buzz Aldrin</a> by Neil Armstrong, NASA.
+    <a href="https://commons.wikimedia.org/wiki/File:Madrid_Deep_Space_Network_Complex.jpg">Madrid Deep Space Network</a> by Hector Blanco de Frutos (<a href="https://creativecommons.org/licenses/by/2.5/">CC BY 2.5</a>). Photographs resized and framed for this screen.</p>
   <h3>Orbit Earth</h3>
   <p><b>Day, clouds and night</b> · NASA Earth Observatory’s <a target="_blank" rel="noopener noreferrer" href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/">July 2004 Blue Marble</a> by Reto Stöckli, <a target="_blank" rel="noopener noreferrer" href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/">cloud imagery</a> and <a target="_blank" rel="noopener noreferrer" href="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/">Black Marble 2016</a> by Joshua Stevens, with Suomi NPP VIIRS data from Miguel Román, NASA GSFC. Images are reduced for the web. Sunlight changes with the selected time. Clouds and city lights are fixed.</p>
   <p><b>Satellite zoom</b> · <a target="_blank" rel="noopener noreferrer" href="https://cloudless.eox.at/">EOxCloudless</a> by <a target="_blank" rel="noopener noreferrer" href="https://eox.at/">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2025) · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. We project the daylight mosaic onto the globe. The 10 m source resolution describes pixel size. Accuracy varies by location.</p>

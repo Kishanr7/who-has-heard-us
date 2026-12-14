@@ -40,6 +40,10 @@ export function startWelcome(b) {
   $('wForm').addEventListener('submit', (e) => { e.preventDefault(); submit(input.value); });
   $('wLocate').addEventListener('click', locate);
   $('welcome').addEventListener('click', onClick);
+  // Keep the question readable and the form usable even if the optional entrance fails.
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    import('./assets/moments/moments.js').catch(() => {});
+  }
   loadIndex().catch(() => {}); // Warm the cache while the visitor types.
   reopen(b);
   if (location.hash === '#ping') openPing();
