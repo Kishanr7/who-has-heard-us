@@ -19,12 +19,39 @@ function library() {
     loading = Promise.all([
       asset('css','uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK'),
       asset('js','nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL'),
-    ]).then(() => window.maplibregl).catch(err => { loading = null; throw err; });
+    ]).then(() => {
+      window.maplibregl.addProtocol('heard-dem', terrainTile);
+      return window.maplibregl;
+    }).catch(err => { loading = null; throw err; });
   }
   return loading;
 }
 
 const demMaxZoom = 12;
+const demSize = 512;
+let seaLevel;
+async function terrainTile({ url }, { signal }) {
+  // At our capped zooms Mapterhorn omits open-ocean tiles. Give MapLibre
+  // actual ground to sample instead of waiting for an absent tile or parent.
+  const response = await fetch('https://tiles.mapterhorn.com' + new URL(url).pathname, {
+    signal: AbortSignal.any?.([signal, AbortSignal.timeout(12000)]) ?? signal,
+  });
+  if (response.status === 404) {
+    if (!seaLevel) {
+      seaLevel = document.createElement('canvas');
+      seaLevel.width = seaLevel.height = demSize;
+      const ctx = seaLevel.getContext('2d');
+      ctx.fillStyle = '#800000'; // Terrarium: 128 * 256 + 0 + 0 / 256 - 32768 = 0 m.
+      ctx.fillRect(0, 0, demSize, demSize);
+    }
+    // Each tile needs its own bitmap because MapLibre transfers it to a worker.
+    return { data: await createImageBitmap(seaLevel) };
+  }
+  if (!response.ok) throw Error('Terrain tile HTTP ' + response.status);
+  return { data: await response.arrayBuffer(), cacheControl: response.headers.get('Cache-Control'),
+    expires: response.headers.get('Expires') };
+}
+
 const vector = layer => ({ source: 'streets', 'source-layer': layer });
 const ramp = (...stops) => ['interpolate',['linear'],['zoom'],...stops];
 const height = ['coalesce',['get','render_height'],5];
@@ -36,8 +63,8 @@ function streetStyle() {
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
       streets: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
-      dem: { type: 'raster-dem', tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
-        encoding: 'terrarium', tileSize: 512, maxzoom: demMaxZoom },
+      dem: { type: 'raster-dem', tiles: ['heard-dem://mapterhorn/{z}/{x}/{y}.webp'],
+        encoding: 'terrarium', tileSize: demSize, maxzoom: demMaxZoom },
       photo: { type: 'raster', tileSize: 256, maxzoom: 14,
         tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg'] },
     },
@@ -263,6 +290,7 @@ export function openStreets(view, entryZoom, reduced, back) {
     });
     map.on('error', e => {
       failures.add(e.sourceId || 'style');
+      if (e.sourceId === 'dem') readout();
       describe();
     });
     map.on('idle', () => {

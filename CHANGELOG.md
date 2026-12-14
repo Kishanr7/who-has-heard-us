@@ -5,6 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Fixed
+- Missing offshore terrain tiles now render at sea level in 3D streets. Nearby land keeps its elevation readout and zoom, and connection or server errors still show a terrain warning.
 - In 3D streets, switching from low to high ground could send the first zoom kilometres away. The camera now checks the ground height before tilting and adjusts when more detailed terrain arrives.
 
 ## [0.43.0] - 2026-12-14
