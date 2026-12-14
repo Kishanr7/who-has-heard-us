@@ -17,7 +17,8 @@ export function nearestIndex(distances, count = distances.length) {
 
 export const replyRadius = (sent, year) => Math.max(0, year - sent) / 2;
 
-let catalogue;
+let catalogue, loaded;
+export const currentCatalogue = () => loaded;
 export function loadCatalogue() {
   return catalogue ??= fetchCatalogue().catch((e) => { catalogue = null; throw e; });
 }
@@ -32,5 +33,6 @@ async function fetchCatalogue() {
   hyg.rows.forEach((row, i) => {
     if (row) hyg.cols.forEach((name, j) => { if (row[j] != null) stars.rows[i][columns[name]] = row[j]; });
   });
-  return { columns, rows: stars.rows, types: stars.types };
+  loaded = { columns, rows: stars.rows, types: stars.types };
+  return loaded;
 }

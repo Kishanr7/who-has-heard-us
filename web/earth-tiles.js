@@ -50,7 +50,9 @@ function patch({ z, x, y }, image) {
 export function satelliteLayer(scene, redraw, report, reduced) {
   const cache = new Map(), pending = new Map(), failed = new Set(), fading = new Set();
   const frustum = new THREE.Frustum(), matrix = new THREE.Matrix4();
-  let wanted = new Map(), timer, disposed = false, settled = false;
+  let wanted = new Map(), timer, retryTimer, disposed = false, settled = false;
+  let badSets = 0, errors = 0, counted = false;
+  const disconnected = () => navigator.onLine === false;
 
   function release(mesh) {
     scene.remove(mesh);
@@ -66,12 +68,16 @@ export function satelliteLayer(scene, redraw, report, reduced) {
       if (cache.has(key)) loaded++;
       if (failed.has(key)) missing++;
     }
-    if (!loaded && missing >= Math.min(concurrency, wanted.size)) {
-      cancel(); wanted.clear();
-      report('offline');
-      return;
-    }
+    // A pan, a cancelled fetch or an undecodable image says nothing about connectivity.
+    // Judge a settled set once, after all requests have had a chance to succeed.
     const finished = loaded + missing === wanted.size;
+    if (loaded) badSets = 0;
+    if (finished && !counted) {
+      counted = true;
+      if (!loaded) badSets = errors >= Math.min(concurrency, wanted.size) ? badSets + 1 : 0;
+    }
+    if ((finished && missing || disconnected()) && !retryTimer) retryTimer = setTimeout(retry, 20000);
+    if (disconnected() || badSets >= 2) { report('offline'); return; }
     report(finished ? (missing ? 'partial' : 'ready') : 'loading');
     if (finished && !missing && !fading.size) {
       for (const [key, mesh] of cache) mesh.visible = wanted.has(key);
@@ -82,13 +88,15 @@ export function satelliteLayer(scene, redraw, report, reduced) {
     const controller = new AbortController();
     pending.set(key, controller);
     const timeout = setTimeout(() => controller.abort(), 12000);
-    let url;
+    let url, fetching = true;
     try {
       const response = await fetch(endpoint + key + '.jpg', {
         signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer',
       });
       if (!response.ok) throw Error('Tile unavailable');
-      url = URL.createObjectURL(await response.blob());
+      const blob = await response.blob();
+      fetching = false;
+      url = URL.createObjectURL(blob);
       const image = new Image();
       image.src = url;
       await image.decode();
@@ -104,8 +112,11 @@ export function satelliteLayer(scene, redraw, report, reduced) {
         cache.delete(oldest);
       }
       redraw();
-    } catch {
-      if (!disposed && wanted.has(key) && pending.get(key) === controller) failed.add(key);
+    } catch (error) {
+      if (!disposed && wanted.has(key) && pending.get(key) === controller) {
+        failed.add(key);
+        if (fetching && !controller.signal.aborted && error.name !== 'AbortError') errors++;
+      }
     } finally {
       clearTimeout(timeout);
       if (url) URL.revokeObjectURL(url);
@@ -114,13 +125,28 @@ export function satelliteLayer(scene, redraw, report, reduced) {
     }
   }
   function pump() {
-    if (!settled) return;
+    if (!settled || disconnected()) return;
     for (const [key, tile] of wanted) {
       if (pending.size >= concurrency) break;
       if (!cache.has(key) && !pending.has(key) && !failed.has(key)) download(tile);
     }
   }
+  function resetSet() {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    failed.clear();
+    counted = false;
+    errors = 0;
+  }
+  function retry() {
+    if (disposed || !wanted.size || (!retryTimer && !failed.size && !disconnected())) return;
+    resetSet();
+    status();
+    pump();
+  }
   function cancel() {
+    resetSet();
+    badSets = 0;
     clearTimeout(timer);
     for (const request of pending.values()) request.abort();
     pending.clear();
@@ -140,7 +166,7 @@ export function satelliteLayer(scene, redraw, report, reduced) {
     if (sameCoverage) return;
     clearTimeout(timer);
     settled = false;
-    for (const key of failed) if (!wanted.has(key)) failed.delete(key);
+    resetSet();
     for (const [key, request] of pending) if (!wanted.has(key)) {
       request.abort();
       pending.delete(key);
@@ -156,7 +182,7 @@ export function satelliteLayer(scene, redraw, report, reduced) {
     timer = setTimeout(() => { settled = true; pump(); }, 150);
   }
   return {
-    update,
+    update, retry,
     animate(dt) {
       if (!fading.size) return;
       for (const mesh of fading) {
@@ -167,7 +193,7 @@ export function satelliteLayer(scene, redraw, report, reduced) {
       redraw();
     },
     hide() {
-      cancel(); wanted.clear(); failed.clear();
+      cancel(); wanted.clear();
       for (const mesh of cache.values()) mesh.visible = false;
     },
     dispose() {

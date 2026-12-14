@@ -1,9 +1,9 @@
 // Camera orbits an Earth-fixed coordinate frame. Sun and stellar hour angles follow the selected UTC time.
 import * as THREE from 'three';
-import { navigation } from './earth-nav.js';
+import { navigation, streetZoom, globeHeight } from './earth-nav.js';
 import { satelliteLayer } from './earth-tiles.js';
 import { openStreets } from './street-view.js';
-import { loadCatalogue } from './signal.js';
+import { currentCatalogue } from './signal.js';
 import { julianDate } from './astro.js';
 import { gmstDeg, subSolarPoint } from './solar.js';
 import { makeEarth, vectorAt } from './earth.js';
@@ -50,11 +50,20 @@ function starField() {
 }
 
 async function backgroundStars() {
-  if (window.heardBoot.slow && !document.body.dataset.skyReady) {
-    const { loadIndex } = await import('./start.js');
-    return (await loadIndex()).named;
+  const catalogue = currentCatalogue();
+  if (!catalogue) {
+    // Keep the two source licences separate, just like the full catalogue.
+    const [base, hyg] = await Promise.all(['bright-stars', 'bright-stars-hyg'].map(async name => {
+      const response = await fetch('data/' + name + '.json');
+      if (!response.ok) throw Error('Star field unavailable');
+      return response.json();
+    }));
+    return base.map((row, i) => {
+      const h = hyg[i];
+      return { ra: h?.[0] ?? row[0], dec: h?.[1] ?? row[1], mag: h?.[2] ?? row[2] };
+    });
   }
-  const { rows, columns: c } = await loadCatalogue();
+  const { rows, columns: c } = catalogue;
   const sky = [];
   for (const row of rows) {
     const mag = row[c.mag] ?? (row[c.g] == null ? Infinity : row[c.g] + .4);
@@ -79,7 +88,7 @@ export function viewEarth() {
   let dirty = true, start = null, intro = !reduced, distance, approach, request;
   const slider = $('earthMinute'), play = $('earthPlay'), tools = $('earthTools'), status = $('earthLoading');
   const listeners = new AbortController();
-  const listen = (target, type, fn) => target.addEventListener(type, fn, { signal: listeners.signal });
+  const listen = (target, type, fn) => target.addEventListener(type, fn, { signal: listeners.signal, passive: false });
 
   function stop() {
     playing = false;
@@ -128,7 +137,7 @@ export function viewEarth() {
   const view = { lat: 0, lon: 0, h: 1 };
   let changed = true, detail = false, offline = false;
   let leaveStreets, returnFocus;
-  const nav = navigation(canvas, camera, view, listen, () => { changed = true; intro = false; }, reduced, enterStreets);
+  const nav = navigation(canvas, camera, view, listen, () => { changed = true; intro = false; }, reduced, enterStreets, () => layer.retry());
   const streetButtons = dialog.querySelectorAll('[data-streets]');
   for (const button of streetButtons) listen(button,'click',enterStreets);
   function enterStreets() {
@@ -136,19 +145,27 @@ export function viewEarth() {
     returnFocus = document.activeElement;
     intro = false;
     stop();
+    clearTimeout(announcement);
+    const zoom = streetZoom(view, camera.fov, canvas.clientHeight);
     nav.suspend();
+    offline = false;
+    nav.offline(false);
     layer.hide();
     cancelAnimationFrame(request);
     dialog.setAttribute('data-street','');
-    leaveStreets = openStreets(view, reduced, returnFromStreets);
+    leaveStreets = openStreets(view, zoom, reduced, returnFromStreets);
   }
   function returnFromStreets() {
     const center = leaveStreets();
     leaveStreets = null;
     dialog.removeAttribute('data-street');
-    if (center) { view.lat = center.lat; view.lon = center.lng; }
+    if (center) {
+      view.lat = center.lat; view.lon = center.lng;
+      view.h = globeHeight(center.lat, center.zoom, camera.fov, canvas.clientHeight);
+    }
     fit();
-    returnFocus?.focus({ preventScroll: true });
+    place();
+    (returnFocus?.getClientRects().length ? returnFocus : canvas).focus({ preventScroll: true });
     previous = 0;
     request = requestAnimationFrame(draw);
   }
@@ -157,20 +174,21 @@ export function viewEarth() {
   });
   const resolution = $('earthResolution');
   const layer = satelliteLayer(scene, () => { dirty = true; }, state => {
-    if (state === 'offline') {
-      offline = true;
-      layer.hide();
-      nav.offline(true);
-      changed = true;
+    if (offline !== (state === 'offline')) {
+      offline = state === 'offline';
+      nav.offline(offline);
+      nav.buttons();
     }
     const text = {
       loading: 'Loading satellite imagery…',
       ready: 'Daylight mosaic · Sentinel-2, 2025 · 10 m source imagery',
       partial: 'Some tiles unavailable · Lower resolution in places',
-      offline: 'Satellite tiles unavailable · Showing NASA overview',
+      offline: 'Satellite tiles unavailable · Zoom in to retry',
     }[state];
     if (resolution.textContent !== text) resolution.textContent = text;
   }, reduced);
+  listen(window, 'online', layer.retry);
+  listen(window, 'offline', layer.retry);
   function fit() {
     if (leaveStreets) return;
     const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
@@ -190,7 +208,17 @@ export function viewEarth() {
   const finalLon = (lonDeg + 72 + 540) % 360 - 180;
   const latitude = 19 + latDeg * .26;
   view.lat = latitude; view.lon = finalLon;
+  let lastAltitude, announcement, lastSpoken = -Infinity;
+  const altitude = h => '~' + (h * 6371).toLocaleString('en', { maximumFractionDigits: h < .002 ? 1 : 0 }) + ' km up';
   function place() {
+    if (!intro && lastAltitude != null && lastAltitude !== view.h) {
+      clearTimeout(announcement);
+      announcement = setTimeout(() => {
+        $('earthZoomLive').textContent = 'About ' + altitude(view.h).slice(1);
+        lastSpoken = performance.now();
+      }, Math.max(300, 1000 - (performance.now() - lastSpoken)));
+    }
+    lastAltitude = view.h;
     vectorAt(view.lat, view.lon, camera.position).multiplyScalar(1 + view.h);
     camera.lookAt(0,0,0);
     nav.buttons();
@@ -212,8 +240,8 @@ export function viewEarth() {
     }
     if (detail) {
       const angle = (d, a, b) => Math.abs(d).toFixed(5) + '°' + (d < 0 ? b : a);
-      $('earthCoords').textContent = angle(view.lat,'N','S') + '  ' + angle(view.lon,'E','W');
-      if (!offline) layer.update(camera, Math.min(canvas.height, canvas.clientHeight * 1.35));
+      $('earthCoords').textContent = angle(view.lat,'N','S') + '  ' + angle(view.lon,'E','W') + ' · ' + altitude(view.h);
+      layer.update(camera, Math.min(canvas.height, canvas.clientHeight * 1.35));
     }
     changed = false;
     dirty = true;
@@ -261,6 +289,8 @@ export function viewEarth() {
   }).catch(() => { /* Earth is usable without background stars. */ });
   function destroy() {
     disposed = true;
+    clearTimeout(announcement);
+    $('earthZoomLive').textContent = '';
     leaveStreets?.();
     dialog.removeAttribute('data-street');
     cancelAnimationFrame(request);

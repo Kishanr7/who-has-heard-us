@@ -1,4 +1,6 @@
 // Only load the web map after the visitor enters street mode. No API keys or geolocation.
+import { wheelGap, wheelPixels, wheelThreshold } from './earth-nav.js';
+
 const $ = id => document.getElementById(id);
 const libraryPath = './vendor/maplibre-gl@5.24.1/maplibre-gl.';
 let loading;
@@ -70,11 +72,12 @@ function streetStyle() {
   };
 }
 
-export function openStreets(view, reduced, back) {
+export function openStreets(view, entryZoom, reduced, back) {
+  const opened = performance.now();
   const shell = $('streetView'), host = $('streetHost'), select = $('streetPlace');
   const output = $('streetStatus'), point = $('streetPoint');
   const places = {
-    origin: { center: [view.lon,view.lat], zoom: 15.7, bearing: 0, pitch: 58 },
+    origin: { center: [view.lon,view.lat], zoom: entryZoom, bearing: 0, pitch: 58 },
     bengaluru: { center: [77.59583,12.97175], zoom: 16.1, bearing: -28, pitch: 62 },
     manhattan: { center: [-74.0088,40.7093], zoom: 15.1, bearing: 22, pitch: 64 },
     matterhorn: { center: [7.6586,45.9764], zoom: 12.2, bearing: -146, pitch: 67 },
@@ -84,18 +87,28 @@ export function openStreets(view, reduced, back) {
   let map, closed = false, failures = new Set();
   // Before the first elevation tiles arrive, close zoom can put the camera
   // underground. Keep the requested zoom until the new terrain is ready.
-  let waitingForTerrain = true, pendingZoom = null;
+  let waitingForTerrain = true, pendingZoom = null, tiltOnArrival = !reduced;
+  const atMinimum = () => map.getZoom() <= map.getMinZoom() + .01 && (pendingZoom ?? map.getZoom()) <= map.getMinZoom() + .01;
   function zoomBy(step) {
     if (!waitingForTerrain) { map.zoomTo(map.getZoom() + step, { duration }); return; }
-    pendingZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), (pendingZoom ?? map.getZoom()) + step));
+    pendingZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), map.getZoom() + 2, (pendingZoom ?? map.getZoom()) + step));
     output.textContent = 'Loading terrain… Zoom will follow.';
     readout();
   }
   function finishTerrain() {
+    if (closed || !waitingForTerrain) return;
+    clearTimeout(timeout);
     waitingForTerrain = false;
     const zoom = pendingZoom;
     pendingZoom = null;
-    if (zoom !== null) map.zoomTo(zoom, { duration });
+    // An ease started before the first DEM can freeze the centre at sea level.
+    // Start the tilt and any requested zoom together once the ground is known.
+    if (tiltOnArrival) {
+      tiltOnArrival = false;
+      map.easeTo({ pitch: places.origin.pitch, zoom: zoom ?? map.getZoom(), duration });
+    } else if (zoom !== null) map.zoomTo(zoom, { duration });
+    readout();
+    describe();
   }
   const duration = reduced ? 0 : 420;
   shell.hidden = false;
@@ -106,19 +119,18 @@ export function openStreets(view, reduced, back) {
   point.textContent = '';
   $('streetBack').focus({ preventScroll: true });
   click('streetBack', back);
-  let timeout, pinch = 0;
+  let timeout, pinch = 0, exitPinch = 0;
   function startTerrain() {
     clearTimeout(timeout);
     waitingForTerrain = true;
     pendingZoom = null;
-    pinch = 0;
+    pinch = exitPinch = 0;
     $('streetIn').disabled = $('streetOut').disabled = false;
     timeout = setTimeout(() => {
-      if (map) finishTerrain();
+      finishTerrain();
       output.textContent = 'The map is taking longer than expected. You can return to Earth.';
-    }, 15000);
+    }, 3000);
   }
-  startTerrain();
   function readout() {
     const c = map.getCenter().wrap(), alt = map.queryTerrainElevation(c);
     const coords = c.lat.toFixed(5) + '°, ' + c.lng.toFixed(5) + '°';
@@ -126,7 +138,8 @@ export function openStreets(view, reduced, back) {
     $('streetTilt').textContent = map.getPitch() < 5 ? '3D' : '2D';
     const zoom = pendingZoom ?? map.getZoom();
     $('streetIn').disabled = zoom >= map.getMaxZoom() - .01;
-    $('streetOut').disabled = zoom <= map.getMinZoom() + .01;
+    $('streetOut').title = atMinimum() ? 'Return to Earth' : 'Zoom out';
+    $('streetOut').setAttribute('aria-label', $('streetOut').title);
   }
   function describe() {
     if (failures.size) {
@@ -134,70 +147,122 @@ export function openStreets(view, reduced, back) {
       output.textContent = 'Some data unavailable · ' + [...failures].map(key => label[key] || 'map layer').join(', ');
     } else if (map.getPitch() < 5) output.textContent = 'Overhead view · Select 3D to tilt';
     else if (map.getZoom() < 13.5) output.textContent = 'Terrain at true scale · Zoom closer for buildings';
+    else if (!map.getLayer('buildings') || !map.isSourceLoaded('streets')) output.textContent = 'Loading streets…';
     else if (!map.queryRenderedFeatures({ layers: ['buildings'] }).length) output.textContent = 'No mapped buildings in view · Try a place above';
     else output.textContent = 'Mapped buildings · Some heights are estimates';
   }
+  // Capture from the instant of entry, including while the library downloads.
+  // Keep a whole incoming wheel burst out of MapLibre, even past the grace period.
+  const capture = { capture:true, passive:false, signal:listeners.signal };
+  let lastWheel = -Infinity, ignoreWheel = false, exitDelta = null;
+  function consume(e) { e.preventDefault(); e.stopPropagation(); }
+  shell.addEventListener('wheel', e => {
+    const now = e.timeStamp;
+    const fresh = now - lastWheel >= wheelGap;
+    lastWheel = now;
+    const delta = wheelPixels(e, host.clientHeight);
+    if (fresh) {
+      ignoreWheel = now < opened + 400 || !map;
+      exitDelta = !ignoreWheel && delta > 0 && atMinimum() ? 0 : null;
+    }
+    if (ignoreWheel || !map) { consume(e); return; }
+    if (delta <= 0) exitDelta = null;
+    if (delta > 0 && atMinimum()) {
+      consume(e);
+      if (exitDelta != null && (exitDelta += delta) >= wheelThreshold(e)) back();
+      return;
+    }
+    if (!waitingForTerrain) return;
+    consume(e);
+    const mouseWheel = !e.ctrlKey && (e.deltaMode !== 0 || Math.abs(delta) >= 40);
+    zoomBy(-delta / (mouseWheel ? 450 : 100));
+  }, capture);
+  host.addEventListener('keydown', e => {
+    if (!map || !['+', '=', '-'].includes(e.key)) return;
+    if (e.key === '-' && atMinimum()) {
+      consume(e);
+      if (!e.repeat) back();
+    } else if (waitingForTerrain) {
+      consume(e);
+      zoomBy(e.key === '-' ? -1 : 1);
+    }
+  }, capture);
+  function pinchZoom(e) {
+    const [a,b] = e.targetTouches;
+    if (!map || !b) { pinch = exitPinch = 0; return; }
+    const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (e.type === 'touchstart') {
+      pinch = distance;
+      exitPinch = atMinimum() ? distance : 0;
+    }
+    // A touch already on the globe never started a pinch on this map.
+    if (!pinch) { consume(e); return; }
+    if (distance > pinch) exitPinch = 0;
+    if (exitPinch && distance < exitPinch * .94 && atMinimum()) {
+      consume(e); back(); return;
+    }
+    if (waitingForTerrain) {
+      consume(e);
+      if (distance && e.type === 'touchmove') zoomBy(Math.log2(distance / pinch));
+    }
+    pinch = distance;
+  }
+  for (const type of ['touchstart','touchmove','touchend','touchcancel']) host.addEventListener(type,pinchZoom,capture);
+
   library().then(gl => {
     if (closed) return;
     map = new gl.Map({
-      container: host, style: streetStyle(), ...places.origin, minZoom: 9, maxZoom: 19.5, maxPitch: 78,
+      container: host, style: streetStyle(), ...places.origin, pitch: reduced ? places.origin.pitch : 0,
+      minZoom: 9, maxZoom: 19.5, maxPitch: 78,
       attributionControl: false, renderWorldCopies: true, canvasContextAttributes: { antialias: true },
       pixelRatio: Math.min(1.6, devicePixelRatio), maxTileCacheSize: 80, fadeDuration: reduced ? 0 : 200,
     });
     map.getCanvas().setAttribute('aria-label','Street map. Drag to move, right-drag to tilt or rotate. Use arrows and plus or minus to navigate.');
-    // Defer wheel, keyboard and pinch zoom during the same short interval.
-    // Leave navigation to MapLibre as soon as the elevation is known.
-    map.on('wheel', event => {
-      if (!waitingForTerrain) return;
-      event.preventDefault();
-      const wheel = event.originalEvent;
-      zoomBy(-wheel.deltaY * (wheel.deltaMode ? 1 / 3 : .01));
+    startTerrain();
+    map.on('sourcedata', e => {
+      if (!waitingForTerrain || e.sourceId !== 'dem' || !e.tile) return;
+      // MapLibre reports zero for missing DEM tiles too. At sea level wait for
+      // the source to settle. Check after the render has updated the camera.
+      const request = timeout;
+      map.once('render', () => {
+        if (!waitingForTerrain || closed || request !== timeout) return;
+        const elevation = map.queryTerrainElevation(map.getCenter());
+        if ((Number.isFinite(elevation) && elevation !== 0) || map.isSourceLoaded('dem')) finishTerrain();
+      });
     });
-    const capture = { capture:true, passive:false, signal:listeners.signal };
-    host.addEventListener('keydown', event => {
-      if (!waitingForTerrain || !['+', '=', '-'].includes(event.key)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      zoomBy(event.key === '-' ? -1 : 1);
-    }, capture);
-    function pinchZoom(event) {
-      const [a,b] = event.touches;
-      if (!waitingForTerrain || !b) { pinch = 0; return; }
-      event.preventDefault();
-      event.stopPropagation();
-      const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-      if (event.type === 'touchmove' && pinch && distance) zoomBy(Math.log2(distance / pinch));
-      pinch = distance;
-    }
-    host.addEventListener('touchstart', pinchZoom, capture);
-    host.addEventListener('touchmove', pinchZoom, capture);
     map.on('error', e => {
-      if (e.sourceId === 'dem') { clearTimeout(timeout); finishTerrain(); }
       failures.add(e.sourceId || 'style');
+      if (e.sourceId === 'dem') finishTerrain();
       describe();
     });
     map.on('idle', () => {
-      clearTimeout(timeout);
       if (waitingForTerrain) finishTerrain();
       readout();
       describe();
     });
-    map.on('moveend', readout);
+    map.on('moveend', () => {
+      readout();
+      if (!waitingForTerrain) describe();
+    });
     map.on('pitchend', () => {
       if (map.getLayer('buildings')) map.setLayoutProperty('buildings','visibility',map.getPitch() < 5 ? 'none' : 'visible');
     });
     select.disabled = false;
     select.addEventListener('change', () => {
+      tiltOnArrival = false;
       startTerrain();
       failures.clear();
       output.textContent = 'Loading terrain and streets…';
       map.jumpTo(places[select.value]);
     },{ signal: listeners.signal });
     click('streetIn', () => zoomBy(1));
-    click('streetOut', () => zoomBy(-1));
+    click('streetOut', () => atMinimum() ? back() : zoomBy(-1));
+    $('streetOut').addEventListener('keydown', e => {
+      if (e.repeat && e.key === 'Enter') e.preventDefault();
+    }, { signal: listeners.signal });
     click('streetLeft', () => map.rotateTo(map.getBearing()-30,{duration}));
     click('streetRight', () => map.rotateTo(map.getBearing()+30,{duration}));
-    click('streetTilt', () => map.easeTo({pitch:map.getPitch()<5 ? 62 : 0,duration}));
+    click('streetTilt', () => { tiltOnArrival = false; map.easeTo({pitch:map.getPitch()<5 ? 62 : 0,duration}); });
   }).catch(() => {
     if (closed) return;
     clearTimeout(timeout);
@@ -208,8 +273,9 @@ export function openStreets(view, reduced, back) {
     clearTimeout(timeout);
     listeners.abort();
     const center = map?.getCenter().wrap();
+    const zoom = map?.getZoom();
     map?.remove();
     shell.hidden = true;
-    return center;
+    return center && { lat: center.lat, lng: center.lng, zoom };
   };
 }

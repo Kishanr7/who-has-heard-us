@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 const args = new Set(process.argv.slice(2));
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.bin': 'application/octet-stream', '.css': 'text/css', '.webp': 'image/webp' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.bin': 'application/octet-stream', '.css': 'text/css', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const server = http.createServer((q, r) => {
   let p;
   try { p = decodeURIComponent(new URL(q.url, 'http://x').pathname); }
@@ -32,7 +32,7 @@ const node = process.execPath, T = (f) => path.join('tests', f);
 const want = process.env.SUITES ? new Set(process.env.SUITES.split(',')) : null; // e.g. SUITES=geo,uat to pick suites: unit, welcome, geo, uat, ui, sizes
 const on = (k) => !want || want.has(k);
 const suites = [];
-if (on('unit')) for (const f of ['astro.test.mjs', 'starball.test.mjs', 'terrain.test.mjs', 'broadcasts.test.mjs', 'data.test.mjs', 'flight.test.mjs', 'occasions.test.mjs', 'nightwatch.test.mjs', 'share.test.mjs', 'personal.test.mjs', 'signal.test.mjs', 'birthday.test.mjs', 'daily-ping.test.mjs']) suites.push(['unit: ' + f, node, [T(f)]]);
+if (on('unit')) for (const f of ['astro.test.mjs', 'earth-nav.test.mjs', 'starball.test.mjs', 'terrain.test.mjs', 'broadcasts.test.mjs', 'data.test.mjs', 'flight.test.mjs', 'occasions.test.mjs', 'nightwatch.test.mjs', 'share.test.mjs', 'personal.test.mjs', 'signal.test.mjs', 'birthday.test.mjs', 'daily-ping.test.mjs']) suites.push(['unit: ' + f, node, [T(f)]]);
 if (!args.has('--unit')) {
   if (on('welcome')) suites.push(['birthday screen and fallback', node, [T('welcome.e2e.mjs'), BASE]]);
   if (on('geo')) suites.push(['place and time (Sun, Moon, planets, stars vs Horizons and independent maths)', node, [T('geo.e2e.mjs'), BASE]]);

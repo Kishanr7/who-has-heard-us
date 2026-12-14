@@ -18,8 +18,7 @@
 <meta name="twitter:image" content="https://heard.kishanr7.com/assets/share.jpg">
 <meta name="theme-color" content="#03050b">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Nunito:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" id="fontsCss">
+<link href="assets/fonts/fonts.css" rel="stylesheet" media="print" id="fontsCss">
 <style>
   :root {
     --bg: #03050b; --ink: #f0ebe3; --muted: #a29db6; --line: rgba(190,175,230,.17);
@@ -346,17 +345,19 @@
   #textSky li { margin: 4px 0; }
 
 </style>
-<link rel="stylesheet" href="atlas.css?v=20261213e">
+<link rel="stylesheet" href="atlas.css?v=20261214a">
 <script type="importmap">
 { "imports": {
   "./app.js": "./app.js?v=20261213e",
   "./birthday.js": "./birthday.js?v=20261213d",
   "./date-picker.js": "./date-picker.js?v=20261213d",
-  "./earth-nav.js": "./earth-nav.js?v=20261213d",
-  "./earth-view.js": "./earth-view.js?v=20261213e",
+  "./earth-nav.js": "./earth-nav.js?v=20261214a",
+  "./earth-tiles.js": "./earth-tiles.js?v=20261214a",
+  "./earth-view.js": "./earth-view.js?v=20261214a",
   "./onboarding.js": "./onboarding.js?v=20261213e",
+  "./signal.js": "./signal.js?v=20261214a",
   "./start.js": "./start.js?v=20261213d",
-  "./street-view.js": "./street-view.js?v=20261213e",
+  "./street-view.js": "./street-view.js?v=20261214a",
   "./text-sky.js": "./text-sky.js?v=20261213d",
   "three": "./vendor/three@0.160.0/three.module.min.js",
   "three/addons/": "./vendor/three@0.160.0/"
@@ -367,6 +368,7 @@
 <dialog id="earthViewer" aria-labelledby="earthHeading">
   <div class="earth-stage">
     <div id="earthNav" hidden>
+      <span id="earthZoomHint" hidden>Zoom in again for 3D streets</span>
       <button id="earthIn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
       <button id="earthOut" type="button" title="Zoom out" aria-label="Zoom out">−</button>
       <button id="earthHome" type="button" title="Return to orbit" aria-label="Return to orbit">
@@ -375,6 +377,7 @@
     </div>
     <div class="earth-target" aria-hidden="true"></div>
   </div>
+  <span id="earthZoomLive" aria-live="polite" aria-atomic="true"></span>
   <div class="earth-title">
     <div><div class="eyebrow">Solar system &nbsp; / &nbsp; 03</div><h2 id="earthHeading">Earth</h2></div>
     <button type="button" id="earthBack" autofocus>Close &nbsp; ×</button>
@@ -618,7 +621,7 @@
   <p><b>Illustrated textures</b> · Venus, Saturn, Uranus and Neptune by <a target="_blank" rel="noopener noreferrer" href="https://www.solarsystemscope.com/textures/">Solar System Scope</a>, based on NASA data, <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Saturn’s rings use simplified shading.</p>
 
   <h3>Software and type</h3>
-  <p>We serve <a target="_blank" rel="noopener noreferrer" href="https://threejs.org/">Three.js</a> (<a target="_blank" rel="noopener noreferrer" href="vendor/three@0.160.0/LICENSE">MIT</a>) and <a target="_blank" rel="noopener noreferrer" href="https://maplibre.org/">MapLibre GL JS</a> (<a target="_blank" rel="noopener noreferrer" href="vendor/maplibre-gl@5.24.1/LICENSE.txt">licence</a>) locally. <a target="_blank" rel="noopener noreferrer" href="https://fonts.google.com/specimen/Fraunces">Fraunces</a> and <a target="_blank" rel="noopener noreferrer" href="https://fonts.google.com/specimen/Nunito">Nunito</a> are served by Google Fonts.</p>
+  <p>We serve <a target="_blank" rel="noopener noreferrer" href="https://threejs.org/">Three.js</a> (<a target="_blank" rel="noopener noreferrer" href="vendor/three@0.160.0/LICENSE">MIT</a>) and <a target="_blank" rel="noopener noreferrer" href="https://maplibre.org/">MapLibre GL JS</a> (<a target="_blank" rel="noopener noreferrer" href="vendor/maplibre-gl@5.24.1/LICENSE.txt">licence</a>) locally. We also host <a href="assets/fonts/fraunces-OFL.txt">Fraunces</a> and <a href="assets/fonts/nunito-OFL.txt">Nunito</a> under the SIL Open Font License.</p>
   <p class="muted">This is a free, non-commercial project. Each provider retains its own terms. <a target="_blank" rel="noopener noreferrer" href="data/events.json">Event references</a> · <a target="_blank" rel="noopener noreferrer" href="data/broadcasts.json">Broadcast references</a></p>
 </div>
 </details>
@@ -642,7 +645,7 @@
   <div class="events glass" id="events" role="group" aria-label="Moment"></div>
 </footer>
 
-<script src="boot.js?v=20261213d"></script>
+<script src="boot.js?v=20261214a"></script>
 <script type="module" src="immersive.js"></script>
 <script src="ui.js?v=20261213e" defer></script>
 <script type="module" src="crew.js"></script>
