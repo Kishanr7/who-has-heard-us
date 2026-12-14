@@ -48,7 +48,7 @@ async function testGlobeZoom(page, globe) {
 // Hold a 900 m Terrarium tile until the visitor has zoomed past the level
 // where a sea-level camera would collide with the ground. Use real MapLibre.
 async function testDelayedTerrain(page) {
-  const [sea, tile, low] = await page.evaluate(() => [0, 900, 8].map(metres => {
+  const [tile, low] = await page.evaluate(() => [900, 8].map(metres => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 512;
     const ctx = canvas.getContext('2d'), code = metres + 32768;
@@ -61,10 +61,18 @@ async function testDelayedTerrain(page) {
   const held = new Promise(resolve => { release = resolve; });
   const layers = new Promise(resolve => { releaseLayers = resolve; });
   const late = new Promise(resolve => { releaseLate = resolve; });
-  let terrainImage = sea;
+  let terrainImage = 'ocean';
   const terrain = async route => {
     const image = terrainImage;
-    if (image === tile) await held;
+    if (image === 'ocean') return route.fulfill({ headers, status:404 });
+    if (image === 'outage') return route.fulfill({ headers, status:503 });
+    if (image === tile) {
+      // Synthetic coast along the east edge of the 900 m centre tile.
+      if (new URL(route.request().url()).pathname.startsWith('/12/2931/')) {
+        return route.fulfill({ headers, status:404 });
+      }
+      await held;
+    }
     if (image === low) await late;
     await route.fulfill({ headers, contentType:'image/png', body:Buffer.from(image, 'base64') });
   };
@@ -90,7 +98,8 @@ async function testDelayedTerrain(page) {
     await page.waitForSelector('#streetPlace:enabled');
     // Finish the first tilt at sea level before switching destinations. Holding
     // all DEMs from first paint misses the stale elevation after an earlier ease.
-    await page.waitForFunction(() => document.querySelector('#streetPoint').textContent.includes('~0 m'));
+    await page.waitForFunction(() => document.querySelector('#streetPoint').textContent.includes('~0 m elevation'));
+    assert.doesNotMatch(await page.innerText('#streetStatus'), /unavailable|Waiting|Loading terrain/);
     // Observe the real map on the next preset selection, without a production debug hook.
     await page.evaluate(() => {
       const proto = maplibregl.Map.prototype, original = proto.jumpTo;
@@ -141,6 +150,24 @@ async function testDelayedTerrain(page) {
     }
     await page.waitForSelector('#streetIn:disabled');
     assert.equal(await page.innerText('#streetTilt'), '2D', 'camera stays tilted at maximum zoom');
+    // Widen the view to include both land and missing offshore DEM tiles.
+    const offshore = page.waitForResponse(r => r.url().startsWith('https://tiles.mapterhorn.com/12/2931/') && r.status() === 404);
+    await page.evaluate(() => { testMap.jumpTo({ zoom:13, pitch:0 }); });
+    await offshore;
+    await page.waitForFunction(() => testMap.isSourceLoaded('dem') && !testMap.isMoving());
+    assert.match(await page.innerText('#streetStatus'), /Overhead view/);
+    assert.match(await page.innerText('#streetPoint'), /~900 m elevation/);
+    await page.click('#streetIn');
+    await page.waitForFunction(() => testMap.getZoom() > 13.9 && !testMap.isMoving());
+    assert.match(await page.innerText('#streetPoint'), /~900 m elevation/);
+    assert.doesNotMatch(await page.innerText('#streetStatus'), /unavailable|Waiting|Zoom will follow/);
+
+    // A real DEM failure must not display an invented sea-level reading.
+    terrainImage = 'outage';
+    await page.selectOption('#streetPlace', 'matterhorn');
+    await page.waitForFunction(() => document.querySelector('#streetStatus').textContent === 'Some data unavailable · terrain');
+    assert.doesNotMatch(await page.innerText('#streetPoint'), /elevation/);
+
     // On a slow connection the queue expires, but the later height still
     // belongs to the selected place. Do not tilt early or replay the zoom.
     terrainImage = low;
