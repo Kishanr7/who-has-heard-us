@@ -1,118 +1,185 @@
-/* The cover is an illustration. The sky behind a result is rendered from the catalogue. */
+/* The cover uses the Apollo 17 photograph. The result sky comes from the catalogue. */
 :root {
-  --ink: #f7f5f1;
-  --muted: #b3bfcd;
+  --ink: #f8f6f2;
+  --muted: #b6c4d7;
   --line: rgb(186 209 232 / .21);
   --panel: rgb(9 17 31 / .88);
   --sunrise: #ffc18c;
   --display: Fraunces, Georgia, serif;
+  --ease-out: cubic-bezier(.23,1,.32,1);
 }
 button, summary { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--sunrise); outline-offset: 4px; }
+::selection { color: #081323; background: var(--sunrise); }
 body.welcome :is(header,footer,#settings,#legend,#credits,#info,#hint,#solarPanel,#zoomRead,.skynote,#textSky) { display: none !important; }
-#welcome { display: none; }
+body:not(.welcome) > main { display: none; }
+body.welcome > main { position: relative; height: 100%; z-index: 20; }
 body.welcome #welcome {
-  position: fixed;
-  z-index: 20;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  height: 100%;
   isolation: isolate;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: clip;
   overscroll-behavior: contain;
-  --gutter: clamp(26px, 6vw, 130px);
-  --pad: clamp(24px, 4vh, 58px);
+  --gutter: clamp(24px, 6vw, 124px);
+  --pad: clamp(20px, 3.8vh, 58px);
   padding: max(var(--pad), env(safe-area-inset-top)) max(var(--gutter),env(safe-area-inset-right)) max(var(--pad),env(safe-area-inset-bottom)) max(var(--gutter),env(safe-area-inset-left));
   color: var(--ink);
-  background: #02050c;
+  background: #020610;
   text-align: left;
+  scrollbar-color: #596983 #030812;
 }
-#welcome > * { flex: none; }
+#welcome .wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100%;
+  grid-template-rows: 1fr auto;
+}
+#welcome .hero-text {
+  display: grid;
+  grid-template: "nav nav" auto "ask planet" 1fr / 1fr 1fr;
+  column-gap: 24px;
+}
 #welcome [hidden], #welcome [role=status]:empty, #welcome [role=alert]:empty { display: none; }
-.orbit { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.dawn {
-  position: absolute;
-  width: max(100vw, 177.68dvh);
-  aspect-ratio: 1672/941;
-  top: 62%;
-  left: 76.3%;
-  transform: translate(-76.3%, -62%);
-  background: url(assets/orbit-dawn.webp) center / cover;
+.skip-date { position: absolute; left: var(--gutter); top: 8px; z-index: 2; padding: 10px; color: var(--ink); background: #071225; }
+.skip-date:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+#welcome:has(#wResult:not([hidden])) .skip-date { display: none; }
+.orbit {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(0deg,#020611 0%,transparent 26%,#0307121a 74%,#030712ad),
+    linear-gradient(90deg,#030610c9,transparent 78%),
+    radial-gradient(ellipse at 77% 43%,#24558a88,transparent 50%),
+    url(assets/orbit-dawn.webp) center top / max(100vw, 296vh) auto;
 }
-.orbit::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #02050c66, transparent 64%),linear-gradient(0deg, #02050cde, transparent 22%, transparent 80%, #02050c4d); }
-.waves {
+.atlas-nav { grid-area: nav; }
+#wAsk { grid-area: ask; }
+#wResult { grid-column: 1 / -1; grid-row: 2; }
+#welcome #orbitEarth {
+  position: relative;
+  grid-area: planet;
+  align-self: center;
+  width: 100%;
+  height: 100%;
+  min-height: 300px;
+  isolation: isolate;
+  --diameter: min(43vw, 67vh);
+  --centre: 50%;
+}
+.planet {
   position: absolute;
-  top: 62%;
-  left: 76.3%;
-  width: 50%;
+  width: var(--diameter);
   aspect-ratio: 1;
-  transform: translate(-50%, -50%);
-  mask-image: linear-gradient(166deg, #000 45%, transparent 51%);
+  left: var(--centre);
+  top: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+  border-radius: 50%;
+  background: #050915;
+  box-shadow: -10px -8px 42px #438edf66, -4px -4px 10px #83caff80;
+  overflow: hidden;
 }
-.waves i, .waves::before {
+.planet img { width: 112%; height: 112%; margin: -6%; display: block; filter: saturate(1.25) contrast(1.12); }
+.planet::after {
   content: "";
   position: absolute;
   inset: 0;
-  border: 1px solid #ffd3a2;
-  border-radius: 50%;
-  opacity: 0;
-  animation: transmit 13s linear infinite;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle at 24% 20%,transparent 11%,#01173755 33%,#010819ed 68%,#020611 79%),
+    radial-gradient(closest-side,transparent 80%,#2385fa33 95%,#79ccff99 99%,#ebfdff);
 }
-.waves i:nth-child(1) { animation-delay: -2.6s; }
-.waves i:nth-child(2) { animation-delay: -5.2s; }
-.waves i:nth-child(3) { animation-delay: -7.8s; }
-.waves i:nth-child(4) { animation-delay: -10.4s; }
-@keyframes transmit {
-  0% { transform: scale(.06); opacity: 0; }
-  18% { opacity: .68; }
-  55% { opacity: .32; }
-  100% { transform: scale(1); opacity: 0; }
+.waves {
+  position: absolute;
+  top: calc(50% - .26 * var(--diameter));
+  left: calc(var(--centre) - .31 * var(--diameter));
+  width: calc(.72 * var(--diameter));
+  mask-image: linear-gradient(90deg,transparent,#000 22%);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  pointer-events: none;
+  color: #ffce92;
 }
-.atlas-nav, .atlas-name, .atlas-nav nav, #welcome button, .date-meta, .date-meta span, .eyebrow, .date-row, .archive, .actions-row, #welcome .exact { display: flex; align-items: center; }
+.waves::after, .waves::before { content: ""; position: absolute; border-radius: 50%; }
+#welcome .waves svg:not(.bar) { display: block; width: 100%; height: 100%; }
+.waves circle { vector-effect: non-scaling-stroke; stroke-width: 1; opacity: .75; transform-origin: center; }
+.waves circle:nth-child(2) { opacity: .5; }
+.waves circle:nth-child(3) { opacity: .31; }
+.waves circle:nth-child(4) { opacity: .18; }
+.waves::before { width: 9px; height: 9px; top: 50%; left: 50%; translate: -50% -50%; background: #fff; box-shadow: 0 0 6px 4px #ffbc6e, 0 0 24px 11px #ff9339,0 0 58px 22px #ff7d1b77; }
+.waves::after { inset: 48%; border: 1px solid #fff4ce; }
+.orbit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: #030c1cbf;
+  border: 1px solid #c4dcff66;
+  border-radius: 99px;
+  padding: 0 18px;
+  min-height: 48px;
+  position: absolute;
+  left: var(--centre);
+  top: calc(50% + var(--diameter) * .24);
+  translate: -50% -50%;
+  white-space: nowrap;
+}
+#orbitEarth:focus-visible .orbit-link { outline: 2px solid var(--sunrise); outline-offset: 4px; }
+#welcome .orbit-link svg:first-child { color: var(--sunrise); }
+#welcome .orbit-link svg:last-child { width: 15px; }
+#welcome:has(#wResult:not([hidden])) :is(#orbitEarth,.archive,.atlas-nav nav) { display: none; }
+.atlas-nav, .atlas-name, .atlas-nav nav, #welcome button, .date-meta, .date-meta span, .eyebrow, .date-row, .actions-row, #welcome .exact { display: flex; align-items: center; }
 .atlas-nav, .date-meta { justify-content: space-between; }
-#welcome button { cursor: pointer; background: none; color: inherit; border: 0; gap: 9px; font: 600 15px/1.3 Nunito,system-ui,sans-serif; min-height: 44px; padding: 0; justify-content: center; transition: color .18s, background-color .18s, border-color .18s, transform .18s; }
-#welcome button:hover { color: var(--sunrise); }
-#welcome button:active { transform: translateY(1px); }
+#welcome button { cursor: pointer; background: none; color: inherit; border: 0; gap: 9px; font: 600 15px/1.3 Nunito,system-ui,sans-serif; min-height: 44px; padding: 0; justify-content: center; }
 #welcome svg:not(.bar) { flex: none; width: 19px; height: 19px; stroke: currentColor; stroke-width: 1.65; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.atlas-name { gap: 12px; font: 600 clamp(18px,1.65vw,28px)/1.2 var(--display); letter-spacing: -.045em; }
+.atlas-name { gap: 12px; font: 600 clamp(18px,1.65vw,28px)/1.2 var(--display); letter-spacing: -.035em; }
 #welcome .atlas-name svg { width: 38px; height: 38px; stroke-width: 2.1; color: var(--sunrise); }
 .atlas-nav nav { gap: clamp(24px, 2.7vw, 56px); }
 .atlas-nav [data-w=ping] svg { color: var(--sunrise); }
 #welcome .rim { padding: 0 20px; border: 1px solid #c8ddfa55; border-radius: 99px; background: #08132370; }
-#welcome .rim:hover { border-color: var(--sunrise); }
 #welcome .rim svg { width: 16px; }
 #wAsk { margin: auto 0; padding: 40px 0; }
-.eyebrow, .archive button span, .distance-key { font: 500 11px/1.5 ui-monospace, Consolas, monospace; text-transform: uppercase; letter-spacing: .16em; }
+.eyebrow, .archive time, .distance-key { font: 500 11px/1.5 ui-monospace, Consolas, monospace; text-transform: uppercase; letter-spacing: .16em; }
 .eyebrow { color: var(--sunrise); gap: 12px; }
-.eyebrow i { width: 29px; height: 1px; background: currentColor; }
-#welcome h1 { margin: .26em 0 .27em; font: 400 clamp(62px,min(5.65vw,10.4vh),118px)/1.04 var(--display); letter-spacing: -.043em; text-wrap: balance; }
-#welcome h1 em { color: var(--sunrise); font-weight: 400; }
-#welcome .hook { max-width: 26em; color: #c3ccd9; font-size: clamp(17px, 1.28vw, 22px); line-height: 1.55; text-wrap: pretty; margin: 0; }
-#wForm { width: min(100%, 456px); margin-top: clamp(24px, 4.1vh, 54px); }
+#welcome h1 { margin: 0 0 .32em; font: 400 clamp(62px,min(6.25vw,11vh),96px)/1.02 var(--display); letter-spacing: -.04em; text-wrap: balance; }
+#welcome h1 em, #welcome .mo-wh h1 em .mo-w.is-on { color: var(--sunrise); font-weight: 400; }
+#welcome .hook { max-width: 25em; color: #cbd6e4; font-size: clamp(17px, 1.28vw, 22px); line-height: 1.55; text-wrap: pretty; margin: 0; }
+#wForm { width: min(100%, 484px); margin-top: clamp(24px, 4.1vh, 54px); }
 #wForm label { display: block; font-size: 15px; font-weight: 700; margin: 0 0 9px; }
 .date-row { gap: 12px; }
 .date-field { position: relative; flex: 1; min-width: 0; }
 #wDate { display: block; width: 100%; min-width: 0; height: 56px; color-scheme: dark; background: #0f192ad9; border: 1px solid #afc4e254; color: var(--ink); border-radius: 14px; padding: 0 16px; font: 500 17px Nunito,system-ui,sans-serif; text-align: left; }
-#wDate:hover, #wDate:focus { border-color: var(--sunrise); }
 #wDate::-webkit-calendar-picker-indicator { opacity: 0; width: 24px; cursor: pointer; margin-left: 0; }
 #wDate::-webkit-date-and-time-value { text-align: left; }
 #welcome .date-field svg { position: absolute; pointer-events: none; top: calc(50% - 10px); right: 18px; color: #b5c3d7; }
 #welcome .go { background: var(--sunrise); color: #18120e; border-radius: 14px; min-height: 56px; padding: 0 24px; font-size: 16px; font-weight: 700; gap: 15px; }
-#welcome .go:hover { background: #ffdab9; }
 #welcome .go:disabled { opacity: .66; cursor: progress; }
 .date-meta { gap: 8px; margin-top: 4px; flex-wrap: wrap; }
 #welcome .date-meta :is(button,span) { font-size: 13px; color: var(--muted); gap: 6px; }
 #welcome .date-meta button { color: #e3e7ee; }
-#welcome .date-meta button:hover { color: var(--sunrise); }
 #welcome .date-meta svg { width: 15px; height: 15px; }
 #wError, #wPlaceMsg, #wSkyNote { font-size: 14px; color: #c5d5ea; margin: 10px 0; }
 #wError { color: #ffab99; }
-.archive { gap: clamp(20px, 2.4vw, 48px); flex-wrap: wrap; padding-top: 19px; border-top: 1px solid #cbe0ff33; }
-.archive .eyebrow { color: #adb9ce; font-size: 10px; }
-#welcome .archive button { font-size: 14px; gap: 9px; }
-.archive button span { color: var(--sunrise); letter-spacing: .05em; font-size: 12px; }
+.archive {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr 1.15fr;
+  align-items: center;
+  gap: clamp(20px, 4vw, 80px);
+  padding-top: clamp(18px,3vh,36px);
+  border-top: 1px solid var(--line);
+}
+.archive .eyebrow { color: var(--muted); letter-spacing: .12em; font-size: 12px; }
+#welcome .archive button { font-weight: 600; font-size: clamp(15px,1.15vw,19px); gap: 16px; justify-content: flex-start; text-align: left; }
+.archive time { display: block; color: var(--sunrise); font-size: 13px; letter-spacing: .065em; margin-bottom: 3px; }
+.broadcast-photo { width: clamp(68px,6vw,105px); aspect-ratio: 1.44; border-radius: 9px; overflow: hidden; flex: none; background: #142037; }
+.broadcast-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+[data-event=olympics1936] img { object-position: 50% 25%; }
+[data-event=apollo11] img { object-position: 50% top; }
+[data-event=atu2008] img { width: 155%; height: 155%; margin-left: -27.5%; object-position: 50% top; }
 #wResult { width: min(455px,42vw); margin: auto 0; padding: 30px 0 0; }
-#wResult h2 { font: 400 clamp(26px,2.3vw,42px)/1.12 var(--display); letter-spacing: -.045em; margin: 14px 0 6px; }
+#wResult h2 { font: 400 clamp(26px,2.3vw,42px)/1.12 var(--display); letter-spacing: -.035em; margin: 14px 0 6px; }
 #wResult p { margin: 10px 0; line-height: 1.5; text-wrap: pretty; }
 #wResult :is(.note, .exact) { color: #c1ccdc; font-size: 13px; }
 #wResult .total { display: flex; align-items: baseline; gap: 16px; margin: 16px 0 8px; flex-wrap: wrap; }
@@ -135,46 +202,69 @@ body.welcome #welcome {
 #wExact { accent-color: var(--sunrise); }
 #wResult .minor { gap: 20px; }
 #wResult .minor button { color: var(--muted); font-size: 14px; }
-#wResult .minor button:hover { color: var(--sunrise); }
 body.welcome.sky-behind #welcome { background: linear-gradient(90deg,#040912fa 0%,#050c19ef 36%,#03071420 70%),linear-gradient(0deg,#0409128c,transparent 32%); }
 .sky-behind .orbit { display: none; }
-@media(max-width:950px) {
+@media(max-width:1100px) {
   body.welcome #welcome { --gutter: 5vw; }
-  .atlas-nav nav { gap: 18px; }
-  #welcome h1 { font-size: clamp(48px,7.1vw,66px); }
+  .atlas-nav nav { gap: 20px; }
+  #welcome h1 { font-size: 6.25vw; }
+  #welcome .hook { max-width: 23em; font-size: 17px; }
+  .archive { gap: 20px; }
+  #welcome .archive button { gap: 10px; }
+  #welcome .archive .broadcast-photo { width: 60px; }
+  #welcome #orbitEarth { --centre: 54%; }
+  #welcome .go { padding: 0 16px; gap: 8px; }
+  #wDate { padding: 0 10px; }
+}
+@media(max-width:950px) {
+  #welcome .hero-text { grid-template-columns: 1.18fr 1fr; }
   #wResult { width: min(455px,80%); }
-  #welcome .hook { max-width: 23em; }
-  .archive { gap: 10px 20px; }
-  .archive .eyebrow { flex-basis: 100%; }
-  .orbit::after { background: linear-gradient(90deg,#02050ceb,transparent 76%),linear-gradient(0deg,#02050ce8 3%,transparent 30%); }
+  .archive { grid-template-columns: 1fr 1fr 1.2fr; gap: 14px; }
+  .archive .eyebrow { grid-column: 1 / -1; }
   body.welcome.sky-behind #welcome { background: linear-gradient(90deg,#040912f5 15%,#050c19d6 60%,transparent); }
 }
 @media(max-width:720px) {
-  body.welcome #welcome { --gutter: clamp(18px,6vw,36px); --pad: 18px; }
+  body.welcome #welcome {
+    --gutter: clamp(18px,6vw,36px);
+    --pad: 14px;
+  }
+  #welcome .hero-text {
+    grid-template: "nav" auto "planet" minmax(164px,1fr) "ask" auto / 100%;
+  }
   #welcome .atlas-name { font-size: 17px; gap: 6px; }
   #welcome .atlas-name svg { width: 28px; height: 28px; }
   #welcome .atlas-nav button { font-size: 13px; gap: 5px; }
   .atlas-nav nav { gap: 14px; }
-  #welcome .atlas-nav [data-w=skip] { position: absolute; }
-  .atlas-nav { position: relative; }
-  #welcome .atlas-nav [data-w=skip] { top: calc(100% + 4px); left: auto; right: 0; padding: 0 12px; min-height: 36px; }
-  #wAsk { padding: clamp(88px,17dvh,172px) 0 26px; }
-  #welcome h1 { font-size: clamp(34px,10.8vw,64px); line-height: 1.07; margin-block: 14px; }
-  #welcome .hook { font-size: 16px; max-width: 26em; }
-  .eyebrow { font-size: 10px; }
-  .dawn { top: min(21dvh, 178px); transform: translate(-76.3%,-62%); width: max(122vw,72dvh); }
-  .orbit::after { background: linear-gradient(0deg,#030712 52%,#030712d9 70%,transparent 79%,#02050c7d); }
-  .archive { display: grid; grid-template-columns: repeat(3,1fr); align-items: start; gap: 14px; }
-  .archive .eyebrow { grid-column: span 3; }
-  #welcome .archive button { flex-direction: column; align-items: flex-start; text-align: left; gap: 3px; justify-content: flex-start; font-size: 13px; }
-  #wForm { margin-top: 24px; }
-  #wResult { width: 100%; }
+  #welcome .atlas-nav [data-w=skip] {
+    position: absolute;
+    top: calc(70px + env(safe-area-inset-top));
+    left: var(--gutter);
+    padding: 0 12px;
+    z-index: 1;
+  }
+  #welcome #orbitEarth { --diameter: min(92vw, 52vh); --centre: 87%; min-height: 0; overflow: clip; margin: 0 calc(-1 * var(--gutter)); width: calc(100% + 2 * var(--gutter)); }
+  .planet { top: calc(100% + var(--diameter) * .035); }
+  .waves { top: calc(100% - var(--diameter) * .235); }
+  #orbitEarth::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 65%, #030711); pointer-events: none; }
+  #welcome .orbit-link { left: var(--gutter); translate: 0; top: 62px; padding: 0 12px; font-size: 13px; min-height: 44px; z-index: 1; }
+  .orbit { background: linear-gradient(transparent 8%,#030711 29%), url(assets/orbit-dawn.webp) center top / 170% auto; }
+  #wAsk { padding: 8px 0 18px; background: #030711; }
+  #welcome h1 { font-size: clamp(34px,11.6vw,62px); line-height: 1.04; margin: 0 0 14px; }
+  #welcome .hook { font-size: 16px; max-width: 29em; line-height: 1.45; }
+  .archive { grid-template-columns: repeat(3,1fr); align-items: start; gap: 12px; padding-top: 16px; }
+  .archive .eyebrow { font-size: 11px; }
+  #welcome .archive button { flex-direction: column; align-items: flex-start; font-size: 13px; gap: 8px; }
+  #welcome .archive .broadcast-photo { width: 100%; aspect-ratio: 1.95; }
+  .archive time { font-size: 12px; margin-bottom: 2px; }
+  #wForm { margin-top: 20px; }
+  #wResult { width: 100%; padding-top: 14px; }
+  body.welcome #welcome:has(#wResult:not([hidden])) .hero-text { grid-template-rows: auto 1fr; }
   body.welcome.sky-behind #welcome { background: linear-gradient(0deg,#030711f7 0%,#030711e6 57%,#030711bd 82%,#03071170); }
-  #welcome:has(#wResult:not([hidden])) .orbit { opacity: .22; }
 }
 @media(max-width:490px) {
   .date-row { flex-direction: column; gap: 10px; align-items: stretch; }
   #wDate, #welcome .go { height: 51px; min-height: 51px; }
+  #wDate { padding-inline: 16px; }
   #welcome .date-meta span, #welcome .date-meta button { font-size: 12px; }
   #wResult .actions-row { gap: 8px; }
   #wResult .actions-row button { padding-inline: 16px; font-size: 14px; }
@@ -182,27 +272,38 @@ body.welcome.sky-behind #welcome { background: linear-gradient(90deg,#040912fa 0
 @media(max-width:370px) {
   #welcome .atlas-nav nav { gap: 8px; }
   #welcome .atlas-nav [data-w=ping] svg { display: none; }
-  #welcome .atlas-name { font-size: 15px; }
+  #welcome .atlas-name { font-size: 15px; gap: 4px; }
+  #welcome .atlas-name svg { width: 22px; }
   #welcome .date-meta { gap: 0; margin-top: 10px; }
   #welcome .archive { gap: 8px; }
   #welcome .archive button { font-size: 12px; }
 }
-@media(max-height:540px) and (orientation:landscape) {
+@media(max-height:660px) and (min-width:721px) {
   body.welcome #welcome { --pad: 12px; }
-  #wAsk { padding-top: 30px; }
-  .dawn { width: 100%; top: 50%; transform: translate(-76.3%,-50%); }
-  .orbit::after { background: linear-gradient(90deg,#02050c 20%,#02050cba 58%,transparent); }
-  #welcome .hook { max-width: 65%; }
-  #welcome .atlas-nav [data-w=skip] { position: static; }
-  #welcome h1 { font-size: 42px; }
+  #wAsk { padding-block: 20px; }
+  #welcome h1 { font-size: min(6vw,54px); }
+  #wForm { margin-top: 16px; }
+  #welcome #orbitEarth { --diameter: min(49vw,440px); }
 }
-@media(prefers-reduced-motion: reduce) {
-  .waves i, .waves::before { animation-play-state: paused; }
-  #welcome button { transition: none; }
+
+@media(min-width:721px) and (max-width:950px) and (orientation:portrait) {
+  #welcome .hero-text { grid-template: "nav" auto "planet" 1fr "ask" auto / 100%; }
+  #welcome #orbitEarth { --diameter: min(72vw,49vh); --centre: 64%; min-height: 240px; clip-path: inset(0 calc(-1 * var(--gutter)) 0); }
+  .planet { top: 76%; }
+  .waves { top: calc(76% - .26 * var(--diameter)); }
+  #welcome .orbit-link { left: 0; top: 45%; translate: 0 -50%; }
+  #orbitEarth::after { content: ""; position: absolute; inset: 0 calc(-1 * var(--gutter)) -2px; background: linear-gradient(transparent 48%,#030711 99%); pointer-events: none; }
+  .orbit { background: linear-gradient(transparent 20%,#030711 48%), url(assets/orbit-dawn.webp) center top / 195% auto; }
+  #wAsk { padding: 12px 0 28px; z-index: 1; }
+  #welcome h1 { font-size: 8.2vw; }
+  #welcome .hook { max-width: 29em; font-size: 19px; }
+  #wForm { margin-top: 26px; }
+  .atlas-nav { position: relative; z-index: 1; }
+  #welcome:has(#wResult:not([hidden])) .hero-text { grid-template-rows: auto 1fr; }
 }
 
 /* Observatory controls and the daily game share the cover's palette. */
-#wResult h2:focus { outline: none; }
+#wResult h2:focus-visible { outline-offset: 5px; }
 #pingBox { color: var(--ink); padding: 0; margin: auto; background: none; border: 0; width: min(450px,100vw - 28px); max-width: none; max-height: calc(100dvh - 28px); overflow-y: auto; border-radius: 22px; }
 #pingBox::backdrop { background: #02060bc7; backdrop-filter: blur(7px); }
 #pingBox .card { padding: clamp(18px,4vw,30px); background: radial-gradient(ellipse at 100% 0,#172c47,transparent 55%),#08101e; border-radius: inherit; }
@@ -358,9 +459,6 @@ body.ui-idle #helpBtn { opacity: 0; }
 
 
 /* A browsable, Earth-fixed view of day and night. */
-#welcome #orbitEarth { position: absolute; right: var(--gutter); bottom: var(--pad); color: #f9f5ed; gap: 9px; font-size: 15px; }
-#welcome #orbitEarth svg, #welcome #orbitEarth:hover { color: var(--sunrise); }
-#welcome:has(#wResult:not([hidden])) :is(#orbitEarth,.archive,.atlas-nav nav) { display: none; }
 #solarPanel { overflow: auto; max-height: calc(100dvh - 252px); overscroll-behavior: contain; }
 #solarPanel > * { flex-shrink: 0; }
 @media (max-width: 720px) and (max-height: 700px) {
@@ -389,15 +487,6 @@ body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
 }
 #solarPanel.focused > #earthExplore:hover { border-color: var(--sunrise); }
 #solarPanel .globeRow #globeNote { line-height: 1.55; }
-@media(max-width: 1030px), (max-height: 660px) {
-  #welcome #orbitEarth { position: static; justify-content: flex-start; margin-top: 10px; }
-}
-@media(max-width:720px) {
-  #welcome #orbitEarth { position: absolute; top: calc(66px + env(safe-area-inset-top)); left: var(--gutter); right: auto; bottom: auto; margin: 0; font-size: 13px; min-height: 36px; }
-}
-@media(max-width:720px) and (orientation:landscape) {
-  #welcome #orbitEarth { position: static; }
-}
 @media(max-width:1550px) { body:has(.credits[open]) footer { visibility: hidden; } }
 #sourceDialog {
   width: min(650px, 94vw); max-height: 84dvh; padding: 0; color: var(--ink);
@@ -543,4 +632,81 @@ body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
   .earth-guide { font-size: 0; margin-bottom: 4px; }
   #earthViewer .earth-guide [data-streets] { min-height: 28px; }
   .earth-source { font-size: 11px; }
+}
+
+/* A single transmission on arrival. Leave the controls in place and ready. */
+@keyframes cover-in {
+  from { opacity: .25; transform: translateY(9px); }
+}
+@keyframes highlight-signal {
+  from { color: var(--ink); }
+}
+@keyframes transmit {
+  from { opacity: 0; transform: scale(.72); }
+}
+@keyframes field-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+#welcome button, #earthViewer button, #pingBox button, .views button, .events .chip, .settings button, #raceBtn {
+  touch-action: manipulation;
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+#wDate {
+  transition: background-color 160ms ease, border-color 160ms ease;
+  font-variant-numeric: tabular-nums;
+  caret-color: var(--sunrise);
+}
+#wDate:focus { border-color: var(--sunrise); background: #152339; }
+.date-field:focus-within svg { color: var(--sunrise); }
+#wForm:has(#wError:not(:empty)) #wDate { border-color: #ffab99; }
+#orbitEarth .orbit-link { transition: border-color 160ms ease, background-color 160ms ease; }
+@media (hover:hover) and (pointer:fine) {
+  #welcome button:hover, #welcome .date-meta button:hover, #wResult .minor button:hover { color: var(--sunrise); }
+  #welcome .rim:hover, #wDate:hover, #orbitEarth:hover .orbit-link { border-color: var(--sunrise); }
+  #welcome .rim:hover, #orbitEarth:hover .orbit-link { background-color: #111f34; }
+  #welcome .go:enabled:hover { background: #ffdab9; color: #18120e; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  /* The landing question and orbit appear once, independent of form updates. */
+  .m-enter #welcome[data-enter] h1 { animation: cover-in 460ms var(--ease-out) backwards; }
+  #welcome .mo-wh h1 .mo-w { transition: color 230ms ease; }
+  #welcome .mo-wh h1 em .mo-w.is-on { animation: highlight-signal 440ms 60ms ease backwards; }
+  #welcome .mo-wh h1 .mo-w:last-child { transition-delay: 80ms; }
+  .waves circle { animation: transmit 900ms var(--ease-out) backwards; }
+  .waves circle:nth-child(2) { animation-delay: 120ms; }
+  .waves circle:nth-child(3) { animation-delay: 240ms; }
+  .waves circle:nth-child(4) { animation-delay: 360ms; }
+  #wError:not(:empty), #wPlaceMsg:not(:empty) { animation: field-in 160ms var(--ease-out); }
+  #wResult:not(:has(:focus-visible)), #pingBox[open]:not(:has(:focus-visible)), #earthViewer[open]:not(:has(:focus-visible)) {
+    transition: opacity 180ms var(--ease-out);
+    @starting-style { opacity: 0; }
+  }
+  #welcome button:not(#orbitEarth), .orbit-link, #earthViewer button, #pingBox button, .views button, .events .chip, .settings button, #raceBtn {
+    transition: transform 150ms var(--ease-out), color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+  }
+  #welcome button:not(#orbitEarth):enabled:active:not(:focus-visible), #orbitEarth:active:not(:focus-visible) .orbit-link,
+  :is(#earthViewer, #pingBox, .views, .events, .settings) button:enabled:active:not(:focus-visible), #raceBtn:active:not(:focus-visible) {
+    transform: scale(.97);
+    transition-duration: 105ms;
+  }
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
+  .broadcast-photo img, .planet img { transition: transform 460ms var(--ease-out); }
+  #welcome .go svg, #welcome .rim svg, .orbit-link svg:last-child { transition: transform 200ms var(--ease-out); }
+  #welcome .archive button:hover, #welcome .go:enabled:hover, #welcome .rim:hover, #orbitEarth:hover .orbit-link { transform: translateY(-2px); }
+  #welcome .go:enabled:hover svg { transform: translateX(3px); }
+  #welcome .rim:hover svg, #orbitEarth:hover .orbit-link svg:last-child { transform: translate(1px,-1px); }
+  #welcome .archive button:hover img, #orbitEarth:hover img { transform: scale(1.03); }
+  #welcome nav button:not(.rim) { position: relative; }
+  #welcome nav button:not(.rim)::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 6px;
+    height: 1px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 180ms var(--ease-out);
+  }
+  #welcome nav button:not(.rim):hover::after { transform: scaleX(1); }
 }
