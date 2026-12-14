@@ -48,21 +48,25 @@ async function testGlobeZoom(page, globe) {
 // Hold a 900 m Terrarium tile until the visitor has zoomed past the level
 // where a sea-level camera would collide with the ground. Use real MapLibre.
 async function testDelayedTerrain(page) {
-  const tile = await page.evaluate(() => {
+  const [sea, tile, low] = await page.evaluate(() => [0, 900, 8].map(metres => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = 'rgb(131,132,0)'; // 131 * 256 + 132 - 32768 = 900 m
+    const ctx = canvas.getContext('2d'), code = metres + 32768;
+    ctx.fillStyle = 'rgb(' + (code >> 8) + ',' + (code % 256) + ',0)';
     ctx.fillRect(0,0,512,512);
     return canvas.toDataURL().split(',')[1];
-  });
+  }));
   const headers = { 'access-control-allow-origin':'*' };
-  let release, releaseLayers, imagery = 0, vectors = 0;
+  let release, releaseLayers, releaseLate, imagery = 0, vectors = 0;
   const held = new Promise(resolve => { release = resolve; });
   const layers = new Promise(resolve => { releaseLayers = resolve; });
+  const late = new Promise(resolve => { releaseLate = resolve; });
+  let terrainImage = sea;
   const terrain = async route => {
-    await held;
-    await route.fulfill({ headers, contentType:'image/png', body:Buffer.from(tile, 'base64') });
+    const image = terrainImage;
+    if (image === tile) await held;
+    if (image === low) await late;
+    await route.fulfill({ headers, contentType:'image/png', body:Buffer.from(image, 'base64') });
   };
   const photo = async route => {
     imagery++; await layers;
@@ -84,6 +88,9 @@ async function testDelayedTerrain(page) {
     const began = await page.evaluate(() => performance.now());
     await page.click('.earth-guide [data-streets]');
     await page.waitForSelector('#streetPlace:enabled');
+    // Finish the first tilt at sea level before switching destinations. Holding
+    // all DEMs from first paint misses the stale elevation after an earlier ease.
+    await page.waitForFunction(() => document.querySelector('#streetPoint').textContent.includes('~0 m'));
     // Observe the real map on the next preset selection, without a production debug hook.
     await page.evaluate(() => {
       const proto = maplibregl.Map.prototype, original = proto.jumpTo;
@@ -108,6 +115,7 @@ async function testDelayedTerrain(page) {
     assert.doesNotMatch(await page.innerText('#streetStatus'), /Zoom will follow/);
     await page.waitForTimeout(260);
     const start = await page.evaluate(() => performance.now());
+    terrainImage = tile;
     await page.selectOption('#streetPlace','bengaluru');
     const initial = await page.evaluate(() => {
       const canvas = testMap.getCanvas();
@@ -120,6 +128,7 @@ async function testDelayedTerrain(page) {
     assert.equal(await page.evaluate(() => testMap.getZoom()), initial);
     release();
     await page.waitForFunction(() => document.querySelector('#streetPoint').textContent.includes('900 m'));
+    assert.equal(await page.evaluate(() => Math.round(testMap.getCenterElevation())), 900, 'camera and terrain agree');
     assert.ok(await page.evaluate(t => performance.now() - t < 3000, start), 'use DEM without awaiting map idle or timeout');
     await page.waitForFunction(z => testMap.getZoom() > z && !testMap.isMoving(), initial);
     const zoom = await page.evaluate(() => testMap.getZoom());
@@ -132,16 +141,27 @@ async function testDelayedTerrain(page) {
     }
     await page.waitForSelector('#streetIn:disabled');
     assert.equal(await page.innerText('#streetTilt'), '2D', 'camera stays tilted at maximum zoom');
+    // On a slow connection the queue expires, but the later height still
+    // belongs to the selected place. Do not tilt early or replay the zoom.
+    terrainImage = low;
+    await page.selectOption('#streetPlace', 'manhattan');
+    await page.click('#streetIn');
+    await page.waitForFunction(() => testMap.getZoom() > 16, null, { timeout: 6000 });
+    assert.equal(await page.evaluate(() => testMap.getPitch()), 0);
+    releaseLate();
+    await page.waitForFunction(() => testMap.getPitch() > 60 && !testMap.isMoving());
+    const result = await page.evaluate(() => [testMap.getCenterElevation(), testMap.getZoom()]);
+    assert.deepEqual(result.map(n => n.toFixed(1)), ['8.0', '16.1']);
     await page.evaluate(() => { testMap.jumpTo({ zoom: testMap.getMinZoom(), pitch: 0 }); });
     await page.waitForSelector('#streetOut[title="Return to Earth"]');
     await page.mouse.move(280, 150);
     await page.mouse.wheel(0, 120);
     await page.waitForSelector('#earthExitDetail');
-    assert.match(await page.innerText('#earthCoords'), /12\.97\d+°N\s+77\.59\d+°E/);
+    assert.match(await page.innerText('#earthCoords'), /40\.70\d+°N\s+74\.00\d+°W/);
     await page.click('#earthExitDetail');
     await page.waitForSelector('#earthPlay');
   } finally {
-    release(); releaseLayers();
+    release(); releaseLate(); releaseLayers();
     await page.unroute('https://tiles.mapterhorn.com/**', terrain);
     await page.unroute('https://tiles.openfreemap.org/**', streets);
     await page.unroute('https://tiles.maps.eox.at/**', photo);

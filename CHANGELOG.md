@@ -4,6 +4,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Fixed
+- In 3D streets, switching from low to high ground could send the first zoom kilometres away. The camera now checks the ground height before tilting and adjusts when more detailed terrain arrives.
+
 ## [0.43.0] - 2026-12-14
 
 ### Fixed
