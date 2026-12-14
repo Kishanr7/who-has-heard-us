@@ -8,6 +8,7 @@ node tests/run-all.mjs --unit     only the fast Node checks (no browser)
 node tests/run-all.mjs --full     also the 26-size sweep in Chromium and WebKit
 node tests/run-all.mjs --coverage collect line coverage from the Chromium runs and print which lines never ran
 SUITES=geo,uat node tests/run-all.mjs     pick suites: unit, welcome, geo, uat, ui, sizes
+SUITES=terrain-live node tests/run-all.mjs   check street zoom against live Mapterhorn tiles (network required, opt-in only)
 PROFILES=desktop,pixel7,iphone13 ...      journeys: desktop, pixel7, iphone13, webkitDesktop, ipad, galaxyTab, firefoxDesktop
 ONLY=pixel7-chrome,mac-safari ...         UI profile suite: pick devices by name
 ```

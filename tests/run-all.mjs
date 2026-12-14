@@ -35,6 +35,7 @@ const suites = [];
 if (on('unit')) for (const f of ['astro.test.mjs', 'earth-nav.test.mjs', 'starball.test.mjs', 'terrain.test.mjs', 'broadcasts.test.mjs', 'data.test.mjs', 'flight.test.mjs', 'occasions.test.mjs', 'nightwatch.test.mjs', 'share.test.mjs', 'personal.test.mjs', 'signal.test.mjs', 'birthday.test.mjs', 'daily-ping.test.mjs']) suites.push(['unit: ' + f, node, [T(f)]]);
 if (!args.has('--unit')) {
   if (on('welcome')) suites.push(['birthday screen and fallback', node, [T('welcome.e2e.mjs'), BASE]]);
+  if (want?.has('terrain-live')) suites.push(['live terrain and street zoom', node, [T('terrain-live.e2e.mjs'), BASE]]);
   if (on('geo')) suites.push(['place and time (Sun, Moon, planets, stars vs Horizons and independent maths)', node, [T('geo.e2e.mjs'), BASE]]);
   if (on('uat')) suites.push(['user journeys, facts on screen vs data (Chromium, WebKit, phone profiles)', node, [T('uat.e2e.mjs'), BASE], { PROFILES: process.env.PROFILES || 'desktop,pixel7,iphone13,webkitDesktop' }]);
   if (on('ui')) suites.push(['UI profiles, layout audit, console errors, CSP (10 devices)', node, [T('e2e-ui.mjs'), BASE, path.join(process.env.OUT || ROOT, 'e2e-out')]]);
