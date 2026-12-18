@@ -231,6 +231,23 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
     await page.route('**/app.js*', (route) => route.abort()); // Simulate a rendering dependency failing.
     await page.goto(base);
     await page.waitForSelector('#wDate[max]');
+    // The sky label fix must preserve the photograph's circular mask and shading.
+    const initialViewport = page.viewportSize();
+    for (const [width, height] of [[390, 844], [1280, 720]]) {
+      await page.setViewportSize({ width, height });
+      const cover = await page.locator('#orbitEarth .planet').evaluate(el => {
+        const style = getComputedStyle(el);
+        const shade = getComputedStyle(el, '::after');
+        return {
+          circle: el.offsetWidth > 0 && el.offsetWidth === el.offsetHeight &&
+            style.borderRadius === '50%' && style.overflow === 'hidden',
+          shaded: shade.content !== 'none' && shade.backgroundImage.includes('radial-gradient('),
+        };
+      });
+      assert.ok(cover.circle, 'Earth photo has a circular mask at ' + width);
+      assert.ok(cover.shaded, 'Earth photo retains its shading at ' + width);
+    }
+    await page.setViewportSize(initialViewport);
     assert.equal(await page.locator('#photos, [data-open-photos], #earthPhotos, #streetPhotos, #earthMap').count(), 0);
     if (await page.evaluate(() => window.heardBoot.canGL)) {
       await page.click('#orbitEarth');
