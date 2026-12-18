@@ -69,7 +69,7 @@ body.welcome #welcome {
   --diameter: min(43vw, 67vh);
   --centre: 50%;
 }
-.planet {
+#orbitEarth .planet {
   position: absolute;
   width: var(--diameter);
   aspect-ratio: 1;
@@ -82,8 +82,8 @@ body.welcome #welcome {
   box-shadow: -10px -8px 42px #438edf66, -4px -4px 10px #83caff80;
   overflow: hidden;
 }
-.planet img { width: 112%; height: 112%; margin: -6%; display: block; filter: saturate(1.25) contrast(1.12); }
-.planet::after {
+#orbitEarth .planet img { width: 112%; height: 112%; margin: -6%; display: block; filter: saturate(1.25) contrast(1.12); }
+#orbitEarth .planet::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -243,7 +243,7 @@ body.welcome.sky-behind #welcome { background: linear-gradient(90deg,#040912fa 0
     z-index: 1;
   }
   #welcome #orbitEarth { --diameter: min(92vw, 52vh); --centre: 87%; min-height: 0; overflow: clip; margin: 0 calc(-1 * var(--gutter)); width: calc(100% + 2 * var(--gutter)); }
-  .planet { top: calc(100% + var(--diameter) * .035); }
+  #orbitEarth .planet { top: calc(100% + var(--diameter) * .035); }
   .waves { top: calc(100% - var(--diameter) * .235); }
   #orbitEarth::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 65%, #030711); pointer-events: none; }
   #welcome .orbit-link { left: var(--gutter); translate: 0; top: 62px; padding: 0 12px; font-size: 13px; min-height: 44px; z-index: 1; }
@@ -289,7 +289,7 @@ body.welcome.sky-behind #welcome { background: linear-gradient(90deg,#040912fa 0
 @media(min-width:721px) and (max-width:950px) and (orientation:portrait) {
   #welcome .hero-text { grid-template: "nav" auto "planet" 1fr "ask" auto / 100%; }
   #welcome #orbitEarth { --diameter: min(72vw,49vh); --centre: 64%; min-height: 240px; clip-path: inset(0 calc(-1 * var(--gutter)) 0); }
-  .planet { top: 76%; }
+  #orbitEarth .planet { top: 76%; }
   .waves { top: calc(76% - .26 * var(--diameter)); }
   #welcome .orbit-link { left: 0; top: 45%; translate: 0 -50%; }
   #orbitEarth::after { content: ""; position: absolute; inset: 0 calc(-1 * var(--gutter)) -2px; background: linear-gradient(transparent 48%,#030711 99%); pointer-events: none; }
@@ -691,7 +691,7 @@ body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
   }
 }
 @media (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
-  .broadcast-photo img, .planet img { transition: transform 460ms var(--ease-out); }
+  .broadcast-photo img, #orbitEarth .planet img { transition: transform 460ms var(--ease-out); }
   #welcome .go svg, #welcome .rim svg, .orbit-link svg:last-child { transition: transform 200ms var(--ease-out); }
   #welcome .archive button:hover, #welcome .go:enabled:hover, #welcome .rim:hover, #orbitEarth:hover .orbit-link { transform: translateY(-2px); }
   #welcome .go:enabled:hover svg { transform: translateX(3px); }
