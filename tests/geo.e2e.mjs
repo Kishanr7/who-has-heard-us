@@ -135,6 +135,22 @@ for (const lat of [10, 35, 52, 68]) {
   await setPlace(51.5, -0.12); await setTime('2024-06-21 12:00'); const r = hor.find((x) => x.place === 'London' && x.time.startsWith('2024-06-21') && x.body === 'Sun');
   await setPlace(41.5, -0.12); const g = (await bodyAltAz()).Sun, [alt, az] = dirToAltAz(g); ok('control: a place 10 degrees off is detected (the Sun is far from Horizons)', angSep(alt, az, r.el + refr(r.el), r.az) > 5);
 }
+// The cover globe and sky labels share a class. Only the cover should get a disc.
+await setPlace(12.97, 77.59);
+await setTime('2026-12-18T15:00:00');
+const evening = await bodyAltAz();
+for (const name of ['Saturn', 'Uranus']) {
+  const [alt, az] = dirToAltAz(evening[name]);
+  await page.evaluate(([yaw, pitch]) => window.__heard.look(yaw, pitch), [az, alt]);
+  const label = page.locator('#labels .lbl.planet:visible').filter({ hasText: name });
+  const plain = await label.evaluate(el => {
+    const style = getComputedStyle(el);
+    return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.boxShadow === 'none' &&
+      getComputedStyle(el, '::after').content === 'none';
+  }, undefined, { timeout: 5000 });
+  ok(name + ' label has no cover globe or halo', plain);
+}
+
 ok('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
 await covStop(page, 'geo', BASE + '/'); await browser.close();
 console.log(`\ngeo.e2e: ${pass} passed, ${fail} failed`); if (fail) console.log(fails.slice(0, 25).join('\n'));
