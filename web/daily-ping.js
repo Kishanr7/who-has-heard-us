@@ -47,8 +47,9 @@ export function answerFor(star, firstSignalYear) { // firstSignalYear: dateToYea
   return { year, lo, hi };
 }
 
-// The clue shown before the first guess: the star's distance to the nearest ten light-years (the year is 1936 plus the distance).
-export function clue(star) { const lo = Math.floor(star.d50 / 10) * 10; return { lo, hi: lo + 10 }; }
+// The clue shown before the first guess: a 20 light-year band around the star's distance (the year is 1936 plus the distance).
+// Careful play always wins inside 20; at 10 even careless play almost always did.
+export function clue(star) { const lo = Math.floor(star.d50 / 20) * 20; return { lo, hi: lo + 20 }; }
 
 // One guess: 'hit', 'later' (the real year is later than the guess) or 'earlier'.
 export function judge(guess, answer) {
@@ -64,9 +65,67 @@ export function play(guesses, answer) {
   return { marks, won, done: won || marks.length >= TRIES, triesLeft: TRIES - marks.length };
 }
 
+// How many years each counted guess was from the answer year, or null while the round is still going
+// (shown during play, "7 years" next to an arrow would give the answer away).
+export function yearsOff(guesses, answer) {
+  const r = play(guesses, answer);
+  return r.done ? guesses.slice(0, r.marks.length).map((g) => Math.abs(g - answer.year)) : null;
+}
+
+// Streak: days won in a row, kept as { date, won, count } for the last finished day.
+// A loss or a missed day resets it; a day already recorded is never counted again.
+export function updateStreak(state, ymd, won) {
+  const gap = state ? dayNumber(ymd) - dayNumber(state.date) : NaN;
+  if (gap === 0 || gap === -1) return state; // -1: flying west repeats a calendar date
+  const runs = won && state && state.won && gap === 1;
+  return { date: ymd, won, count: won ? (runs ? state.count + 1 : 1) : 0 };
+}
+// The streak to show on `ymd`: still alive the day after the last win, until that day's round is lost or missed.
+export function streakOn(state, ymd) {
+  if (!state || !state.won || !isDate(state.date)) return 0;
+  const gap = dayNumber(ymd) - dayNumber(state.date);
+  return Math.abs(gap) <= 1 ? state.count : 0;
+}
+
 const MARK = { later: '⬆️', earlier: '⬇️', hit: '🎯' };
 // Spoiler-free: the arrows and the count, never the star or the year.
 export function shareLine(ymd, marks, url = '') {
   const won = marks.at(-1) === 'hit';
   return `Who has heard us? Daily Ping #${pingNumber(ymd)} ${marks.map((m) => MARK[m]).join('')} ${won ? marks.length + '/' + TRIES : 'X/' + TRIES}${url ? '\n' + url : ''}`;
+}
+
+// Race a friend: the shared link carries the sender's guesses as "#ping=<day>-<bytes>". The bytes are scrambled so the
+// answer can't be read off the link at a glance. This is not real secrecy: anyone reading this file can undo it.
+// The last two bytes are a checksum, so an edited link is ignored rather than half-read. No name, nothing personal.
+const scramble = (n, bytes) => { const random = rng(n); return bytes.map((b) => b ^ Math.floor(random() * 256)); };
+function checksum(n, body) { let h = 2166136261 ^ n; for (const b of body) h = Math.imul(h ^ b, 16777619); return [h >>> 24, (h >>> 16) & 255]; }
+export function raceHash(ymd, guesses) {
+  const n = pingNumber(ymd), body = guesses.map((g) => g - 1936);
+  return `#ping=${n.toString(36)}-${scramble(n, [...body, ...checksum(n, body)]).map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+// The friend's guesses, or null unless the link is an untouched finished round of this same day.
+export function readRace(hash, ymd, answer) {
+  const n = pingNumber(ymd), m = /^#ping=([0-9a-z]+)-((?:[0-9a-f]{2}){3,5})$/.exec(hash);
+  if (!m || m[1] !== n.toString(36)) return null;
+  const bytes = scramble(n, m[2].match(/../g).map((h) => parseInt(h, 16))), body = bytes.slice(0, -2);
+  if (checksum(n, body).some((b, i) => b !== bytes[body.length + i])) return null;
+  const guesses = body.map((b) => b + 1936), r = play(guesses, answer);
+  return r.done && r.marks.length === guesses.length ? guesses : null;
+}
+// Who won, for two finished rounds: finding the year beats running out of tries, then fewer tries, then the closer last guess.
+export function raceText(mine, theirs, answer) {
+  const [a, b] = [mine, theirs].map((g) => { const r = play(g, answer); return { won: r.won, tries: r.marks.length, off: yearsOff(g, answer).at(-1) }; });
+  if (a.won !== b.won) return a.won ? 'You win the race: your friend ran out of tries.' : 'Your friend wins the race: they found the year.';
+  if (a.tries !== b.tries) return a.tries < b.tries ? `You win the race: ${a.tries} ${a.tries === 1 ? 'try' : 'tries'} against your friend’s ${b.tries}.` : `Your friend wins the race: ${b.tries} ${b.tries === 1 ? 'try' : 'tries'} against your ${a.tries}.`;
+  const same = a.won ? 'Same number of tries' : 'Neither of you found the year';
+  if (a.off === b.off) return `The race is a tie. ${same}, and your last guesses were equally close.`;
+  const near = Math.min(a.off, b.off) === 0 ? 'spot on' : 'closer';
+  return a.off < b.off ? `You win the race. ${same}, but your last guess was ${near}.` : `Your friend wins the race. ${same}, but their last guess was ${near}.`;
+}
+
+// Time to the next star, which arrives at the player's own midnight because the day is the local date.
+export const untilMidnight = (now) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now;
+export function countdown(ms) {
+  const min = Math.ceil(ms / 60000), h = Math.floor(min / 60);
+  return `Next star in ${[h && `${h} h`, min % 60 && `${min % 60} min`].filter(Boolean).join(' ')}`;
 }

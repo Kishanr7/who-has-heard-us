@@ -312,6 +312,8 @@ body.welcome.sky-behind #welcome { background: linear-gradient(90deg,#040912fa 0
 #pingBox p { margin: 0 0 14px; line-height: 1.5; font-size: 16px; }
 #pingBox b { color: var(--sunrise); }
 #pingBox .muted { font-size: 14px; color: var(--muted); }
+#pingBox :is(#pingNext, #pingNew):empty { display: none; }
+#pingBox #pingNext { margin-bottom: 0; }
 #pingBox .marks { font-size: 22px; min-height: 33px; letter-spacing: 6px; }
 #pingBox form, #pingBox .row { display: flex; gap: 10px; margin-bottom: 9px; }
 #pingBox .row { flex-wrap: wrap; justify-content: flex-end; margin: 22px 0 0; }
@@ -320,6 +322,24 @@ body.welcome.sky-behind #welcome { background: linear-gradient(90deg,#040912fa 0
 #pingBox button { cursor: pointer; }
 #pingBox .go { background: var(--sunrise); border: none; color: #17100b; font-weight: 700; }
 #pingBox button:hover { filter: brightness(1.1); }
+/* Daily Ping replay: only the sky, the year and one bar. */
+body.replaying :is(header,footer,#settings,#legend,#credits,#info,#hint,#solarPanel,#zoomRead,.skynote,#textSky) { display: none !important; }
+body.replaying #raceHud { top: max(14px, env(safe-area-inset-top)); }
+#pingReplay { position: fixed; z-index: 6; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); translate: -50%; width: min(560px, 100vw - 24px); padding: 14px 18px; color: var(--ink); text-align: center; }
+#pingReplay p { margin: 0 0 12px; font-size: 15px; line-height: 1.45; }
+#pingReplay p:empty { display: none; }
+#pingReplay div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+#pingReplay button { font: 600 15px Nunito,system-ui,sans-serif; color: inherit; border: 1px solid var(--line); border-radius: 12px; background: #ffffff08; padding: 10px 16px; min-height: 46px; cursor: pointer; }
+#pingReplay .go { background: var(--sunrise); border: none; color: #17100b; font-weight: 700; }
+@media (max-height: 480px) and (orientation: landscape) {
+  body.replaying #raceHud, #pingReplay { left: max(12px, env(safe-area-inset-left)); transform: none; translate: none; width: min(200px, 30vw); padding: 10px 12px; }
+  #pingReplay p { font-size: 13px; margin-bottom: 8px; }
+  #pingReplay button { font-size: 13px; padding: 6px 10px; min-height: 44px; }
+}
+.pinglabel { position: fixed; z-index: 5; left: 0; top: 0; --shift: -50%, -50%; pointer-events: none; font: 700 13px Nunito,system-ui,sans-serif; color: var(--sunrise); opacity: .55; padding: 1px 6px; border-radius: 7px; background: #03050bcc; white-space: nowrap; }
+.pinglabel.friend { color: #c9a7ff; border: 1px dashed; }
+.pinglabel.lit { opacity: 1; }
+.pinglabel.star { --shift: -50%, -210%; color: var(--ink); opacity: .85; font-size: 14px; }
 #onb .card { max-height: calc(100dvh - 32px); overflow-y: auto; }
 body:not(.welcome) :is(.brand, .views, .settings, .credits, #legend, #info, #solarPanel, .stat, #textSky) { border-color: var(--line); }
 .brand h1 { letter-spacing: -.035em; }

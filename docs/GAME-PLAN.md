@@ -20,12 +20,13 @@ Virality cannot be promised. These raise the odds; they do not guarantee it.
 ## Our core idea
 The question "which stars has our signal reached?" is a *guessing game* hiding in plain sight, because the answer is a year.
 
-### Game 1: Daily Ping (build next, about one release)
+### Game 1: Daily Ping (done, in a simpler form; see below)
 - Each day, one mystery star (same for everyone, picked from the date).
 - Shown: its name, how far away, a blurred sky position. **You drag the timeline to the year you think Earth's broadcasts first reached it.**
 - Scored by how close you are: 🟩 within 2 years, 🟨 within 10, 🟧 within 30, ⬛ further. Three tries, hints cost nothing.
 - Reveal: the actual year plus "what was on TV that year" (data already in the app).
 - Share: `Who has heard us? #12  🟧🟨🟩  Reached by 1984` plus the link. Streak shown beside it.
+- As built: the star's name and a 20 light-year distance clue; type a year, and each miss says later or earlier. A guess within 2 years of the star's measured range counts; three tries. A 10 light-year clue made every round winnable, so it was widened: careful play still always wins, sometimes only on the third try. After the round: the answer, and how many years off each guess was (not during play, where with the arrow it would give the answer away). "Watch it arrive" then replays the round in the 3D view: the signal crosses a ring for each guess and stops at the star. Share: `Who has heard us? Daily Ping #12 ⬆️⬇️🎯 3/3` plus the link, `/ping/`, a small page with its own Open Graph preview that opens the game. The link carries the sender's guesses, scrambled (not secret) and valid for that day only: a friend sees both rounds and who won after finishing their own, and the replay adds the friend's rings. A win beats a loss, then fewer tries, then the closer last guess. A repeated year costs nothing. After a round the card counts down to the next star at local midnight. Streak (days won in a row, reset by a loss or a missed day) is shown on the card, not in the share line.
 - Why it fits: uses data we have, teaches the real idea in one tap, and "reached, not necessarily heard" is the caption.
 
 ### Game 2: Postcard to a star (the screenshot moment) (done, in a different form)
@@ -40,7 +41,7 @@ The question "which stars has our signal reached?" is a *guessing game* hiding i
 
 ## Distribution (this decides more than the code)
 - A 10-second screen recording of the signal spreading (the Race) for TikTok/Shorts/Reels. It is already the best visual we have.
-- Post to r/space, r/dataisbeautiful, r/InternetIsBeautiful, Hacker News "Show HN" with the Daily Ping link.
+- Post to r/space, r/dataisbeautiful, r/InternetIsBeautiful, Hacker News "Show HN" with the Daily Ping link (https://heard.kishanr7.com/ping/).
 - Share cards must carry the URL and look good as a link preview (Open Graph image). Check this before posting.
 - Teachers and astronomy clubs: a "class code" is a later idea, not now.
 
@@ -49,7 +50,7 @@ We have no analytics, deliberately. Before launch decide on one private, cookie-
 
 ## Order of work
 1. Crew log + streak (done).
-2. Daily Ping with share text and Open Graph preview.
+2. Daily Ping with share text and Open Graph preview (done, with a streak and a friend race).
 3. Postcard to a star (done as the film), and the star of the day (done).
 4. Counter, then the first public post.
 5. Listening Post, only if 2 and 3 get traction.

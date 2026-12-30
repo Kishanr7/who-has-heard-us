@@ -18,6 +18,7 @@ const server = http.createServer((q, r) => {
   if (p.endsWith('/')) p += 'index.html';
   const f = path.join(ROOT, 'web', p);
   if (!f.startsWith(path.join(ROOT, 'web') + path.sep) || p.includes('\0')) { r.writeHead(403).end(); return; }
+  if (!p.endsWith('/index.html') && fs.statSync(f, { throwIfNoEntry: false })?.isDirectory()) { r.writeHead(308, { location: p + '/' }).end(); return; } // as Cloudflare Pages does: /ping -> /ping/
   fs.readFile(f, (e, b) => { if (e) { r.writeHead(404).end('not found'); return; } r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }).end(b); });
 });
 await new Promise((res) => server.listen(0, '127.0.0.1', res)); const BASE = `http://127.0.0.1:${server.address().port}`;
@@ -32,7 +33,7 @@ const node = process.execPath, T = (f) => path.join('tests', f);
 const want = process.env.SUITES ? new Set(process.env.SUITES.split(',')) : null; // e.g. SUITES=geo,uat to pick suites: unit, welcome, geo, uat, ui, sizes
 const on = (k) => !want || want.has(k);
 const suites = [];
-if (on('unit')) for (const f of ['astro.test.mjs', 'earth-nav.test.mjs', 'starball.test.mjs', 'terrain.test.mjs', 'broadcasts.test.mjs', 'data.test.mjs', 'flight.test.mjs', 'occasions.test.mjs', 'nightwatch.test.mjs', 'share.test.mjs', 'personal.test.mjs', 'signal.test.mjs', 'birthday.test.mjs', 'daily-ping.test.mjs']) suites.push(['unit: ' + f, node, [T(f)]]);
+if (on('unit')) for (const f of ['astro.test.mjs', 'earth-nav.test.mjs', 'starball.test.mjs', 'terrain.test.mjs', 'broadcasts.test.mjs', 'data.test.mjs', 'flight.test.mjs', 'occasions.test.mjs', 'nightwatch.test.mjs', 'share.test.mjs', 'personal.test.mjs', 'signal.test.mjs', 'birthday.test.mjs', 'daily-ping.test.mjs', 'ping-replay.test.mjs']) suites.push(['unit: ' + f, node, [T(f)]]);
 if (!args.has('--unit')) {
   if (on('welcome')) suites.push(['birthday screen and fallback', node, [T('welcome.e2e.mjs'), BASE]]);
   if (want?.has('terrain-live')) suites.push(['live terrain and street zoom', node, [T('terrain-live.e2e.mjs'), BASE]]);

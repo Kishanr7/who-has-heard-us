@@ -62,9 +62,10 @@
   const shared = /^#(?:m=|star=)/.test(hash);
   const welcome = (/^#[by]=/.test(hash) || (!seen && !shared)) && !params.has('drive');
   // A birthday or Daily Ping link opened while the sky is already up.
+  const isPing = (h) => /^#ping(?:=|$)/.test(h); // "#ping=…" also carries a friend's round
   const ping = () => import('./start.js').then((m) => m.openPing());
-  addEventListener('hashchange', () => { if (/^#[by]=/.test(location.hash)) import('./start.js').then((m) => m.reopen(boot)); else if (location.hash === '#ping') ping(); });
-  if (hash === '#ping' && !welcome) ping();
+  addEventListener('hashchange', () => { if (/^#[by]=/.test(location.hash)) import('./start.js').then((m) => m.reopen(boot)); else if (isPing(location.hash)) ping(); });
+  if (isPing(hash) && !welcome) ping();
   if (welcome) {
     // Fetch the small star index and the birthday modules side by side, not one after another.
     boot.index = Promise.all(['birthday', 'birthday-hyg'].map((f) => fetch(`data/${f}.json?v=20261212c`).then((r) => { if (!r.ok) throw Error('index ' + r.status); return r.json(); })));

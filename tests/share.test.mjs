@@ -30,4 +30,12 @@ ok('the payload uses only address-safe characters', /^[A-Za-z0-9_-]+$/.test(enco
   ok('robots points to the public sitemap', readFileSync(new URL('../web/robots.txt', import.meta.url), 'utf8').includes('Sitemap: ' + SITE + 'sitemap.xml'));
   ok('the sitemap lists the public address', readFileSync(new URL('../web/sitemap.xml', import.meta.url), 'utf8').includes(`<loc>${SITE}</loc>`));
   ok('the preview picture is on the public address and is a file in web/', src.startsWith(SITE) && readFileSync(new URL('../web/' + src.slice(SITE.length), import.meta.url)).subarray(0, 2).toString('hex') === 'ffd8'); }
+// Daily Ping links have their own address, so chat apps show the game and not the birthday page.
+{ const { readFileSync } = await import('node:fs'); const web = (f) => readFileSync(new URL('../web/' + f, import.meta.url)), html = web('ping/index.html').toString(), tag = (n) => (html.match(new RegExp(`(?:property|name)="${n}" content="([^"]+)"`)) || [])[1] || '';
+  ok('the Daily Ping page names itself in its preview', tag('og:url') === SITE + 'ping/' && /Daily Ping/.test(tag('og:title')) && /<title>Daily Ping/.test(html) && tag('og:description') && tag('twitter:card') === 'summary_large_image');
+  ok('both Daily Ping preview tags use the same shipped picture', tag('og:image') === SITE + 'ping/share.jpg' && tag('twitter:image') === tag('og:image'));
+  const jpg = web('ping/share.jpg'); let i = 2; while (jpg[i] === 0xff && ![0xc0, 0xc2].includes(jpg[i + 1])) i += 2 + jpg.readUInt16BE(i + 2);
+  ok('the Daily Ping picture is a 1200 x 630 JPEG small enough for chat apps', jpg.subarray(0, 2).toString('hex') === 'ffd8' && jpg.readUInt16BE(i + 7) === 1200 && jpg.readUInt16BE(i + 5) === 630 && jpg.length < 300000, `${jpg.readUInt16BE(i + 7)}x${jpg.readUInt16BE(i + 5)}, ${jpg.length} bytes`);
+  ok('the Daily Ping page stays out of search, and crawlers may still read it', tag('robots') === 'noindex' && !web('sitemap.xml').toString().includes('/ping') && !/Disallow:\s*\S/.test(web('robots.txt').toString()));
+  ok('the Daily Ping page has no inline script (the site policy blocks it) and links to the game', !/<script(?![^>]*\bsrc=)/.test(html) && !/\son\w+=/.test(html) && html.includes('<a href="../#ping">')); }
 console.log(`\nshare.test: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

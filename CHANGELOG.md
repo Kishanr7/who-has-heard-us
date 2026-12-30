@@ -4,7 +4,17 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+- Watch a Daily Ping round play out in 3D. After the last guess, "Watch it arrive" sends the 1936 signal out from Earth through the catalogue: each guess is a ring at the distance the signal had reached that year, and the wave stops at the star in the year it arrived, with the stars it passed counted on the way. Escape returns to the result. With reduced motion it opens on the arrival. The 3D sky loads only when asked.
+- Race a friend at Daily Ping. The link in a shared result now carries your guesses, scrambled so they can't be read at a glance. Someone who opens it the same day learns only that a friend has played; after their own round, both sets of guesses show, with who won, and the friend's rings join the 3D replay dashed and labelled. The link holds no name.
+- Daily Ping links have their own address, `/ping/`, with a preview picture and text about the game. It opens the game at once and keeps the friend's guesses. Older `#ping` links still work.
+- Daily Ping shows how long until the next star, at your own midnight, and offers it if the card is still open then.
+
+### Changed
+- Daily Ping is harder to win by luck. The distance clue is a 20 light-year band instead of 10; halving the years that remain after each arrow still always wins. When the round ends it shows how many years off each guess was (never during play, where it would give the answer away), and the card shows your streak of days won in a row, kept on the device. A loss or a missed day resets it. The share line is unchanged: no star, year or years off.
+
 ### Fixed
+- Guessing a year you already tried in Daily Ping no longer uses up a try.
 - Removed dark discs behind planet and comet labels in Your sky.
 - Missing offshore terrain tiles now render at sea level in 3D streets. Nearby land keeps its elevation readout and zoom, and connection or server errors still show a terrain warning.
 - In 3D streets, switching from low to high ground could send the first zoom kilometres away. The camera now checks the ground height before tilting and adjusts when more detailed terrain arrives.

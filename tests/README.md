@@ -57,4 +57,4 @@ Of these 316 entries, 310 agree with the archive's distance within 3% or three q
 - CI splits the browser tests into eight jobs that run side by side (place and time; journeys on desktop and on phone; screens on phones and on desktops; WebKit journeys and screens; Firefox). The runners draw with software WebGL and are several times slower than a laptop, so one long job took most of an hour.
 - The streamed Gaia star tiles are checked only for loading without errors, not star by star.
 
-- `share.test.mjs`: the message link (round trip, odd and hostile input, link length).
+- `share.test.mjs`: the message link (round trip, odd and hostile input, link length), and the link previews of the home page and `/ping/`.
