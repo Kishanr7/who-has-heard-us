@@ -392,8 +392,18 @@ for (const pname of chosen) {
     const good = curve && line.includes(name) && /^(Tonight|Tomorrow night)/.test(line) && !!(crew.got && crew.got.look1) && (crew.looks || []).length === 1 && bad.length === 0;
     if (!good) throw new Error(JSON.stringify({ bad, look1: !!(crew.got && crew.got.look1), looks: crew.looks, curve, name })); return true;
   });
-  await step('Planets view: solid globes, and flying to a planet brings it to the middle, large, with its card', async () => {
+  if (P.ctx.viewport.width <= 720) await step('Planets view on a phone: it opens on the Sun and all eight planets, and the panel opens and closes by touch and by keyboard', async () => {
+    const { c, q, bad } = await side(); await q.tap('#vSolar'); await q.waitForSelector('#solarPanel.on'); await q.waitForTimeout(700);
+    const covered = await q.evaluate(() => { const H = window.__heard; H.frame(); return [['Sun', H.solar.pos.Earth.clone().set(0, 0, 0)], ...Object.entries(H.solar.pos)].filter(([, at]) => { const v = at.clone().project(H.solar.cam); return document.elementFromPoint((v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2) !== H.renderer.domElement; }).map(([name]) => name); });
+    const names = await q.locator('#labels .lbl:visible').evaluateAll((l) => l.filter((el) => el.getBoundingClientRect().right > innerWidth).map((el) => el.textContent));
+    const panel = async () => [await q.isVisible('#solarPanel .rates'), await q.getAttribute('#solarToggle', 'aria-expanded')].join(), states = [await panel()];
+    await q.tap('#solarToggle'); states.push(await panel()); await q.tap('#solarToggle'); states.push(await panel());
+    await q.focus('#destination'); await q.keyboard.press('Tab'); await q.keyboard.press('Enter'); states.push(await panel()); await q.keyboard.press('Space'); states.push(await panel()); await c.close();
+    if (covered.length || names.length || states.join(' ') !== 'false,false true,true false,false true,true false,false' || bad.length) throw new Error(JSON.stringify({ covered, names, states, bad })); return true;
+  });
+  await step('Planets view: solid globes, and flying to a planet brings it to the middle of the free space, large, with its card, and back to the view it left', async () => {
     const { c, q, bad } = await side(); await q.evaluate(() => window.__heard.setView('solar')); await q.waitForTimeout(1500);
+    const camera = () => q.evaluate(() => window.__heard.solar.cam.position.toArray()), from = await camera();
     await q.waitForFunction(() => {
       const canvas = document.querySelector('#globe');
       const colors = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
@@ -405,10 +415,10 @@ for (const pname of chosen) {
     await q.click('#earthBack');
     const small = await q.evaluate(() => window.__heard.orrery().globes.Saturn.px);
     await q.selectOption('#destination', 'Saturn'); await q.waitForTimeout(3500);
-    const r = await q.evaluate(() => { const H = window.__heard, g = H.orrery().globes.Saturn, v = g.tilt.position.clone().project(H.solar.cam); return { px: g.px, off: Math.hypot(v.x, v.y), title: document.querySelector('#info h3')?.textContent, picked: H.orrery().pick((v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2), mapped: H.orrery().globes.Jupiter.uni.uHas.value }; });
-    await q.selectOption('#destination', ''); const closed = await q.evaluate(() => !document.getElementById('info').classList.contains('on')); await c.close();
-    const good = r.px > small * 3 && r.off < 0.15 && r.title === 'Saturn' && r.picked === 'Saturn' && r.mapped === 1 && closed && bad.length === 0;
-    if (!good) throw new Error(JSON.stringify({ small, r, closed, bad })); return true;
+    const r = await q.evaluate(() => { const H = window.__heard, g = H.orrery().globes.Saturn, v = g.tilt.position.clone().project(H.solar.cam); const phone = innerWidth <= 720, y = phone ? (document.getElementById('solarPanel').getBoundingClientRect().bottom + document.getElementById('info').getBoundingClientRect().top) / innerHeight : 1; return { px: g.px, off: Math.hypot(v.x, 1 - y - v.y), inSight: document.elementFromPoint((v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2) === H.renderer.domElement, title: document.querySelector('#info h3')?.textContent, picked: H.orrery().pick((v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2), mapped: H.orrery().globes.Jupiter.uni.uHas.value }; });
+    await q.selectOption('#destination', ''); const closed = await q.evaluate(() => !document.getElementById('info').classList.contains('on')); await q.waitForTimeout(3500); const to = await camera(), missed = Math.hypot(...from.map((v, i) => v - to[i])); await c.close();
+    const good = r.px > small * 3 && r.off < 0.15 && r.inSight && r.title === 'Saturn' && r.picked === 'Saturn' && r.mapped === 1 && closed && missed < 2 && bad.length === 0;
+    if (!good) throw new Error(JSON.stringify({ small, r, closed, missed, bad })); return true;
   });
   await browser.close();
 }

@@ -16,6 +16,17 @@ const AIR = { Venus: [1, 0.85, 0.55], Earth: [0.4, 0.65, 1], Mars: [0.9, 0.55, 0
 const TRAIL = { Mercury: 0xb5b1a8, Venus: 0xe8cf9a, Earth: 0x6fa8ff, Mars: 0xd8774f, Jupiter: 0xd9b48a, Saturn: 0xe3d3a1, Uranus: 0x9fd6e0, Neptune: 0x6f8cff };
 // How big a globe is drawn: its overview size, shrunk where the inner planets crowd the Sun, and grown when it is the one in focus.
 export const globeRadiusPx = (base, sunDistPx, grow = 0, focusPx = 90) => { const crowded = Math.min(base, Math.max(2.2, sunDistPx * 0.3)); return crowded + (focusPx - crowded) * grow; };
+// Where to put the camera so that every planet falls inside a space of 2 * hw by 2 * hh pixels round the Sun (`f`: the focal length in pixels). It keeps the
+// height it looks from and turns to the side from which it can come closest, so that a narrow screen shows Neptune without the inner planets merging into the Sun.
+export function closestView(planets, from, f, hw, hh) {
+  const { x, y, z } = from.clone().normalize(), out = Math.hypot(x, z); let best = { d: Infinity };
+  for (let side = 0; side < 360; side += 10) {
+    const s = Math.sin(side * DEG), c = Math.cos(side * DEG);
+    const d = Math.max(...planets.map((p) => { const across = Math.abs(p.x * c - p.z * s), near = p.x * s + p.z * c; return near * out + Math.max(across / hw, Math.abs(near) * y / hh) * f; }));
+    if (d < best.d) best = { d, s, c };
+  }
+  return new THREE.Vector3(best.s * out, y, best.c * out).multiplyScalar(Math.max(45, best.d)); // any closer and the outer orbits pass behind the camera
+}
 
 const vert = 'varying vec3 vN, vP; varying vec2 vUv; void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
 const globeFrag = `
@@ -122,8 +133,8 @@ export function makeOrrery({ scene, camera, controls, names, maps, stars = null,
     get focused() { return focus; },
     setOrbit(n, pts) { const t = trails[n]; t.pts = pts; t.line.geometry.dispose(); t.line.geometry = new THREE.BufferGeometry().setFromPoints(pts); t.line.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pts.length * 3), 3)); t.at = -1; },
     flyTo(name) { // null returns to the view you came from
-      if (name && !focus) home = { d: camera.position.distanceTo(controls.target) };
-      focus = name; swing = name ? (reduceMotion ? 0.1 : 1.6) : 0; // seconds of turning towards the planet; after that you are free to drag around it
+      if (name && !home) home = camera.position.clone().sub(controls.target);
+      focus = name; swing = reduceMotion ? 0.1 : 1.6; // seconds of turning towards the planet, or back; after that you are free to drag around it
     },
     update(pos, jd) { // pos: { Mercury: Vector3, ... } in scene units (AU); the Sun is at the origin
       const now = performance.now(), dt = Math.min(0.5, (now - last) / 1000); last = now; const k = reduceMotion ? 1 : 1 - Math.exp(-dt * 3.2);
@@ -132,8 +143,9 @@ export function makeOrrery({ scene, camera, controls, names, maps, stars = null,
       if (focus || home) { // move the point we orbit, and the camera with it, smoothly
         const to = goal || new THREE.Vector3(0, 0, 0), shift = to.clone().sub(controls.target).multiplyScalar(k); controls.target.add(shift); camera.position.add(shift);
         // close in, and swing round to see the globe mostly lit, with the Sun and the other orbits well away from it
-        const want = !focus ? home.d : focus === 'Sun' ? 1.1 : Math.max(0.42, Math.min(4, pos[focus].length() * 0.45)), off = camera.position.clone().sub(controls.target), d = off.length();
+        const want = !focus ? home.length() : focus === 'Sun' ? 1.1 : Math.max(0.42, Math.min(4, pos[focus].length() * 0.45)), off = camera.position.clone().sub(controls.target), d = off.length();
         if (focus && focus !== 'Sun' && swing > 0) { const sunward = pos[focus].clone().multiplyScalar(-1).normalize(), up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3().crossVectors(up, sunward).normalize(), dir = side.multiplyScalar(0.8).addScaledVector(sunward, 0.75).addScaledVector(up, 0.32).normalize(); off.setLength(1).lerp(dir, k).normalize(); swing -= dt; }
+        if (!focus && swing > 0) { off.setLength(1).lerp(home.clone().normalize(), k).normalize(); swing -= dt; }
         camera.position.copy(controls.target).add(off.setLength(d + (want - d) * k));
         if (!focus && Math.abs(d - want) < 0.05 && controls.target.length() < 0.02) home = null;
       }

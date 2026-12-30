@@ -45,6 +45,7 @@ for (const en of engines) {
       await page.click('#credits summary'); await page.waitForTimeout(250); await check('credits'); await page.click('#credits summary');
       await page.click('#vSpace'); await page.waitForTimeout(600); await check('space');
       await page.click('#vSolar'); await page.waitForTimeout(600); await check('planets'); await page.screenshot({ path: path.join(OUT, `${en}-${w}x${h}-planets.png`) }).catch(() => {});
+      if (await page.isVisible('#solarToggle')) { await page.click('#solarToggle'); await page.waitForTimeout(250); await check('planets panel open'); await page.click('#solarToggle'); }
       await page.click('#vSky'); await page.waitForTimeout(300);
       await page.click('#eye'); await page.waitForFunction(() => document.body.classList.contains('ui-hidden') && ['.brand', '#settings', '#events'].every((s) => getComputedStyle(document.querySelector(s)).opacity === '0'));
       await check('controls hidden'); await page.click('#eye');

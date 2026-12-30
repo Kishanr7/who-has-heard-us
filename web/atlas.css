@@ -502,7 +502,17 @@ body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
 #solarPanel.focused { min-width: 210px; }
 #solarPanel.focused > :not(.destination,#solarClock,.rates) { display: none; }
 #solarPanel.focused > .rates:has(#solarSignal) { display: none; }
+#solarToggle { display: none; }
+/* Small screens show the planets first: the panel folds to the destination, the date and a button that opens the rest. */
 @media (max-width: 720px), (max-height: 520px) {
+  #solarPanel { display: none; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; }
+  #solarPanel.on { display: grid; }
+  #solarPanel > * { grid-column: 1 / -1; }
+  #solarPanel > .destination { grid-column: 1; }
+  #solarPanel:not(.open) > :not(.destination, #solarToggle, #solarWhen, #solarClock) { display: none; }
+  #solarPanel > #solarToggle { grid-column: 2; display: block; font: inherit; color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+  #solarToggle::after { content: " ▾"; }
+  #solarToggle[aria-expanded=true]::after { content: " ▴"; }
   #solarPanel.focused > :not(.destination) { display: none; }
   #solarPanel.focused { align-self: flex-start; right: auto; }
 }

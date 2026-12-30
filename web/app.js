@@ -12,7 +12,7 @@ import { makeGlow } from './glow.js';
 import { renderBall } from './starball.js';
 import { createFlightSound } from './flight-sound.js';
 import { playFlight } from './flight3d.js';
-import { makeOrrery } from './orrery.js';
+import { makeOrrery, closestView } from './orrery.js';
 import { vectorAt } from './earth.js';
 import { makeSun } from './sun.js';
 import { SECONDS, replayPlan, travelled, ringText, arrivalText } from './ping-replay.js';
@@ -930,7 +930,7 @@ space.scene.add(beam, beamHead);
 // =====================================================================
 const solar = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.01, 4000), labels: [], earth: null };
 solar.scene.background = new THREE.Color('#03050b');
-solar.cam.position.set(0, 44, 46); // low enough that the orbits read as a disc in space, not as circles on a page
+const SOLAR_FROM = new THREE.Vector3(0, 44, 46); solar.cam.position.copy(SOLAR_FROM); // low enough that the orbits read as a disc in space, not as circles on a page
 solar.controls = new OrbitControls(solar.cam, renderer.domElement);
 solar.controls.enableDamping = true; solar.controls.minDistance = 0.4; solar.controls.maxDistance = 200; solar.controls.enabled = false;
 const PLANET_COL = { Mercury: 0xb5b1a8, Venus: 0xe8cf9a, Earth: 0x6fa8ff, Mars: 0xd8774f, Jupiter: 0xd9b48a, Saturn: 0xe3d3a1, Uranus: 0x9fd6e0, Neptune: 0x6f8cff };
@@ -976,6 +976,24 @@ function orrery() {
     down = null; solarFocus(orrery().pick(e.clientX, e.clientY));
   });
 }
+// Small screens fold the panel (atlas.css has the same limits). There the picture is centred in the space that the panel, the figures and a planet's card leave
+// free, and until the visitor moves the view it holds the Sun and all the planets.
+const smallScreen = matchMedia('(max-width: 720px), (max-height: 520px)');
+function fitOrbits(ease) {
+  if (view !== 'solar' || $('solarPanel').matches('.open:not(.focused)')) return;
+  const cam = solar.cam, w = innerWidth, h = innerHeight;
+  if (!smallScreen.matches) { cam.clearViewOffset(); return; }
+  const box = (el) => el.getBoundingClientRect(), panel = box($('solarPanel')), card = $('info').classList.contains('on') && $('info'), foot = document.querySelector('footer');
+  let left = 0, top = panel.top, right = w, bottom = h;
+  if (w > h) { left = panel.right; if (card) right = box(card).left; }
+  else { top = panel.bottom; bottom = box(card || (getComputedStyle(foot).visibility === 'hidden' ? $('credits') : foot)).top; }
+  solar.shift = [(w - left - right) / 2, (h - top - bottom) / 2];
+  if (!ease || !cam.view?.enabled) cam.setViewOffset(w, h, ...solar.shift, w, h);
+  if (orrery().focused || (solar.fitted && cam.position.distanceTo(solar.fitted) > 1)) return;
+  const edge = 34; // px: half of Saturn with its rings
+  solar.fitted = cam.position.copy(closestView(Object.values(solar.pos), SOLAR_FROM, h / 2 / Math.tan(cam.fov * DEG / 2), (right - left) / 2 - edge, (bottom - top) / 2 - edge)).clone();
+}
+$('solarToggle').onclick = () => { $('solarToggle').setAttribute('aria-expanded', $('solarPanel').classList.toggle('open')); fitOrbits(); };
 const destination = $('destination');
 for (const name of ['Sun', ...PLANET_NAMES]) destination.add(new Option(name, name));
 destination.onchange = () => solarFocus(destination.value || null);
@@ -984,8 +1002,9 @@ function solarFocus(name) {
   $('solarPanel').classList.toggle('focused', !!name);
   $('earthExplore').hidden = name !== 'Earth';
   const o = orrery(); if (!name && !o.focused) return; o.flyTo(name);
-  if (!name) { $('info').classList.remove('on'); return; }
-  if (name === 'Sun') showBody('sun'); else { const q = sky.planets.data?.find((x) => x.name === name); if (q) showPlanet(q); else $('info').classList.remove('on'); }
+  const q = sky.planets.data?.find((x) => x.name === name);
+  if (name === 'Sun') showBody('sun'); else if (q) showPlanet(q); else $('info').classList.remove('on');
+  fitOrbits(true);
 }
 function updateSolar(full = true) { // positions every frame; orbit lines and the text a few times a second (orbits shift only ~0.003 AU per century)
   const ms = solarNow(), jd = julianDate(new Date(ms)), P = planetPositions(jd);
@@ -1814,7 +1833,7 @@ function setView(v, ready) {
     $('timeline').classList.toggle('on', v === 'space'); $('raceBtn').style.display = v === 'solar' ? 'none' : '';
     $('legend').classList.toggle('on', v === 'space');
     $('solarPanel').classList.toggle('on', v === 'solar');
-    if (v === 'solar') updateSolar();
+    if (v === 'solar') { updateSolar(); fitOrbits(); }
     $('settings').style.display = v === 'sky' ? '' : 'none';
     applyScope();
     refresh(); placeMarker();
@@ -2370,6 +2389,7 @@ function fitToWindow() {
   }
   sky.composer.setSize(w, h); space.composer.setSize(w, h);
   for (const c of [sky.cam, space.cam, solar.cam]) { c.aspect = w / h; c.updateProjectionMatrix(); }
+  fitOrbits();
   return true;
 }
 addEventListener('resize', fitToWindow);
@@ -2416,8 +2436,13 @@ function drawLabels() {
     }
   } else if (view === 'solar') {
     v3.set(0, 0, 0).project(solar.cam); if (onScreen()) put(sx(), sy(), 'Sun', 'home');
-    for (const n of PLANET_NAMES) { v3.copy(solar.pos[n]).project(solar.cam); const r = solar.orrery ? solar.orrery.globes[n].px : 0, f = solar.orrery && solar.orrery.focused === n; if (onScreen()) put(sx() + (f ? 0 : Math.max(0, r - 4)), sy() + (f ? r + 14 : 0), n, n === 'Earth' ? 'reached' : ''); } // beside the globe, or under the one in focus
-    for (const r of solar.rings) { v3.copy(r.v).project(solar.cam); if (onScreen()) put(sx(), sy(), `${r.h} light-hour${r.h > 1 ? 's' : ''}`, 'ring'); }
+    const beside = (text, gap, cls) => { const wide = text.length * 6.3; put(sx() + gap + 8 + wide > innerWidth ? sx() - gap - 16 - wide : sx() + gap, sy(), text, cls); }; // on the side where it fits
+    for (const n of PLANET_NAMES) { // beside the globe, or under the one in focus
+      v3.copy(solar.pos[n]).project(solar.cam); if (!onScreen()) continue;
+      const r = solar.orrery ? solar.orrery.globes[n].px : 0, cls = n === 'Earth' ? 'reached' : '';
+      if (solar.orrery?.focused === n) put(sx(), sy() + r + 14, n, cls); else beside(n, Math.max(0, r - 4), cls);
+    }
+    for (const r of solar.rings) { v3.copy(r.v).project(solar.cam); if (onScreen()) beside(`${r.h} light-hour${r.h > 1 ? 's' : ''}`, 0, 'ring'); }
   } else {
     v3.set(0, 0, 0).project(space.cam);
     if (onScreen()) put(sx(), sy(), 'Sun & Earth', 'home');
@@ -2504,6 +2529,8 @@ function frame() {
     if (NO_BLOOM) renderer.render(space.scene, space.cam); else space.composer.render();
   } else if (view === 'solar') {
     solar.controls.update();
+    const off = solar.cam.view, k = reduceMotion ? 1 : 1 - Math.exp(-dt * 3.2); // on a small screen the picture glides to its place while the camera flies
+    if (off?.enabled) solar.cam.setViewOffset(innerWidth, innerHeight, off.offsetX + (solar.shift[0] - off.offsetX) * k, off.offsetY + (solar.shift[1] - off.offsetY) * k, innerWidth, innerHeight);
     const nowP = performance.now(), txt = nowP - (solar.lastText || 0) > 250; if (txt) solar.lastText = nowP;
     updateSolar(txt);
     if (!solar.orrery.focused && nowP - globe.last > (solar.clock.rate === 1 && globe.viewRA != null ? 500 : 50)) {
