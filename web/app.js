@@ -15,6 +15,7 @@ import { playFlight } from './flight3d.js';
 import { makeOrrery } from './orrery.js';
 import { vectorAt } from './earth.js';
 import { makeSun } from './sun.js';
+import { SECONDS, replayPlan, travelled, ringText, arrivalText } from './ping-replay.js';
 import { wrapLines } from './flight.js';
 import { dateToYear, replyRadius, loadCatalogue, signalStart, nearestIndex, FIRST_SIGNAL } from './signal.js';
 import { midyear, setShareDate, sharesExactDate, sharePreview } from './birthday.js';
@@ -2231,6 +2232,96 @@ const berlin = () => events.find((e) => e.id === 'olympics1936');
 $('raceBtn').addEventListener('click', () => startRace(active.id === 'birthday' ? active : berlin()));
 addEventListener('heard-race', () => startRace(berlin()));
 
+// ---------- Daily Ping replay: after a round, the 1936 signal crosses the player's guesses and stops at the star ----------
+let replay = null;
+const REPLAY_FOV = 20; // a long lens: the edge of the sphere on screen then agrees with the star's distance to within 2%
+addEventListener('heard-ping', (e) => {
+  const d = e.detail, i = S.name.findIndex((n, k) => n === d.name && Math.abs(S.d50[k] - d.d50) < 0.02 && S.d50[k] <= NEAR_LY);
+  if (i < 0 || replay) return;
+  d.started = true;
+  const back = { active, view, welcome: document.body.classList.contains('welcome'), pos: space.cam.position.clone(), up: space.cam.up.clone(), fov: space.cam.fov };
+  document.body.classList.remove('welcome');
+  document.body.classList.add('replaying');
+  replay = { back, d, p: -1 };
+  select(berlin());
+  setView('space', () => {
+    const plan = replayPlan(d), star = new THREE.Vector3(...eqVec(S.ra[i], S.dec[i], S.d50[i])), right = star.clone().normalize();
+    // Look square-on to the line from Earth to the star, with the star to the right: distances on screen are then true.
+    const up = Math.abs(right.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    up.addScaledVector(right, -up.dot(right)).normalize();
+    const rings = plan.rings.map((r) => {
+      const ring = new THREE.LineLoop(replyRing.geometry, new THREE.LineBasicMaterial({ color: '#ffc18c', transparent: true, depthTest: false }));
+      ring.scale.setScalar(Math.max(r.ly, 0.001)); space.scene.add(ring);
+      return { ...r, ring, label: Object.assign(document.createElement('div'), { className: 'pinglabel', textContent: r.year }) };
+    });
+    const marker = makeMarker(); marker.geometry.attributes.position.array.set(star.toArray()); space.scene.add(marker);
+    const bar = document.createElement('section');
+    bar.id = 'pingReplay'; bar.className = 'glass'; bar.setAttribute('aria-label', 'Daily Ping replay');
+    bar.innerHTML = '<p role="status"></p><div><button type="button" class="go">Back to result</button><button type="button" hidden>Play again</button></div>';
+    const starLabel = Object.assign(document.createElement('div'), { className: 'pinglabel star', textContent: d.name });
+    document.body.append(bar, starLabel, ...rings.map((r) => r.label));
+    const [exit, again] = bar.querySelectorAll('button');
+    const end = plan.first + plan.d50;
+    Object.assign(replay, { plan, star, right, up, rings, marker, starLabel, again, status: bar.querySelector('p'), passes: raceBuild(active).filter((m) => m.t < end) });
+    eclGroup.visible = false; space.controls.enabled = false;
+    space.cam.fov = REPLAY_FOV; space.cam.updateProjectionMatrix();
+    const start = () => { replay.p = reduceMotion ? 1 : 0; replay.landed = 0; replay.k = 0; replay.heldUntil = 0; again.hidden = true; replay.status.textContent = ''; $('raceHud').hidden = false; $('raceC').textContent = 'August 1936 · The Berlin Olympics broadcast leaves Earth'; rings.forEach((r) => { r.lit = false; }); };
+    replay.key = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); endReplay(); } };
+    addEventListener('keydown', replay.key, true);
+    exit.onclick = endReplay;
+    again.onclick = () => { start(); exit.focus(); };
+    start(); replayStep(0); setTimeout(() => exit.focus()); // after the result dialog has closed and let go of the focus
+  });
+});
+function replayStep(dt) {
+  const r = replay, { plan } = r, now = performance.now();
+  r.p = Math.min(1, r.p + Math.min(dt, .5) / SECONDS);
+  const ly = travelled(r.p, plan.d50), e = ly / plan.d50, done = r.p >= 1;
+  if (!r.landed) { spaceYear = plan.first + ly; refresh(); replyRing.visible = false; }
+  // The picture widens as the signal travels, and turns slowly about the Earth-star line so the stars show their depth.
+  const half = Math.tan(REPLAY_FOV * DEG / 2) * Math.min(.55, space.cam.aspect * .7), range = (8 + Math.max(0, plan.fit - 8) * e) / half;
+  const up = r.up.clone().applyAxisAngle(r.right, .5 * (1 - e));
+  space.cam.position.crossVectors(r.right, up).multiplyScalar(range); space.cam.up.copy(up); space.cam.lookAt(0, 0, 0);
+  space.cam.updateMatrixWorld();
+  const place = (el, v) => { v.project(space.cam); const on = Math.abs(v.x) < 1 && Math.abs(v.y) < 1; el.style.display = on ? '' : 'none'; if (on) el.style.transform = `translate(${(v.x + 1) / 2 * innerWidth}px,${(1 - v.y) / 2 * innerHeight}px) translate(var(--shift))`; };
+  r.rings.forEach((g, k) => {
+    if (!g.lit && (done || ly >= g.ly)) { g.lit = true; if (!done) { $('raceC').textContent = ringText(g); r.heldUntil = now + 1400; } }
+    g.ring.quaternion.copy(space.cam.quaternion); g.ring.material.opacity = g.lit ? .9 : .28;
+    g.label.classList.toggle('lit', g.lit);
+    const a = (125 + 55 * k) * DEG; // spread round the far side from the star, so near-equal guesses stay readable
+    place(g.label, r.right.clone().multiplyScalar(Math.cos(a) * g.ly).addScaledVector(up, Math.sin(a) * g.ly));
+  });
+  place(r.starLabel, r.star.clone());
+  while (r.k < r.passes.length && r.passes[r.k].t <= spaceYear) { const m = r.passes[r.k++]; if (now > r.heldUntil && !done) { $('raceC').textContent = m.text; r.heldUntil = now + 700; } }
+  if (done && !r.landed) {
+    r.landed = now;
+    $('raceC').textContent = 'Arrival does not mean anyone heard it.';
+    r.status.textContent = arrivalText(r.d.name, plan.d50, r.d.answer, lastRefresh.st.all);
+    r.again.hidden = reduceMotion;
+  }
+  // One soft flash on the star as the signal arrives.
+  const flash = r.landed && !reduceMotion ? Math.max(0, 1 - (now - r.landed) / 1200) : 0, a = r.marker.geometry.attributes;
+  a.size.array[0] = (26 + 60 * flash) * DPR; a.size.needsUpdate = true;
+  r.starLabel.classList.toggle('lit', !!r.landed);
+  $('raceY').textContent = Math.floor(spaceYear);
+  $('raceS').innerHTML = `<b>${ly.toFixed(ly < 10 ? 1 : 0)}</b> light-years out · <b>${fmtNum(lastRefresh.st.all)}</b> stars passed`;
+}
+function endReplay() {
+  const r = replay; if (!r?.plan) return;
+  replay = null;
+  removeEventListener('keydown', r.key, true);
+  r.rings.forEach((g) => { space.scene.remove(g.ring); g.ring.material.dispose(); g.label.remove(); });
+  space.scene.remove(r.marker); r.marker.geometry.dispose(); r.marker.material.dispose();
+  r.starLabel.remove(); $('pingReplay').remove();
+  eclGroup.visible = true;
+  space.cam.position.copy(r.back.pos); space.cam.up.copy(r.back.up); space.cam.fov = r.back.fov; space.cam.updateProjectionMatrix();
+  space.controls.enabled = true;
+  select(r.back.active); setView(r.back.view);
+  document.body.classList.remove('replaying');
+  document.body.classList.toggle('welcome', r.back.welcome);
+  r.d.back();
+}
+
 // keep the canvas and the glow buffers matched to the window; a page loaded while hidden starts at size 0
 let sizedW = 0, sizedH = 0;
 function fitToWindow() {
@@ -2297,12 +2388,12 @@ function drawLabels() {
   } else {
     v3.set(0, 0, 0).project(space.cam);
     if (onScreen()) put(sx(), sy(), 'Sun & Earth', 'home');
-    for (const i of spaceLabelIdx) {
+    if (!replay) for (const i of spaceLabelIdx) {
       const k = spaceLabelK.get(i);
       v3.set(space.xyz[k * 3], space.xyz[k * 3 + 1], space.xyz[k * 3 + 2]).project(space.cam);
       if (onScreen() && sy() > (race.on ? 175 : 72) && sy() < innerHeight - (race.on ? 125 : 185)) put(sx(), sy(), S.name[i], reachedState(i, active, spaceYear) ? 'reached' : '');
     }
-    if (!race.on) for (const rl of ringLabels) { v3.copy(rl.v).project(space.cam); if (onScreen()) put(sx(), sy(), `${rl.r} light-years`, 'ring'); }
+    if (!race.on && !replay) for (const rl of ringLabels) { v3.copy(rl.v).project(space.cam); if (onScreen()) put(sx(), sy(), `${rl.r} light-years`, 'ring'); }
   }
   for (let k = n; k < pool.length; k++) pool[k].style.display = 'none';
 }
@@ -2366,7 +2457,8 @@ function frame() {
     const f = Math.exp(-dd / 0.4); coast.vy *= f; coast.vp *= f; if (Math.hypot(coast.vy, coast.vp) < 0.004) coast.vy = coast.vp = 0;
   }
   if (view === 'space') {
-    if (playing) {
+    if (replay?.plan) replayStep(dt);
+    else if (playing) {
       const end = race.on ? Math.min(+$('year').max, nowYear()) : +$('year').max;
       spaceYear = Math.min(end, spaceYear + Math.min(dt, .5) * (race.on ? race.speed : 12));
       if (race.on && race.follow) followWave();
@@ -2374,7 +2466,8 @@ function frame() {
       if (spaceYear >= end) { playing = false; $('play').textContent = 'Play'; if (race.on) raceDone(); }
       refresh(); if (race.on || race.hudUntil) raceHud();
     } else if (race.hudUntil) raceHud();
-    space.controls.update(); replyRing.quaternion.copy(space.cam.quaternion); spreadRipples(); sizeSpaceSun();
+    if (!replay?.plan) space.controls.update();
+    replyRing.quaternion.copy(space.cam.quaternion); spreadRipples(); sizeSpaceSun();
     if (NO_BLOOM) renderer.render(space.scene, space.cam); else space.composer.render();
   } else if (view === 'solar') {
     solar.controls.update();

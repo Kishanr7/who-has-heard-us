@@ -95,11 +95,18 @@ for (const pname of chosen) {
     await step('Daily Ping: three tries with later/earlier hints, then the answer and a spoiler-free share line', async () => {
       await page.click('#wResult [data-w=ping]'); await page.waitForSelector('#pingGuess');
       const name = await page.innerText('#pingBox h2 + p b');
-      for (const g of ['1936', String(new Date().getFullYear()), '1937']) { await page.fill('#pingGuess', g); await page.press('#pingGuess', 'Enter'); await page.waitForTimeout(150); if (!(await page.locator('#pingGuess').count())) break; if (/years? off|spot on/.test(await page.innerText('#pingBox'))) throw new Error('years off shown before the round ended'); }
+      for (const g of ['1936', String(new Date().getFullYear()), '1937']) { await page.fill('#pingGuess', g); await page.press('#pingGuess', 'Enter'); await page.waitForTimeout(150); if (!(await page.locator('#pingGuess').count())) break; if (/years? off|spot on/.test(await page.innerText('#pingBox'))) throw new Error('years off shown before the round ended'); if (await page.locator('[data-p=watch]').count()) throw new Error('replay offered before the round ended'); }
       const txt = await page.innerText('#pingBox'); if (!/reach(ed|es) .* in \d{4}/.test(txt) || !/Your guesses: 1936 \((spot on|\d+ years? off)\)/.test(txt) || !/Streak: [01] days? won in a row/.test(txt)) throw new Error(txt.slice(0, 400));
       await page.evaluate(() => { window.__line = null; navigator.share = async (d) => { window.__line = d.text; }; }); await page.click('#pingBox [data-p=share]'); await page.waitForFunction(() => window.__line);
       const line = await page.evaluate(() => window.__line); if (/years? off|spot on|Streak/.test(line)) throw new Error('share line gives away the years off: ' + line); if (!/^Who has heard us\? Daily Ping #\d+ [⬆️⬇️🎯]+ (\d|X)\/3\n.*#ping$/u.test(line) || line.includes(name)) throw new Error(line);
-      await page.reload({ waitUntil: 'domcontentloaded' }); await page.goto(BASE + '/#ping'); await page.waitForSelector('#pingBox'); const again = await page.innerText('#pingBox'); await page.click('#pingBox [data-p=close]');
+      await page.reload({ waitUntil: 'domcontentloaded' }); await page.goto(BASE + '/#ping'); await page.waitForSelector('#pingBox'); const again = await page.innerText('#pingBox');
+      // The replay: opened from the keyboard, it ends on the answer year and Escape brings the result back.
+      await page.focus('[data-p=watch]'); await page.keyboard.press('Enter'); await page.waitForSelector('#pingReplay', { timeout: 90000 });
+      await page.waitForFunction(() => document.querySelector('#pingReplay [role=status]').textContent, null, { timeout: 90000 });
+      const year = again.match(/ in (\d{4})/)[1], told = await page.innerText('#pingReplay [role=status]'), hud = await page.innerText('#raceY');
+      if (!told.includes(name) || !told.includes(' in ' + year) || hud !== year) throw new Error(`replay ended on ${hud}: ${told}, answer ${year}`);
+      await page.keyboard.press('Escape'); await page.waitForSelector('#pingBox[open]');
+      if (await page.locator('#pingReplay, .pinglabel').count() || !(await page.evaluate(() => document.activeElement.dataset.p === 'watch'))) throw new Error('the replay did not hand back to the result'); await page.click('#pingBox [data-p=close]');
       const streakOf = (t) => (t.match(/Streak: (\d+)/) || [])[1];
       return /Share result/.test(again) && streakOf(again) === streakOf(txt); // today's game is remembered on this device and counts once
     });

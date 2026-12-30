@@ -32,7 +32,7 @@ const node = process.execPath, T = (f) => path.join('tests', f);
 const want = process.env.SUITES ? new Set(process.env.SUITES.split(',')) : null; // e.g. SUITES=geo,uat to pick suites: unit, welcome, geo, uat, ui, sizes
 const on = (k) => !want || want.has(k);
 const suites = [];
-if (on('unit')) for (const f of ['astro.test.mjs', 'earth-nav.test.mjs', 'starball.test.mjs', 'terrain.test.mjs', 'broadcasts.test.mjs', 'data.test.mjs', 'flight.test.mjs', 'occasions.test.mjs', 'nightwatch.test.mjs', 'share.test.mjs', 'personal.test.mjs', 'signal.test.mjs', 'birthday.test.mjs', 'daily-ping.test.mjs']) suites.push(['unit: ' + f, node, [T(f)]]);
+if (on('unit')) for (const f of ['astro.test.mjs', 'earth-nav.test.mjs', 'starball.test.mjs', 'terrain.test.mjs', 'broadcasts.test.mjs', 'data.test.mjs', 'flight.test.mjs', 'occasions.test.mjs', 'nightwatch.test.mjs', 'share.test.mjs', 'personal.test.mjs', 'signal.test.mjs', 'birthday.test.mjs', 'daily-ping.test.mjs', 'ping-replay.test.mjs']) suites.push(['unit: ' + f, node, [T(f)]]);
 if (!args.has('--unit')) {
   if (on('welcome')) suites.push(['birthday screen and fallback', node, [T('welcome.e2e.mjs'), BASE]]);
   if (want?.has('terrain-live')) suites.push(['live terrain and street zoom', node, [T('terrain-live.e2e.mjs'), BASE]]);

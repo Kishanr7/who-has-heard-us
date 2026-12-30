@@ -23,6 +23,7 @@ export function openPing(index) {
   if (document.getElementById('pingBox')) return;
   const ymd = todayYmd(), star = poolOf(index)[pickIndex(poolOf(index), ymd)], answer = answerFor(star, FIRST), hint = clue(star), now = new Date().getFullYear();
   let guesses = load(ymd), streakState = loadStreak();
+  const boot = window.heardBoot, WATCH = 'Watch it arrive';
   const box = document.createElement('dialog');
   box.id = 'pingBox';
   box.setAttribute('aria-labelledby','pingTitle');
@@ -59,14 +60,30 @@ export function openPing(index) {
       ${r.done ? reveal + offText : `<form id="pingForm"><input id="pingGuess" type="number" inputmode="numeric" min="1936" max="${now}" step="1" placeholder="Year" aria-label="Your guess, a year" required><button class="go" type="submit">Guess</button></form>
       <p class="muted" role="status">${msg || `${r.triesLeft} ${r.triesLeft === 1 ? 'try' : 'tries'} left.`}</p>`}
       <p class="muted">Everyone gets the same star today. A signal can arrive without anyone hearing it.</p>
-      <div class="row">${r.done ? '<button type="button" class="go" data-p="share">Share result</button>' : ''}<button type="button" data-p="close">Close</button></div></div>`;
+      <div class="row">${r.done ? `${boot?.canGL ? `<button type="button" data-p="watch">${WATCH}</button>` : ''}<button type="button" class="go" data-p="share">Share result</button>` : ''}<button type="button" data-p="close">Close</button></div></div>`;
     const form = box.querySelector('#pingForm');
     if (form) { form.onsubmit = (e) => { e.preventDefault(); const g = Number(box.querySelector('#pingGuess').value); if (!Number.isInteger(g) || g < 1936 || g > now) { render(`Enter a year from 1936 to ${now}.`); box.querySelector('#pingGuess').focus(); return; } guesses = [...guesses, g]; save(ymd, guesses); const last = play(guesses, answer).marks.at(-1); render(last === 'later' ? `Later than ${g}.` : last === 'earlier' ? `Earlier than ${g}.` : ''); box.querySelector('#pingGuess, .go')?.focus(); }; }
     else box.querySelector('.go, [data-p=close]').focus();
   }
+  // The round plays out in the 3D view. The dialog only steps aside, so it comes back as it was.
+  async function watch(button) {
+    button.disabled = true; button.textContent = 'Loading the sky…';
+    const detail = { name: star.name, d50: star.d50, first: FIRST, answer, guesses: guesses.slice(0, play(guesses, answer).marks.length),
+      back() { addEventListener('keydown', onKey, true); box.showModal(); button.focus(); } };
+    try {
+      await boot.load3d();
+      if (!box.open) return;
+      dispatchEvent(new CustomEvent('heard-ping', { detail }));
+      if (!detail.started) throw new Error('replay did not start');
+      removeEventListener('keydown', onKey, true); box.close();
+      button.textContent = WATCH;
+    } catch { button.textContent = '3D unavailable here'; return; }
+    button.disabled = false;
+  }
   box.addEventListener('click', async (e) => {
     const a = e.target.dataset && e.target.dataset.p;
     if (a === 'close' || e.target === box) close();
+    else if (a === 'watch') watch(e.target);
     else if (a === 'share') {
       const text = shareLine(ymd, play(guesses, answer).marks, publicBase(location.origin + location.pathname).replace(/#.*$/, '') + '#ping');
       if (navigator.share) { try { await navigator.share({ text }); return; } catch (err) { if (err && err.name === 'AbortError') return; } }

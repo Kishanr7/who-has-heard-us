@@ -4,6 +4,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+- Watch a Daily Ping round play out in 3D. After the last guess, "Watch it arrive" sends the 1936 signal out from Earth through the catalogue: each guess is a ring at the distance the signal had reached that year, and the wave stops at the star in the year it arrived, with the stars it passed counted on the way. Escape returns to the result. With reduced motion it opens on the arrival. The 3D sky loads only when asked.
+
 ### Changed
 - Daily Ping is harder to win by luck. The distance clue is a 20 light-year band instead of 10; halving the years that remain after each arrow still always wins. When the round ends it shows how many years off each guess was (never during play, where it would give the answer away), and the card shows your streak of days won in a row, kept on the device. A loss or a missed day resets it. The share line is unchanged: no star, year or years off.
 

@@ -1,6 +1,6 @@
 # Who Has Heard Us?
 
-Enter a birth date to see how far a radio signal could have travelled since then. Watch the wave pass nearby stars in 3D, find a star in your sky, or follow the day and night boundary around Earth. Daily Ping asks when the televised Berlin Olympics opening could have reached a particular star: a 20 light-year clue, three guesses with later/earlier hints, how many years off each guess was once the round ends, and a streak of days won in a row.
+Enter a birth date to see how far a radio signal could have travelled since then. Watch the wave pass nearby stars in 3D, find a star in your sky, or follow the day and night boundary around Earth. Daily Ping asks when the televised Berlin Olympics opening could have reached a particular star: a 20 light-year clue, three guesses with later/earlier hints, how many years off each guess was once the round ends, a 3D replay of the signal crossing your guesses on its way to the star, and a streak of days won in a row.
 
 ## What “reached” means
 
