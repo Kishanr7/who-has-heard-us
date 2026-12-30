@@ -2,7 +2,7 @@
 // follows the higher/lower rules with the star's distance uncertainty as the window for a hit.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { EPOCH, TRIES, GAP_DAYS, TOLERANCE, POOL_MAX_LY, clue, yearsOff, updateStreak, streakOn, pickIndex, pingNumber, answerFor, judge, play, shareLine, isDate } from '../web/daily-ping.js';
+import { EPOCH, TRIES, GAP_DAYS, TOLERANCE, POOL_MAX_LY, clue, yearsOff, updateStreak, streakOn, raceHash, readRace, raceText, untilMidnight, countdown, pickIndex, pingNumber, answerFor, judge, play, shareLine, isDate } from '../web/daily-ping.js';
 import { dailyPool } from '../web/birthday.js';
 import { FIRST_SIGNAL, dateToYear } from '../web/signal.js';
 
@@ -113,4 +113,36 @@ const line = shareLine('2026-12-12', ['later', 'earlier', 'hit'], 'https://examp
 assert.equal(line, 'Who has heard us? Daily Ping #12 ⬆️⬇️🎯 3/3\nhttps://example.org/#ping');
 assert.equal(shareLine('2026-12-12', ['later', 'later', 'later']), 'Who has heard us? Daily Ping #12 ⬆️⬆️⬆️ X/3');
 for (const s of pool.slice(0, 50)) assert.ok(!line.includes(s.name));
+// Race link: carries the sender's finished round, only for that day, never readable at a glance, ignored when touched.
+{ const day = '2026-12-05', year = (g) => ({ year: g, lo: g, hi: g }), a = year(1985);
+  for (const g of [[1985], [1955, 1985], [1955, 2010, 1975], [1978, 1978, 1978], [1936, 2100, 1987]]) {
+    const link = raceHash(day, g); assert.deepEqual(readRace(link, day, a), g, `${g} survives the link`);
+    assert.match(link, /^#ping=[0-9a-z]+-[0-9a-f]+$/);
+    for (const y of g) assert.ok(!link.includes(String(y)) && !link.includes(y.toString(16)) && !link.includes((y - 1936).toString(16).padStart(2, '0') + '-'), 'no year in plain sight');
+    assert.equal(readRace(link, '2026-12-06', a), null, 'another day'); assert.equal(readRace(link, '2026-12-04', a), null);
+    const at = link.indexOf('-') + 1; let slipped = 0;
+    for (let i = at; i < link.length; i++) for (const c of '0123456789abcdef') if (c !== link[i] && readRace(link.slice(0, i) + c + link.slice(i + 1), day, a)) slipped++;
+    assert.equal(slipped, 0, 'every one-character edit is ignored'); }
+  assert.equal(readRace(raceHash(day, [1955]), day, a), null, 'an unfinished round is not a race');
+  assert.equal(readRace(raceHash(day, [1985, 1955]), day, a), null, 'guesses after a hit are not a round we made');
+  for (const h of ['', '#ping', '#ping=', '#ping=5-', '#ping=5-zz', '#ping=%', '#ping=5-00000000000000000000', '#ping=' + 'a'.repeat(5000), '#b=2000-01-01']) assert.equal(readRace(h, day, a), null, h.slice(0, 20));
+
+  assert.match(raceText([1985], [1955, 1985], a), /^You win the race: 1 try against your friend’s 2\.$/);
+  assert.match(raceText([1955, 2010, 1985], [1955, 1985], a), /^Your friend wins the race: 2 tries against your 3\.$/);
+  assert.match(raceText([1955, 1985], [1955, 1986], a), /^You win.*spot on/, 'exactly right beats close enough');
+  assert.match(raceText([1955, 1987], [1955, 1986], a), /^Your friend wins.*closer/);
+  assert.match(raceText([1955, 1985], [2010, 1985], a), /tie/);
+  assert.match(raceText([1955, 2010, 1975], [1955, 2010, 1970], a), /^You win.*Neither.*closer/);
+  // A wide distance range can put a losing guess nearer the middle year than a winning one: the win still counts first.
+  assert.equal(judge(1990, wide), 'hit'); assert.equal(judge(1973, wide), 'later');
+  assert.match(raceText([1936, 1937, 1990], [1936, 1937, 1973], wide), /^You win.*ran out of tries/);
+  assert.match(raceText([1936, 1937, 1973], [1936, 1937, 1990], wide), /^Your friend wins/); }
+
+// The countdown runs to the player's own midnight, also on the short day when the clocks go forward.
+assert.equal(countdown(untilMidnight(new Date(2026, 11, 30, 18, 48))), 'Next star in 5 h 12 min');
+assert.equal(countdown(untilMidnight(new Date(2026, 11, 31, 23, 59, 30))), 'Next star in 1 min');
+assert.equal(countdown(untilMidnight(new Date(2026, 11, 30))), 'Next star in 24 h');
+{ const tz = process.env.TZ; process.env.TZ = 'America/New_York';
+  assert.equal(countdown(untilMidnight(new Date(2027, 2, 14, 0, 30))), 'Next star in 22 h 30 min');
+  if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
 console.log(`Daily Ping checks passed (${pool.length} stars in the pool)`);

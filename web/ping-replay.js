@@ -7,11 +7,12 @@ export const SECONDS = 8;
 
 // Where everything sits, in light-years from Earth. A guess is a whole calendar year, so its ring takes the point of that
 // year nearest the star: a guess of the right year lands exactly on it.
-export function replayPlan({ d50, first, answer, guesses }) {
-  const rings = guesses.map((year, k) => ({
-    n: k + 1, year, off: Math.abs(year - answer.year), late: year > answer.year, hit: judge(year, answer) === 'hit',
+export function replayPlan({ d50, first, answer, guesses, friend = [] }) {
+  const ring = (friend) => (year, k) => ({
+    n: k + 1, friend, year, off: Math.abs(year - answer.year), late: year > answer.year, hit: judge(year, answer) === 'hit',
     ly: Math.max(0, Math.min(Math.max(d50, year - first), year + 1 - first)),
-  }));
+  });
+  const rings = [...friend.map(ring(true)), ...guesses.map(ring(false))]; // the player's last: on a shared year their caption is the one that stays
   // Keep the star readable: a wild guess far beyond it may fall outside the picture (the card still lists it).
   const fit = Math.min(d50 * 2.2, Math.max(d50, ...rings.map((r) => r.ly)));
   return { d50, first, rings, fit };
@@ -21,8 +22,9 @@ export function replayPlan({ d50, first, answer, guesses }) {
 export const travelled = (p, d50) => d50 * (1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 1.8));
 
 export function ringText(ring) {
-  if (ring.off === 0) return `Guess ${ring.n}: ${ring.year}, spot on`;
-  return `Guess ${ring.n}: ${ring.year}, ${ring.off} ${ring.off === 1 ? 'year' : 'years'} ${ring.hit ? 'off, close enough' : ring.late ? 'too late' : 'too early'}`;
+  const who = ring.friend ? 'Friend’s guess' : 'Guess';
+  if (ring.off === 0) return `${who} ${ring.n}: ${ring.year}, spot on`;
+  return `${who} ${ring.n}: ${ring.year}, ${ring.off} ${ring.off === 1 ? 'year' : 'years'} ${ring.hit ? 'off, close enough' : ring.late ? 'too late' : 'too early'}`;
 }
 
 export function arrivalText(name, d50, answer, passed) {

@@ -92,14 +92,19 @@ for (const pname of chosen) {
       const sh = await page.evaluate(() => window.__shared); if (!/#b=1920-11-02$/.test(sh.text)) throw new Error(sh.text); return true;
     });
     await step('About opens the intro cards', async () => { await page.click('#wResult [data-w=about]'); await page.waitForSelector('#onb [role=dialog]', { timeout: 5000 }); await page.keyboard.press('Escape'); return (await page.locator('#onb').count()) === 0; });
+    let raceLink, raceYear;
     await step('Daily Ping: three tries with later/earlier hints, then the answer and a spoiler-free share line', async () => {
       await page.click('#wResult [data-w=ping]'); await page.waitForSelector('#pingGuess');
+      const plain = await page.innerText('#pingBox'); if (/friend|Next star/i.test(plain)) throw new Error('a plain game mentions a friend or the next star: ' + plain);
       const name = await page.innerText('#pingBox h2 + p b');
-      for (const g of ['1936', String(new Date().getFullYear()), '1937']) { await page.fill('#pingGuess', g); await page.press('#pingGuess', 'Enter'); await page.waitForTimeout(150); if (!(await page.locator('#pingGuess').count())) break; if (/years? off|spot on/.test(await page.innerText('#pingBox'))) throw new Error('years off shown before the round ended'); if (await page.locator('[data-p=watch]').count()) throw new Error('replay offered before the round ended'); }
-      const txt = await page.innerText('#pingBox'); if (!/reach(ed|es) .* in \d{4}/.test(txt) || !/Your guesses: 1936 \((spot on|\d+ years? off)\)/.test(txt) || !/Streak: [01] days? won in a row/.test(txt)) throw new Error(txt.slice(0, 400));
+      for (const g of ['1936', String(new Date().getFullYear()), '1937']) { await page.fill('#pingGuess', g); await page.press('#pingGuess', 'Enter'); await page.waitForTimeout(150); if (!(await page.locator('#pingGuess').count())) break; if (/years? off|spot on/.test(await page.innerText('#pingBox'))) throw new Error('years off shown before the round ended'); if (await page.locator('[data-p=watch]').count()) throw new Error('replay offered before the round ended');
+        await page.fill('#pingGuess', g); await page.press('#pingGuess', 'Enter'); const said = await page.innerText('#pingMsg'); if (said !== `You already tried ${g}, so it cost nothing.` || !(await page.evaluate(() => document.activeElement.id === 'pingGuess'))) throw new Error('a repeated year: ' + said); }
+      const txt = await page.innerText('#pingBox'); if (!/reach(ed|es) .* in \d{4}/.test(txt) || !/Your guesses: 1936 \((spot on|\d+ years? off)\)/.test(txt) || !/Streak: [01] days? won in a row/.test(txt) || !/Next star in (\d+ h ?)?(\d+ min)?\./.test(txt)) throw new Error(txt.slice(0, 400));
       await page.evaluate(() => { window.__line = null; navigator.share = async (d) => { window.__line = d.text; }; }); await page.click('#pingBox [data-p=share]'); await page.waitForFunction(() => window.__line);
-      const line = await page.evaluate(() => window.__line); if (/years? off|spot on|Streak/.test(line)) throw new Error('share line gives away the years off: ' + line); if (!/^Who has heard us\? Daily Ping #\d+ [⬆️⬇️🎯]+ (\d|X)\/3\n.*#ping$/u.test(line) || line.includes(name)) throw new Error(line);
+      const line = await page.evaluate(() => window.__line); if (/years? off|spot on|Streak/.test(line)) throw new Error('share line gives away the years off: ' + line); if (!/^Who has heard us\? Daily Ping #\d+ [⬆️⬇️🎯]+ (\d|X)\/3\n.*#ping=[0-9a-z]+-[0-9a-f]+$/u.test(line) || line.includes(name) || line.includes(txt.match(/ in (\d{4})/)[1])) throw new Error(line);
+      raceLink = line.slice(line.indexOf('#ping=')); raceYear = txt.match(/ in (\d{4})/)[1];
       await page.reload({ waitUntil: 'domcontentloaded' }); await page.goto(BASE + '/#ping'); await page.waitForSelector('#pingBox'); const again = await page.innerText('#pingBox');
+      if (!(await page.evaluate(() => { const b = pingBox.getBoundingClientRect(), r = pingReveal.getBoundingClientRect(); return r.top >= b.top && r.bottom <= b.bottom; }))) throw new Error('the result is scrolled out of view');
       // The replay: opened from the keyboard, it ends on the answer year and Escape brings the result back.
       await page.focus('[data-p=watch]'); await page.keyboard.press('Enter'); await page.waitForSelector('#pingReplay', { timeout: 90000 });
       await page.waitForFunction(() => document.querySelector('#pingReplay [role=status]').textContent, null, { timeout: 90000 });
@@ -109,6 +114,54 @@ for (const pname of chosen) {
       if (await page.locator('#pingReplay, .pinglabel').count() || !(await page.evaluate(() => document.activeElement.dataset.p === 'watch'))) throw new Error('the replay did not hand back to the result'); await page.click('#pingBox [data-p=close]');
       const streakOf = (t) => (t.match(/Streak: (\d+)/) || [])[1];
       return /Share result/.test(again) && streakOf(again) === streakOf(txt); // today's game is remembered on this device and counts once
+    });
+    await step('Daily Ping race: a friend’s link stays secret until the round ends, then both rounds show, also in the replay', async () => {
+      const c2 = await browser.newContext({ ...P.ctx }), p2 = await c2.newPage(); p2.on('pageerror', (e) => errs.push(e.message)); await c2.addInitScript(() => localStorage.setItem('heard-us-intro-seen', '1')); // a returning visitor: boot.js opens the link; the next step covers start.js
+      try {
+        await p2.goto(BASE + '/?3d' + raceLink); await p2.waitForSelector('#pingGuess'); const before = await p2.innerHTML('#pingBox');
+        if (!/A friend has played this star/.test(before) || /Your friend’s guesses|race is|wins? the race|1937/.test(before)) throw new Error('before the end: ' + before.slice(0, 900));
+        await p2.fill('#pingGuess', raceYear); await p2.press('#pingGuess', 'Enter'); await p2.waitForSelector('#pingFriend'); const txt = await p2.innerText('#pingBox');
+        if (!/You win the race/.test(txt) || !/Your friend’s guesses: 1936 \(/.test(txt)) throw new Error(txt.slice(0, 700));
+        await p2.click('[data-p=watch]'); await p2.waitForFunction(() => document.querySelector('#pingReplay [role=status]')?.textContent, null, { timeout: 90000 });
+        const labels = await p2.locator('.pinglabel').allTextContents(); if (!labels.includes('Friend 1936') || !labels.includes(raceYear)) throw new Error('ring labels: ' + labels);
+        await p2.click('#pingReplay .go'); await p2.waitForSelector('#pingBox[open]');
+        await p2.close(); // first visits from here on: the 3D sky stays unloaded
+        for (const bad of ['#ping=1-0011223344', raceLink.slice(0, -1), '#ping=%zz']) { const c3 = await browser.newContext({ ...P.ctx }), p3 = await c3.newPage(); p3.on('pageerror', (e) => errs.push(e.message)); await p3.goto(BASE + '/' + bad); await p3.waitForSelector('#pingBox[open]'); if (await p3.locator('#pingRace').count()) throw new Error('accepted ' + bad); await c3.close(); }
+        return true;
+      } finally { await c2.close(); }
+    });
+    await step('Daily Ping: your own link is not a friend, and a race link opened mid-round keeps the typed year', async () => {
+      const c2 = await browser.newContext({ ...P.ctx }), p2 = await c2.newPage(); p2.on('pageerror', (e) => errs.push(e.message)); const go = (h) => p2.evaluate((x) => { location.hash = x; }, h);
+      try {
+        await p2.goto(BASE + '/#ping'); await p2.waitForSelector('#pingGuess'); await p2.fill('#pingGuess', '1936'); await p2.press('#pingGuess', 'Enter'); await p2.fill('#pingGuess', '19');
+        await go(raceLink); await p2.waitForSelector('#pingRace'); const kept = await p2.evaluate(() => [pingGuess.value, document.activeElement.id, document.querySelector('#pingBox .marks').getAttribute('aria-label')].join());
+        if (kept !== '19,pingGuess,later') throw new Error(kept);
+        await p2.fill('#pingGuess', raceYear); await p2.press('#pingGuess', 'Enter'); await p2.waitForSelector('#pingFriend');
+        await p2.evaluate(() => { navigator.share = async (d) => { window.__line = d.text; }; }); await p2.click('#pingBox [data-p=share]'); await p2.waitForFunction(() => window.__line);
+        const own = await p2.evaluate(() => window.__line.slice(window.__line.indexOf('#ping='))); await p2.goto('about:blank'); await p2.goto(BASE + '/' + own); await p2.waitForSelector('#pingOff');
+        return await p2.locator('#pingRace').count() === 0;
+      } finally { await c2.close(); }
+    });
+    await step('Daily Ping: a round finished after midnight does not replace the new day’s game', async () => {
+      const c2 = await browser.newContext({ ...P.ctx }), p2 = await c2.newPage(); p2.on('pageerror', (e) => errs.push(e.message));
+      try {
+        const late = new Date(); late.setHours(23, 50, 0, 0); await p2.clock.install({ time: late });
+        await p2.goto(BASE + '/#ping'); await p2.waitForSelector('#pingGuess'); await p2.fill('#pingGuess', '1936'); await p2.press('#pingGuess', 'Enter'); await p2.clock.fastForward('11:00'); await p2.waitForSelector('[data-p=new]');
+        const other = await p2.evaluate(() => { const s = JSON.stringify({ date: new Date().toLocaleDateString('en-CA'), guesses: [1950] }); localStorage.setItem('heard-us-ping', s); return s; }); // another tab, already on the new star
+        await p2.fill('#pingGuess', raceYear); await p2.press('#pingGuess', 'Enter'); await p2.waitForSelector('#pingOff');
+        return await p2.evaluate(() => localStorage.getItem('heard-us-ping')) === other;
+      } finally { await c2.close(); }
+    });
+    await step('Daily Ping counts down to local midnight and then offers the new star', async () => {
+      const c2 = await browser.newContext({ ...P.ctx }), p2 = await c2.newPage(); p2.on('pageerror', (e) => errs.push(e.message));
+      try {
+        const late = new Date(); late.setHours(23, 50, 0, 0); await p2.clock.install({ time: late });
+        await p2.goto(BASE + '/' + raceLink); await p2.waitForSelector('#pingRace'); const title = await p2.innerText('#pingTitle');
+        await p2.fill('#pingGuess', raceYear); await p2.press('#pingGuess', 'Enter'); await p2.waitForSelector('#pingOff');
+        const soon = await p2.innerText('#pingNext'); if (!/^Next star in (9|10) min\.$/.test(soon) || await p2.locator('[data-p=new]').count()) throw new Error(soon);
+        await p2.clock.fastForward('11:00'); await p2.click('[data-p=new]'); await p2.waitForSelector('#pingGuess'); const next = await p2.innerText('#pingTitle');
+        if (+next.split('#')[1] !== +title.split('#')[1] + 1) throw new Error(title + ' then ' + next); const fresh = await p2.innerText('#pingBox'); if (/friend/i.test(fresh)) throw new Error('yesterday’s race on the new star'); return /Streak: 1 day won/.test(fresh);
+      } finally { await c2.close(); }
     });
     ok('shared links and Daily Ping caused no page errors', errs.length === 0, errs.slice(0, 2).join(' | ')); await ctx.close(); }
   { const ctx = await browser.newContext({ ...P.ctx }); await ctx.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => 2 }); }); const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));

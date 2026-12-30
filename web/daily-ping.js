@@ -93,3 +93,39 @@ export function shareLine(ymd, marks, url = '') {
   const won = marks.at(-1) === 'hit';
   return `Who has heard us? Daily Ping #${pingNumber(ymd)} ${marks.map((m) => MARK[m]).join('')} ${won ? marks.length + '/' + TRIES : 'X/' + TRIES}${url ? '\n' + url : ''}`;
 }
+
+// Race a friend: the shared link carries the sender's guesses as "#ping=<day>-<bytes>". The bytes are scrambled so the
+// answer can't be read off the link at a glance. This is not real secrecy: anyone reading this file can undo it.
+// The last two bytes are a checksum, so an edited link is ignored rather than half-read. No name, nothing personal.
+const scramble = (n, bytes) => { const random = rng(n); return bytes.map((b) => b ^ Math.floor(random() * 256)); };
+function checksum(n, body) { let h = 2166136261 ^ n; for (const b of body) h = Math.imul(h ^ b, 16777619); return [h >>> 24, (h >>> 16) & 255]; }
+export function raceHash(ymd, guesses) {
+  const n = pingNumber(ymd), body = guesses.map((g) => g - 1936);
+  return `#ping=${n.toString(36)}-${scramble(n, [...body, ...checksum(n, body)]).map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+// The friend's guesses, or null unless the link is an untouched finished round of this same day.
+export function readRace(hash, ymd, answer) {
+  const n = pingNumber(ymd), m = /^#ping=([0-9a-z]+)-((?:[0-9a-f]{2}){3,5})$/.exec(hash);
+  if (!m || m[1] !== n.toString(36)) return null;
+  const bytes = scramble(n, m[2].match(/../g).map((h) => parseInt(h, 16))), body = bytes.slice(0, -2);
+  if (checksum(n, body).some((b, i) => b !== bytes[body.length + i])) return null;
+  const guesses = body.map((b) => b + 1936), r = play(guesses, answer);
+  return r.done && r.marks.length === guesses.length ? guesses : null;
+}
+// Who won, for two finished rounds: finding the year beats running out of tries, then fewer tries, then the closer last guess.
+export function raceText(mine, theirs, answer) {
+  const [a, b] = [mine, theirs].map((g) => { const r = play(g, answer); return { won: r.won, tries: r.marks.length, off: yearsOff(g, answer).at(-1) }; });
+  if (a.won !== b.won) return a.won ? 'You win the race: your friend ran out of tries.' : 'Your friend wins the race: they found the year.';
+  if (a.tries !== b.tries) return a.tries < b.tries ? `You win the race: ${a.tries} ${a.tries === 1 ? 'try' : 'tries'} against your friend’s ${b.tries}.` : `Your friend wins the race: ${b.tries} ${b.tries === 1 ? 'try' : 'tries'} against your ${a.tries}.`;
+  const same = a.won ? 'Same number of tries' : 'Neither of you found the year';
+  if (a.off === b.off) return `The race is a tie. ${same}, and your last guesses were equally close.`;
+  const near = Math.min(a.off, b.off) === 0 ? 'spot on' : 'closer';
+  return a.off < b.off ? `You win the race. ${same}, but your last guess was ${near}.` : `Your friend wins the race. ${same}, but their last guess was ${near}.`;
+}
+
+// Time to the next star, which arrives at the player's own midnight because the day is the local date.
+export const untilMidnight = (now) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now;
+export function countdown(ms) {
+  const min = Math.ceil(ms / 60000), h = Math.floor(min / 60);
+  return `Next star in ${[h && `${h} h`, min % 60 && `${min % 60} min`].filter(Boolean).join(' ')}`;
+}

@@ -22,6 +22,9 @@ for (const s of pool) {
 const answer = { year: 1985, lo: 1985, hi: 1985 }, plan = replayPlan({ d50: 48.8, first, answer, guesses: [1936, 1986, 1985, 1990] });
 assert.ok(plan.rings[0].ly >= 0 && plan.rings[0].ly < 1);
 assert.deepEqual(plan.rings.map(ringText), ['Guess 1: 1936, 49 years too early', 'Guess 2: 1986, 1 year off, close enough', 'Guess 3: 1985, spot on', 'Guess 4: 1990, 5 years too late']);
+{ const race = replayPlan({ d50: 48.8, first, answer, guesses: [1955, 1985], friend: [1978] });
+  assert.deepEqual(race.rings.map((r) => [r.friend, r.year]), [[true, 1978], [false, 1955], [false, 1985]]);
+  assert.deepEqual(race.rings.map(ringText), ['Friend’s guess 1: 1978, 7 years too early', 'Guess 1: 1955, 30 years too early', 'Guess 2: 1985, spot on']); }
 assert.equal(arrivalText('Example star', 48.8, answer, 1), 'The signal reached Example star in 1985, after 48.8 years. It had passed 1 star in our catalogue on the way.');
 assert.match(arrivalText('X', 48.8, { year: 1985, lo: 1983, hi: 1988 }, 1200), /between 1983 and 1988.*1,200 stars/);
 console.log(`Daily Ping replay checks passed (${pool.length} stars)`);

@@ -46,7 +46,7 @@ export function startWelcome(b) {
   }
   loadIndex().catch(() => {}); // Warm the cache while the visitor types.
   reopen(b);
-  if (location.hash === '#ping') openPing();
+  if (/^#ping(?:=|$)/.test(location.hash)) openPing();
   if (boot.pending && !readBirthdayHash(location.hash)) submit(boot.pending);
 }
 
@@ -198,7 +198,7 @@ async function load() {
 }
 
 function clearLink() {
-  if (/^#(?:[by]=|ping$)/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+  if (/^#(?:[by]=|ping(?:=|$))/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
 }
 function close() {
   document.body.classList.remove('welcome', 'sky-behind');

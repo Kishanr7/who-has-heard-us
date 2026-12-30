@@ -2250,9 +2250,11 @@ addEventListener('heard-ping', (e) => {
     const up = Math.abs(right.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
     up.addScaledVector(right, -up.dot(right)).normalize();
     const rings = plan.rings.map((r) => {
-      const ring = new THREE.LineLoop(replyRing.geometry, new THREE.LineBasicMaterial({ color: '#ffc18c', transparent: true, depthTest: false }));
+      // A friend's rings are violet, dashed and labelled "Friend". The dash is a share of the circle, so it looks the same at any size.
+      const ring = new THREE.LineLoop(replyRing.geometry, r.friend ? new THREE.LineDashedMaterial({ color: '#c9a7ff', dashSize: .07, gapSize: .05, transparent: true, depthTest: false }) : new THREE.LineBasicMaterial({ color: '#ffc18c', transparent: true, depthTest: false }));
+      if (r.friend) { ring.computeLineDistances(); ring.renderOrder = 1; }
       ring.scale.setScalar(Math.max(r.ly, 0.001)); space.scene.add(ring);
-      return { ...r, ring, label: Object.assign(document.createElement('div'), { className: 'pinglabel', textContent: r.year }) };
+      return { ...r, ring, label: Object.assign(document.createElement('div'), { className: r.friend ? 'pinglabel friend' : 'pinglabel', textContent: r.friend ? `Friend ${r.year}` : r.year }) };
     });
     const marker = makeMarker(); marker.geometry.attributes.position.array.set(star.toArray()); space.scene.add(marker);
     const bar = document.createElement('section');
@@ -2284,11 +2286,11 @@ function replayStep(dt) {
   space.cam.position.crossVectors(r.right, up).multiplyScalar(range); space.cam.up.copy(up); space.cam.lookAt(0, 0, 0);
   space.cam.updateMatrixWorld();
   const place = (el, v) => { v.project(space.cam); const on = Math.abs(v.x) < 1 && Math.abs(v.y) < 1; el.style.display = on ? '' : 'none'; if (on) el.style.transform = `translate(${(v.x + 1) / 2 * innerWidth}px,${(1 - v.y) / 2 * innerHeight}px) translate(var(--shift))`; };
-  r.rings.forEach((g, k) => {
+  r.rings.forEach((g) => {
     if (!g.lit && (done || ly >= g.ly)) { g.lit = true; if (!done) { $('raceC').textContent = ringText(g); r.heldUntil = now + 1400; } }
     g.ring.quaternion.copy(space.cam.quaternion); g.ring.material.opacity = g.lit ? .9 : .28;
     g.label.classList.toggle('lit', g.lit);
-    const a = (125 + 55 * k) * DEG; // spread round the far side from the star, so near-equal guesses stay readable
+    const a = (g.friend ? [285, 325, 70][g.n - 1] : 70 + 55 * g.n) * DEG; // spread round the far side from the star, so near-equal guesses stay readable
     place(g.label, r.right.clone().multiplyScalar(Math.cos(a) * g.ly).addScaledVector(up, Math.sin(a) * g.ly));
   });
   place(r.starLabel, r.star.clone());
