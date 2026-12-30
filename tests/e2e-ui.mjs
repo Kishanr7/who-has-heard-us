@@ -92,7 +92,7 @@ for (const t of TARGETS) {
     const card = await page.evaluate(() => document.getElementById('info').classList.contains('on') || /2001/.test(document.getElementById('where').textContent + document.getElementById('stat').textContent)); await shot('birthday'); await overlapCheck('birthday card');
     await page.evaluate(() => document.querySelector('#info .close')?.click()); return card;
   });
-  await step('back to tonight', async () => { const b = await page.$('#tonight:not([hidden])'); if (b) { await b.click(); await page.waitForTimeout(500); } });
+  await step('back to now', async () => { const b = await page.$('#tonight:not([hidden])'); if (b) { await b.click(); await page.waitForTimeout(500); } });
   await step('Daily Ping', async () => { await page.click('#dailyBtn'); await page.waitForSelector('#pingBox', { timeout: 10000 }); await shot('daily'); await page.click('#pingBox [data-p=close]'); await page.waitForTimeout(200); return (await page.locator('#pingBox').count()) === 0; });
   await step('Transit hunt', async () => { await page.click('#huntBtn'); await page.waitForTimeout(600); const on = await page.evaluate(() => document.getElementById('info').classList.contains('on')); await shot('hunt'); await page.evaluate(() => document.querySelector('#info .close')?.click()); return on; });
   await step('event chips', async () => { const n = await page.locator('#events .chip').count(); for (let i = 0; i < Math.min(n, 3); i++) { await page.locator('#events .chip').nth(i).click(); await page.waitForTimeout(300); } return n >= 4; });
@@ -138,6 +138,7 @@ for (const t of TARGETS) {
     const settle = async (ok) => { let last = await pos(), same = 0; for (let k = 0; k < 100; k++) { await page.waitForTimeout(150); const n = await pos(); same = n.hx === last.hx && n.ex === last.ex ? same + 1 : 0; last = n; if (ok(n) && same >= 3) break; } return last; }; // a slow machine starts and finishes the slide late: wait until the button is where it should end up, and has stopped
     const before = await pos(); await page.click('#eye'); await settle((n) => n.hx > before.hx + 30);
     const hidden = await page.evaluate(() => document.body.classList.contains('ui-hidden')), mid = await pos();
+    await page.waitForFunction(() => +getComputedStyle(document.querySelector('.views')).opacity === 0); await page.waitForTimeout(100); await overlapCheck('controls hidden'); // after the fade
     await page.click('#eye'); await settle((n) => Math.abs(n.hx - before.hx) < 2); const after = await pos();
     res.notes.push(`? slide ${Math.round(before.hx)}->${Math.round(mid.hx)}->${Math.round(after.hx)} (gap ${mid.gap}px)`);
     return hidden && mid.gap >= 0 && mid.gap <= 16 && Math.abs(after.hx - before.hx) < 2 && mid.hx > before.hx + 30;

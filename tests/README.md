@@ -21,14 +21,15 @@ Use `npm ci` and `npx playwright install chromium webkit firefox`. Set `PW_DIR` 
 | --- | --- | --- |
 | `astro.test.mjs` | Sun, Moon, planets, precession, refraction, air mass, phases, orbital speed, phone orientation, comets | Meeus worked examples, USNO phase times, astropy, textbook values |
 | `data.test.mjs` | Catalogue shape, curated distances, sky positions and individual planet names within 30 pc | NASA Exoplanet Archive, nearby Gaia parallaxes |
-| `birthday.test.mjs`, `welcome.e2e.mjs` | Birthday counts, invalid links, keyboard navigation, narrow screens, Earth lighting and playback, failure recovery | Merged public catalogue, a fixed UTC clock and simulated load failures |
+| `birthday.test.mjs`, `welcome.e2e.mjs` | Birthday counts, invalid links, keyboard navigation, narrow screens, Earth lighting and playback, failure recovery. On phones, without test mode: the sky opens on the birthday star after a long read, by day and by night, and the hint about faded controls comes once | Merged public catalogue, a fixed UTC clock and simulated load failures |
 | `broadcasts.test.mjs` | Every listed broadcast has a real calendar day, a label, a blurb and an https source | the file itself |
 | `flight.test.mjs` | The message-to-a-star film: timing, light-year counter, wrapping, movement and streak arithmetic | its own arithmetic |
 | `nightwatch.test.mjs` | When a star can be seen: twilight, rise and set, star of the day schedule | US Naval Observatory twilight times, closed-form hour angle |
 | `geo.e2e.mjs` | For 6 places and 4 moments: where the page puts the Sun, Moon, planets and stars (altitude and azimuth); the camera really points where it is told; Polaris stands as high as the latitude; the sky turns at 15.0411 degrees an hour; a wrong place is detected | JPL Horizons (`fixtures/horizons.json`) for Sun, Moon and planets; a second implementation (IAU 1976 precession, hour angle) for stars |
 | `uat.e2e.mjs` | Journeys: first-visit intro, moment chips (distance and star counts recomputed from the catalogue), the beamed song's arrival years, star pages, every listed broadcast date, dates with none, "your day" facts, the shared picture (valid 1080 x 1440 PNG), date errors, the race (only moves forward), message-to-a-star card, Crew log persistence, views, Escape, keyboard | the data files, recomputed independently |
-| `e2e-ui.mjs` | Layout audit (overlaps, covered or off-screen controls, small tap targets), console errors, the live site's CSP, in ten device profiles | the page itself |
+| `e2e-ui.mjs` | Layout audit (overlaps, covered or off-screen controls, tap areas under 44 px on touch screens), console errors, the live site's CSP, in ten device profiles | the page itself |
 | `e2e-sizes.mjs` | The same layout audit at 26 sizes in two engines | the page itself |
+| `orrery.test.mjs` | On small screens the first Planets view holds all eight planets, on 400 dates from 1900 to 2100 | three.js's own projection of the page's planet positions |
 | `earth-nav.test.mjs` | Cursor and pinch anchoring, gesture boundaries, zoom limits, offline recovery and the bright star field | Unit sphere intersections and the published catalogue |
 | `terrain.test.mjs`, `starball.test.mjs` | Terrain and star-ball sanity | published ranges |
 

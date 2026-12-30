@@ -1,6 +1,6 @@
 // When a star can be seen: twilight against the US Naval Observatory's published times, rise and set against the closed-form hour angle, and the
 // star-of-the-day schedule (the longest-up star in the evening window, never repeating within the cooldown), on a made-up but realistic pool.
-import { nightWindow, nightOf, noonOf, spans, altAz, eqOfDate, upMinutes, starFor, nextLook, fmtClock, sunAltDeg, compass, tonightLine, MIN_ALT, COOLDOWN, WINDOW_H, SUN_DARK } from '../web/nightwatch.js';
+import { nightWindow, nightOf, noonOf, spans, altAz, eqOfDate, upMinutes, starFor, nextLook, nextSeen, fmtClock, clockAt, sunAltDeg, compass, tonightLine, MIN_ALT, COOLDOWN, WINDOW_H, SUN_DARK } from '../web/nightwatch.js';
 import { addLook, lookStreak } from '../web/looks.js';
 let fail = 0, n = 0;
 const ok = (name, cond, extra = '') => { n++; if (!cond) fail++; console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${cond ? '' : ' ' + extra}`); };
@@ -79,6 +79,20 @@ function EP0() { return 20454; }
 { const nl = nextLook(0, 0, 51.5, 0, utc(2026, 12, 6, 17, 0), 30); ok('a look that is already under way is reported as now', !nl || nl.now === (nl.start <= utc(2026, 12, 6, 17, 0) + 1)); }
 ok('clock times use the viewer\'s own clock where it matches the place (India, UTC+5:30, at 78.9 east)', fmtClock(utc(2026, 12, 6, 15, 10), 78.9, 330) === '8:40 pm');
 ok('and the sun\'s time where it does not (London clock, observer at 150 east)', /sun time/.test(fmtClock(utc(2026, 12, 6, 12, 0), 150, 0)) && fmtClock(utc(2026, 12, 6, 12, 0), 150, 0).startsWith('10:00 pm'));
+{ const { local, at } = clockAt(utc(2026, 12, 6, 20, 0), 150, 0); ok('there the day is the place\'s own day too', !local && at.getUTCDate() === 7 && at.getUTCHours() === 6); }
+
+// 4b. The birthday star's sky opens now when the star can be seen, and otherwise at the first moment it can
+{ const B = [12.97, 77.59], S = { capella: [79.17, 46.0, 0.08], arcturus: [213.92, 19.18, -0.05], faint: [320, 15, 4.4], wazn: [87.74, -35.77, 3.12], kaus: [270, -20, 2.7] };
+  const seen = (k, [lat, lon], now) => nextSeen(S[k][0] * DEG, S[k][1] * DEG, S[k][2], lat, lon, now), alt = (k, [lat, lon], t) => altAz(eqOfDate(S[k][0] * DEG, S[k][1] * DEG, t), t, lat, lon).alt;
+  const evening = utc(2026, 12, 30, 15, 30), noon = utc(2026, 12, 30, 8, 30), dusk = utc(2026, 12, 30, 12, 0);
+  ok('a star that is up in a dark sky can be seen now', alt('capella', B, evening) > 40 && seen('capella', B, evening) === evening);
+  const t = seen('arcturus', B, noon), up = alt('arcturus', B, t);
+  ok('a star below the horizon gets the moment it has climbed to 10 degrees in the dark', t > noon && up >= 10 && up < 11.5 && alt('arcturus', B, t - 6 * MIN) < 10 && sunAltDeg(t, ...B) < SUN_DARK, `${new Date(t).toISOString()} at ${up.toFixed(1)}`);
+  const civil = nextLook(S.faint[0] * DEG, S.faint[1] * DEG, ...B, dusk).start, f = seen('faint', B, dusk);
+  ok('a faint star waits for a darker sky than a bright one', sunAltDeg(civil, ...B) > -7 && sunAltDeg(f, ...B) < -12 && seen('faint', B, dusk) > nextSeen(S.faint[0] * DEG, S.faint[1] * DEG, 0, ...B, dusk), `Sun ${sunAltDeg(f, ...B).toFixed(1)}`);
+  const north = [59.3, 18.1], best = (k) => { let hi = -90, dark = -90; for (let q = noon; q < noon + 366 * DAY; q += 15 * MIN) { const a = alt(k, north, q); hi = Math.max(hi, a); if (a > dark && sunAltDeg(q, ...north) <= -12) dark = a; } return [hi, dark]; }; // -12: what a star of magnitude 2.7 needs so low down
+  const [w] = best('wazn'), [k, kDark] = best('kaus');
+  ok('there is no such moment for a star that never rises there, or that climbs to 10 degrees only while the sky is too bright for it', w < 0 && seen('wazn', north, noon) === null && k > 10 && kDark < 10 && seen('kaus', north, noon) === null, `wazn ${w.toFixed(1)}, kaus ${k.toFixed(1)} at best, ${kDark.toFixed(1)} in the dark`); }
 
 // 5. The line to send a friend, and the look streak
 { const lat = 51.5, lon = 0, now = utc(2026, 12, 6, 14, 0), p = pool[3], nl = nextLook(p.ra, p.dec, lat, lon, now, 40);

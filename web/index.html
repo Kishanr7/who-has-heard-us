@@ -155,6 +155,10 @@
   .lbl.compass { color: var(--accent2); font-weight: 600; font-size: 12px; }
   .lbl.ring { color: rgba(141,151,181,.7); font-size: 10px; }
   .lbl.home { color: #ffe9b8; font-weight: 600; }
+  /* By day light text disappears against the sky, so every name gets a dark backing. */
+  #labels.bright .lbl { color: #e4eaff; background: rgb(9 17 31 / .78); padding: 1px 6px; border-radius: 9px; text-shadow: none; }
+  #labels.bright .lbl.reached { color: var(--reached); }
+  #labels.bright .lbl.compass { color: var(--accent2); }
   .tip { position: fixed; display: none; pointer-events: none; z-index: 5; font-size: 12px; padding: 5px 9px; border-radius: 8px; background: rgba(9,13,26,.88); border: 1px solid var(--line); color: var(--ink); white-space: nowrap; }
   .tip span { color: var(--muted); margin-left: 6px; }
   #where { color: var(--ink); font-size: 12px; font-weight: 500; }
@@ -347,7 +351,7 @@
   #textSky li { margin: 4px 0; }
 
 </style>
-<link rel="stylesheet" href="atlas.css?v=20261230a">
+<link rel="stylesheet" href="atlas.css?v=20261230b">
 <script type="importmap">
 { "imports": {
   "./app.js": "./app.js?v=20261213e",
@@ -546,6 +550,7 @@
 </div>
 <div class="glass" id="solarPanel">
   <label class="destination">Fly to <select id="destination"><option value="">All orbits</option></select></label>
+  <button type="button" id="solarToggle" aria-expanded="false" aria-controls="solarPanel">Time &amp; options</button>
   <b id="solarWhen"></b>
   <span id="solarClock" class="mono"></span>
   <div class="rates" role="group" aria-label="Time rate">
@@ -565,7 +570,7 @@
   </details>
 </div>
 <div class="settings glass" id="settings">
-  <span id="where"></span> <button id="tonight" class="linkbtn" hidden>Back to tonight</button>
+  <span id="where"></span> <button id="tonight" class="linkbtn" hidden>Back to now</button>
   <details id="dtPick" class="dtpick"><summary>Pick a date and time</summary>
     <div class="dtrow">
       <label>Day <select id="dtD"></select></label> <label>Month <select id="dtM"></select></label> <label>Year <input type="number" id="dtY" min="1900" max="2100" step="1" inputmode="numeric"></label>
@@ -604,6 +609,7 @@
   </div></details>
 </div>
 
+<p id="idleHint" aria-hidden="true" hidden></p>
 <aside id="info" class="glass" aria-live="polite"></aside>
 <section class="glass" id="textSky" aria-labelledby="textSkyTitle"><h2 id="textSkyTitle">Your signal in numbers</h2>
   <p id="textReason"></p><p id="textResult" role="status"></p>

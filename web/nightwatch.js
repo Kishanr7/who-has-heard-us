@@ -1,7 +1,7 @@
 // When a star can really be seen from a place: the dark evening window of a given night, the stretches of it in which a star stands high enough, and a
 // "star of the day" schedule that picks, night after night, the star that is up longest in that window without repeating within the cooldown.
 // Pure functions (no DOM), unit-tested in tests/nightwatch.test.mjs against closed-form rise/set times and published twilight times.
-import { precessionMatrix, applyMat, unitVec, julianDate } from './astro.js';
+import { precessionMatrix, applyMat, unitVec, julianDate, airmass, EXT_V } from './astro.js';
 import { sunPosition } from './solar.js';
 
 const DEG = Math.PI / 180, HOUR = 3600000, DAY = 86400000;
@@ -54,11 +54,34 @@ export function spans(ra, dec, lat, lon, from, to, { minAlt = LOOK_ALT, dark = t
 export function nextLook(ra, dec, lat, lon, now, hours = 36) { // the first stretch that has not ended yet, with whether it is under way now
   const s = spans(ra, dec, lat, lon, now, now + hours * HOUR)[0]; if (!s) return null; return { ...s, now: s.start <= now + 1 };
 }
+// faintest star magnitude you can see with the Sun at this height (rough textbook values: 6.5 in full dark, about 1 at -6 deg, none by the Sun's rising)
+const LIM_KEYS = [[-18, 6.5], [-15, 5.8], [-12, 4.3], [-9, 2.6], [-6, 0.8], [-3, -1.2], [0, -3]];
+export function limitingMag(alt) {
+  if (alt <= -18) return 6.5; if (alt >= 0) return -3;
+  let k = 1; while (alt > LIM_KEYS[k][0]) k++;
+  const f = (alt - LIM_KEYS[k - 1][0]) / (LIM_KEYS[k][0] - LIM_KEYS[k - 1][0]); return LIM_KEYS[k - 1][1] + (LIM_KEYS[k][1] - LIM_KEYS[k - 1][1]) * f;
+}
+// The first moment from now, within a year, when the sky really shows a star of this magnitude: LOOK_ALT up or more, with the Sun low enough for its brightness.
+// (nextLook stops at the end of civil twilight, which still drowns all but the brightest.) Null: from this place it never gets that high while the sky is dark enough.
+// shortcut: right for stars down to about magnitude 4.9 (birthday stars stop at 4.5). A fainter one can get null although it climbs high in the dark; let it wait for less air first.
+export function nextSeen(ra, dec, mag, lat, lon, now) {
+  const e = eqOfDate(ra, dec, now), step = 5 * 60000;
+  for (let t = now; t < now + 366 * DAY; t = (Math.floor(t / step) + 1) * step) {
+    const { alt } = altAz(e, t, lat, lon); if (alt < LOOK_ALT) continue;
+    const sun = sunAltDeg(t, lat, lon); if (sun <= SUN_DARK && limitingMag(sun) >= mag + EXT_V * airmass(alt) + 0.5) return t;
+  }
+  return null;
+}
 const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 export const compass = (az) => COMPASS[Math.round((((az % 360) + 360) % 360) / 45) % 8];
-export function fmtClock(ms, lon, tzOffsetMin) { // the viewer's own clock when it plausibly belongs to the place, otherwise the sun's time there
-  const off = tzOffsetMin == null ? -new Date(ms).getTimezoneOffset() : tzOffsetMin, mer = (off / 60) * 15, local = Math.abs(lon - mer) <= 25, t = new Date(ms + (local ? off : (lon / 15) * 60) * 60000);
-  let h = t.getUTCHours(), m = t.getUTCMinutes(); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return `${h}:${String(m).padStart(2, '0')} ${ap}${local ? '' : ' (sun time)'}`;
+// The clock for a place: the viewer's own when it plausibly belongs there, otherwise the sun's time. Read the time and the day from the UTC fields of `at`.
+export function clockAt(ms, lon, tzOffsetMin) {
+  const off = tzOffsetMin == null ? -new Date(ms).getTimezoneOffset() : tzOffsetMin, local = Math.abs(lon - (off / 60) * 15) <= 25;
+  return { local, at: new Date(ms + (local ? off : (lon / 15) * 60) * 60000) };
+}
+export function fmtClock(ms, lon, tzOffsetMin) {
+  const { local, at } = clockAt(ms, lon, tzOffsetMin);
+  let h = at.getUTCHours(), m = at.getUTCMinutes(); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return `${h}:${String(m).padStart(2, '0')} ${ap}${local ? '' : ' (sun time)'}`;
 }
 // Dark-sky minutes a star spends above MIN_ALT within a window, by sampling every 15 minutes.
 export function upMinutes(e, win, lat, lon) { let n = 0; for (let t = win.start; t <= win.end; t += 15 * 60000) if (altAz(e, t, lat, lon).alt >= MIN_ALT) n++; return Math.min(n * 15, Math.round((win.end - win.start) / 60000)); } // (the samples include both ends, so a star up the whole time must not read longer than the window)

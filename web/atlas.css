@@ -11,7 +11,7 @@
 button, summary { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--sunrise); outline-offset: 4px; }
 ::selection { color: #081323; background: var(--sunrise); }
-body.welcome :is(header,footer,#settings,#legend,#credits,#info,#hint,#solarPanel,#zoomRead,.skynote,#textSky) { display: none !important; }
+body.welcome :is(header,footer,#settings,#legend,#credits,#info,#hint,#idleHint,#solarPanel,#zoomRead,.skynote,#textSky) { display: none !important; }
 body:not(.welcome) > main { display: none; }
 body.welcome > main { position: relative; height: 100%; z-index: 20; }
 body.welcome #welcome {
@@ -323,7 +323,7 @@ body.welcome.sky-behind #welcome { background: linear-gradient(90deg,#040912fa 0
 #pingBox .go { background: var(--sunrise); border: none; color: #17100b; font-weight: 700; }
 #pingBox button:hover { filter: brightness(1.1); }
 /* Daily Ping replay: only the sky, the year and one bar. */
-body.replaying :is(header,footer,#settings,#legend,#credits,#info,#hint,#solarPanel,#zoomRead,.skynote,#textSky) { display: none !important; }
+body.replaying :is(header,footer,#settings,#legend,#credits,#info,#hint,#idleHint,#solarPanel,#zoomRead,.skynote,#textSky) { display: none !important; }
 body.replaying #raceHud { top: max(14px, env(safe-area-inset-top)); }
 #pingReplay { position: fixed; z-index: 6; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); translate: -50%; width: min(560px, 100vw - 24px); padding: 14px 18px; color: var(--ink); text-align: center; }
 #pingReplay p { margin: 0 0 12px; font-size: 15px; line-height: 1.45; }
@@ -487,14 +487,32 @@ body.ui-idle #helpBtn { opacity: 0; }
 @media (max-width: 950px) and (max-height: 520px) and (orientation: landscape) {
   #solarPanel { max-height: calc(100dvh - 116px); }
 }
-.skynote { translate: -50% 0; transform: none; bottom: max(200px, calc(env(safe-area-inset-bottom) + 170px)); pointer-events: none; }
+.skynote { translate: -50% 0; transform: none; bottom: calc(env(safe-area-inset-bottom) + 212px); pointer-events: none; width: max-content; }
+/* A short screen cannot hold a star, its caption and every panel. While a caption is up it takes the place of the figures and the chips. */
+@media (max-width: 720px) and (max-height: 700px), (max-height: 520px) {
+  .skynote { bottom: max(12px, env(safe-area-inset-bottom)); }
+  body:has(> .skynote) :is(footer, .credits) { visibility: hidden; }
+}
+/* When the page itself moved the sky to a later time, the date and the way back stay after the other controls fade. Those stay in reach of a screen reader. */
+body.sky-ahead.ui-idle #settings { opacity: 1; }
+body.sky-ahead.ui-idle #settings > :not(#where, #tonight) { position: absolute; clip-path: inset(50%); }
 body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
 #solarPanel .destination { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 700; color: var(--sunrise); }
 .destination select { color: var(--ink); background: #0d192b; border: 1px solid var(--line); border-radius: 10px; padding: 7px; font: inherit; flex: 1; }
 #solarPanel.focused { min-width: 210px; }
 #solarPanel.focused > :not(.destination,#solarClock,.rates) { display: none; }
 #solarPanel.focused > .rates:has(#solarSignal) { display: none; }
+#solarToggle { display: none; }
+/* Small screens show the planets first: the panel folds to the destination, the date and a button that opens the rest. */
 @media (max-width: 720px), (max-height: 520px) {
+  #solarPanel { display: none; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; }
+  #solarPanel.on { display: grid; }
+  #solarPanel > * { grid-column: 1 / -1; }
+  #solarPanel > .destination { grid-column: 1; }
+  #solarPanel:not(.open) > :not(.destination, #solarToggle, #solarWhen, #solarClock) { display: none; }
+  #solarPanel > #solarToggle { grid-column: 2; display: block; font: inherit; color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+  #solarToggle::after { content: " ▾"; }
+  #solarToggle[aria-expanded=true]::after { content: " ▴"; }
   #solarPanel.focused > :not(.destination) { display: none; }
   #solarPanel.focused { align-self: flex-start; right: auto; }
 }
@@ -502,7 +520,7 @@ body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
 #solarPanel .globeRow [data-earth]:hover { background: #29354b; }
 #solarPanel #globe { border-radius: 50%; }
 #solarPanel.focused > #earthExplore:not([hidden]) {
-  display: block; color: var(--sunrise); font: 600 13px Nunito,system-ui,sans-serif; min-height: 37px;
+  display: block; color: var(--sunrise); font: 600 13px Nunito,system-ui,sans-serif; min-height: 44px;
   border-radius: 10px; border: 1px solid var(--line); background: #12223b; cursor: pointer;
 }
 #solarPanel.focused > #earthExplore:hover { border-color: var(--sunrise); }
@@ -729,4 +747,54 @@ body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
     transition: transform 180ms var(--ease-out);
   }
   #welcome nav button:not(.rim):hover::after { transform: scaleX(1); }
+}
+
+#idleHint {
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 28px); translate: -50% 0; z-index: 12; margin: 0; width: max-content; max-width: calc(100vw - 28px);
+  padding: 10px 18px; border: 1px solid var(--line); border-radius: 24px; background: #091220e6; color: var(--ink); font-size: 15px; text-align: center; text-wrap: balance;
+  pointer-events: none; opacity: 0; transition: opacity .6s ease;
+}
+body.ui-idle #idleHint { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #idleHint { transition: none; } }
+
+/* A finger needs 44 px. The bars that always show keep their slim look: an unseen area round each control takes the tap, and rows stand far enough apart that no
+   two of these areas meet. Inside anything that scrolls, which would cut that area off, the control itself is 44 px high. */
+@media (pointer: coarse) {
+  header { row-gap: 11px; }
+  footer { gap: 6px; }
+  :is(#home, .views button, .eye, #helpBtn, #raceBtn, #summaryToggle, .credits:not([open]) > summary, .settings:not(.open) > :is(button, label)) { position: relative; }
+  :is(#home, .views button, .eye, #helpBtn, #raceBtn, #summaryToggle, .credits:not([open]) > summary, .settings:not(.open) > :is(button, label))::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+  }
+  body.ui-hidden .hdr-right #helpBtn { margin-right: 4px; } /* it moves next to the eye button */
+  .credits:not([open]) { overflow: visible; }
+  .settings { row-gap: 11px; }
+  .settings:not(.open) > :is(button, label), #raceBtn { min-height: 34px; }
+  .events { padding-block: 0; }
+  /* The see-through border keeps the coloured pill slim. */
+  #events .chip { min-height: 44px; border-width: 5px 1px; border-radius: 11px / 15px; background-clip: padding-box; outline-offset: -5px; }
+  .timeline { padding-block: 0; }
+  :is(.settings.open, #solarPanel, #info, #msgBox) :is(button, summary, select, label, input:not([type=checkbox])), .timeline :is(button, input), #legend label, .credits[open] summary { min-height: 44px; }
+  .settings.open label, #legend label { display: flex; align-items: center; }
+  :is(.settings.open, #solarPanel, #info, .credits[open]) summary { padding-block: 14px; }
+  .settings.open select, #info .close { min-width: 44px; }
+}
+/* On a short screen the opened figures need the room of the two rows above them. */
+@media (pointer: coarse) and (max-height: 700px) {
+  .stat.open { max-height: none; }
+  footer:has(> .stat.open) > :is(#raceBtn, .timeline) { display: none; }
+  #signalDetail { max-height: 20dvh; }
+}
+/* A phone on its side has width to spare but no height: the place bar takes one row of controls, and the figures sit beside the button that plays them. */
+@media (pointer: coarse) and (max-height: 520px) and (orientation: landscape) {
+  header { top: 8px; }
+  body:has(:is(.settings.open, #info.on, #solarPanel.on)) footer, body:has(#info.on) .credits { visibility: hidden; }
+  .settings:not(.open) { width: min(530px, calc(100% - 16px)); }
+  body:has(#info.on) .settings:not(.open) { width: calc(100% - min(340px, 50%) - 32px); } /* beside the card */
+  .settings:not(.open) > #tonight { position: absolute; top: 0; right: 12px; }
+  .settings:not(.open) > #where:has(+ #tonight:not([hidden])) { padding-right: 80px; }
+  footer { left: 8px; right: 8px; flex-flow: row wrap; justify-content: center; row-gap: 11px; }
+  .timeline { order: -1; }
+  .events { margin: 0 48px 0 120px; } /* beside "Data & credits" */
+  #legend { flex-flow: row wrap; align-items: center; gap: 0 14px; }
 }

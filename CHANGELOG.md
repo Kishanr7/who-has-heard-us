@@ -9,11 +9,17 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - Race a friend at Daily Ping. The link in a shared result now carries your guesses, scrambled so they can't be read at a glance. Someone who opens it the same day learns only that a friend has played; after their own round, both sets of guesses show, with who won, and the friend's rings join the 3D replay dashed and labelled. The link holds no name.
 - Daily Ping links have their own address, `/ping/`, with a preview picture and text about the game. It opens the game at once and keeps the friend's guesses. Older `#ping` links still work.
 - Daily Ping shows how long until the next star, at your own midnight, and offers it if the card is still open then.
+- The first time the controls fade, a line says how to bring them back: tap anywhere, or move the pointer. Once you have done it, the line does not come again on that device.
 
 ### Changed
 - Daily Ping is harder to win by luck. The distance clue is a 20 light-year band instead of 10; halving the years that remain after each arrow still always wins. When the round ends it shows how many years off each guess was (never during play, where it would give the answer away), and the card shows your streak of days won in a row, kept on the device. A loss or a missed day resets it. The share line is unchanged: no star, year or years off.
+- On a phone, Planets opens on the Sun and all eight planets. The panel folds to "Fly to", the date and a "Time & options" button that opens the rest. A planet you fly to stands clear of its card, and "All orbits" takes you back to the view you left.
+- On touch screens every control in the three views can be tapped within a 44 px area. Phones held sideways get a place bar in one row and a lower footer.
 
 ### Fixed
+- "Explore the sky" always opens on your star, however long you read the result first, with a caption that keeps clear of it. If the star is down, or the sky is too bright to see it, the sky opens at the next time you can see it. The date and time stay on screen with a "Back to now" button. If it never gets high enough in a dark sky from your place, the caption says so.
+- Names in the daytime and twilight sky have a dark backing, so they can be read.
+- Daily Ping keeps the number of tries left on screen beside the later or earlier hint, and reads both aloud.
 - Guessing a year you already tried in Daily Ping no longer uses up a try.
 - Removed dark discs behind planet and comet labels in Your sky.
 - Missing offshore terrain tiles now render at sea level in 3D streets. Nearby land keeps its elevation readout and zoom, and connection or server errors still show a terrain warning.
