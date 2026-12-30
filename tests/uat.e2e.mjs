@@ -101,7 +101,7 @@ for (const pname of chosen) {
         await page.fill('#pingGuess', g); await page.press('#pingGuess', 'Enter'); const said = await page.innerText('#pingMsg'); if (said !== `You already tried ${g}, so it cost nothing.` || !(await page.evaluate(() => document.activeElement.id === 'pingGuess'))) throw new Error('a repeated year: ' + said); }
       const txt = await page.innerText('#pingBox'); if (!/reach(ed|es) .* in \d{4}/.test(txt) || !/Your guesses: 1936 \((spot on|\d+ years? off)\)/.test(txt) || !/Streak: [01] days? won in a row/.test(txt) || !/Next star in (\d+ h ?)?(\d+ min)?\./.test(txt)) throw new Error(txt.slice(0, 400));
       await page.evaluate(() => { window.__line = null; navigator.share = async (d) => { window.__line = d.text; }; }); await page.click('#pingBox [data-p=share]'); await page.waitForFunction(() => window.__line);
-      const line = await page.evaluate(() => window.__line); if (/years? off|spot on|Streak/.test(line)) throw new Error('share line gives away the years off: ' + line); if (!/^Who has heard us\? Daily Ping #\d+ [⬆️⬇️🎯]+ (\d|X)\/3\n.*#ping=[0-9a-z]+-[0-9a-f]+$/u.test(line) || line.includes(name) || line.includes(txt.match(/ in (\d{4})/)[1])) throw new Error(line);
+      const line = await page.evaluate(() => window.__line); if (/years? off|spot on|Streak/.test(line)) throw new Error('share line gives away the years off: ' + line); if (!/^Who has heard us\? Daily Ping #\d+ [⬆️⬇️🎯]+ (\d|X)\/3\nhttps:\/\/heard\.kishanr7\.com\/ping\/#ping=[0-9a-z]+-[0-9a-f]+$/u.test(line) || line.includes(name) || line.includes(txt.match(/ in (\d{4})/)[1])) throw new Error(line);
       raceLink = line.slice(line.indexOf('#ping=')); raceYear = txt.match(/ in (\d{4})/)[1];
       await page.reload({ waitUntil: 'domcontentloaded' }); await page.goto(BASE + '/#ping'); await page.waitForSelector('#pingBox'); const again = await page.innerText('#pingBox');
       if (!(await page.evaluate(() => { const b = pingBox.getBoundingClientRect(), r = pingReveal.getBoundingClientRect(); return r.top >= b.top && r.bottom <= b.bottom; }))) throw new Error('the result is scrolled out of view');
@@ -129,6 +129,19 @@ for (const pname of chosen) {
         for (const bad of ['#ping=1-0011223344', raceLink.slice(0, -1), '#ping=%zz']) { const c3 = await browser.newContext({ ...P.ctx }), p3 = await c3.newPage(); p3.on('pageerror', (e) => errs.push(e.message)); await p3.goto(BASE + '/' + bad); await p3.waitForSelector('#pingBox[open]'); if (await p3.locator('#pingRace').count()) throw new Error('accepted ' + bad); await c3.close(); }
         return true;
       } finally { await c2.close(); }
+    });
+    await step('Daily Ping address: /ping opens the game with the friend’s round, under the site policy, and Back leaves it', async () => {
+      const csp = fs.readFileSync(new URL('../web/_headers', import.meta.url), 'utf8').match(/^[ \t]*Content-Security-Policy:[ \t]*(.+)$/mi)[1];
+      const c2 = await browser.newContext({ ...P.ctx }), p2 = await c2.newPage(); p2.on('pageerror', (e) => errs.push(e.message)); await p2.route(/\/ping\/(?:#|$)/, async (r) => { const resp = await r.fetch(); await r.fulfill({ response: resp, headers: { ...resp.headers(), 'content-security-policy': csp } }); });
+      const c3 = await browser.newContext({ ...P.ctx, javaScriptEnabled: false }), p3 = await c3.newPage();
+      try {
+        for (const [from, to] of [['/ping' + raceLink, '/' + raceLink], ['/ping/' + raceLink, '/' + raceLink], ['/ping', '/#ping'], ['/ping/#b=2000-01-01', '/#ping']]) {
+          await p2.goto(BASE + '/favicon.svg'); await p2.goto(BASE + from).catch((e) => { if (!/interrupted|abort|NS_BINDING/i.test(e.message)) throw e; }); await p2.waitForSelector('#pingBox[open]');
+          if (p2.url() !== BASE + to || await p2.locator('#pingRace').count() !== +(to.length > 6)) throw new Error(from + ' led to ' + p2.url());
+          await p2.goBack({ waitUntil: 'commit' }); await p2.waitForTimeout(300); if (p2.url() !== BASE + '/favicon.svg') throw new Error('Back from ' + from + ' went to ' + p2.url());
+        }
+        await p3.goto(BASE + '/ping'); return p3.url() === BASE + '/ping/' && await p3.locator('main a').getAttribute('href') === '../#ping' && await p3.locator('main a').isVisible();
+      } finally { await c2.close(); await c3.close(); }
     });
     await step('Daily Ping: your own link is not a friend, and a race link opened mid-round keeps the typed year', async () => {
       const c2 = await browser.newContext({ ...P.ctx }), p2 = await c2.newPage(); p2.on('pageerror', (e) => errs.push(e.message)); const go = (h) => p2.evaluate((x) => { location.hash = x; }, h);

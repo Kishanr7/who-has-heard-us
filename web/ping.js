@@ -116,7 +116,8 @@ export function openPing(index) {
     else if (a === 'watch') watch(e.target);
     else if (a === 'new') { close(); openPing(index); }
     else if (a === 'share') {
-      const text = shareLine(ymd, play(guesses, answer).marks, publicBase(location.origin + location.pathname).replace(/#.*$/, '') + raceHash(ymd, counted()));
+      // /ping/ gives the link its own preview, then opens the game here.
+      const text = shareLine(ymd, play(guesses, answer).marks, new URL('ping/', publicBase(location.origin + location.pathname)) + raceHash(ymd, counted()));
       if (navigator.share) { try { await navigator.share({ text }); return; } catch (err) { if (err && err.name === 'AbortError') return; } }
       try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copied'; } catch { window.prompt('Copy this and send it:', text); }
     }

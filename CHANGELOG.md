@@ -7,6 +7,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ### Added
 - Watch a Daily Ping round play out in 3D. After the last guess, "Watch it arrive" sends the 1936 signal out from Earth through the catalogue: each guess is a ring at the distance the signal had reached that year, and the wave stops at the star in the year it arrived, with the stars it passed counted on the way. Escape returns to the result. With reduced motion it opens on the arrival. The 3D sky loads only when asked.
 - Race a friend at Daily Ping. The link in a shared result now carries your guesses, scrambled so they can't be read at a glance. Someone who opens it the same day learns only that a friend has played; after their own round, both sets of guesses show, with who won, and the friend's rings join the 3D replay dashed and labelled. The link holds no name.
+- Daily Ping links have their own address, `/ping/`, with a preview picture and text about the game. It opens the game at once and keeps the friend's guesses. Older `#ping` links still work.
 - Daily Ping shows how long until the next star, at your own midnight, and offers it if the card is still open then.
 
 ### Changed

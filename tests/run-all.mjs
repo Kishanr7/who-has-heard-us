@@ -18,6 +18,7 @@ const server = http.createServer((q, r) => {
   if (p.endsWith('/')) p += 'index.html';
   const f = path.join(ROOT, 'web', p);
   if (!f.startsWith(path.join(ROOT, 'web') + path.sep) || p.includes('\0')) { r.writeHead(403).end(); return; }
+  if (!p.endsWith('/index.html') && fs.statSync(f, { throwIfNoEntry: false })?.isDirectory()) { r.writeHead(308, { location: p + '/' }).end(); return; } // as Cloudflare Pages does: /ping -> /ping/
   fs.readFile(f, (e, b) => { if (e) { r.writeHead(404).end('not found'); return; } r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }).end(b); });
 });
 await new Promise((res) => server.listen(0, '127.0.0.1', res)); const BASE = `http://127.0.0.1:${server.address().port}`;
