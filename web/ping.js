@@ -85,7 +85,7 @@ export function openPing(index) {
       <p class="marks" aria-label="${r.marks.join(', ') || 'no guesses yet'}">${marks}</p>
       <p class="muted" id="pingStreak">Streak: ${streak} ${streak === 1 ? 'day' : 'days'} won in a row.</p>
       ${r.done ? reveal + offText + race : `${race}<form id="pingForm"><input id="pingGuess" type="number" inputmode="numeric" min="1936" max="${now}" step="1" placeholder="Year" aria-label="Your guess, a year" aria-describedby="pingMsg" required><button class="go" type="submit">Guess</button></form>
-      <p class="muted" role="status" id="pingMsg">${msg || `${r.triesLeft} ${r.triesLeft === 1 ? 'try' : 'tries'} left.`}</p>`}
+      <p class="muted" role="status" id="pingMsg">${msg} ${r.triesLeft} ${r.triesLeft === 1 ? 'try' : 'tries'} left.</p>`}
       <p class="muted">Everyone gets the same star today. A signal can arrive without anyone hearing it.</p>
       ${r.done ? '<p class="muted">A friend who opens your link today can race your guesses.</p>' : ''}
       <p id="pingNext"></p><div id="pingNew" role="status"></div>
