@@ -47,8 +47,9 @@ export function answerFor(star, firstSignalYear) { // firstSignalYear: dateToYea
   return { year, lo, hi };
 }
 
-// The clue shown before the first guess: the star's distance to the nearest ten light-years (the year is 1936 plus the distance).
-export function clue(star) { const lo = Math.floor(star.d50 / 10) * 10; return { lo, hi: lo + 10 }; }
+// The clue shown before the first guess: a 20 light-year band around the star's distance (the year is 1936 plus the distance).
+// Careful play always wins inside 20; at 10 even careless play almost always did.
+export function clue(star) { const lo = Math.floor(star.d50 / 20) * 20; return { lo, hi: lo + 20 }; }
 
 // One guess: 'hit', 'later' (the real year is later than the guess) or 'earlier'.
 export function judge(guess, answer) {
@@ -62,6 +63,28 @@ export function play(guesses, answer) {
   for (const g of guesses.slice(0, TRIES)) { const m = judge(g, answer); marks.push(m); if (m === 'hit') break; }
   const won = marks.at(-1) === 'hit';
   return { marks, won, done: won || marks.length >= TRIES, triesLeft: TRIES - marks.length };
+}
+
+// How many years each counted guess was from the answer year, or null while the round is still going
+// (shown during play, "7 years" next to an arrow would give the answer away).
+export function yearsOff(guesses, answer) {
+  const r = play(guesses, answer);
+  return r.done ? guesses.slice(0, r.marks.length).map((g) => Math.abs(g - answer.year)) : null;
+}
+
+// Streak: days won in a row, kept as { date, won, count } for the last finished day.
+// A loss or a missed day resets it; a day already recorded is never counted again.
+export function updateStreak(state, ymd, won) {
+  const gap = state ? dayNumber(ymd) - dayNumber(state.date) : NaN;
+  if (gap === 0 || gap === -1) return state; // -1: flying west repeats a calendar date
+  const runs = won && state && state.won && gap === 1;
+  return { date: ymd, won, count: won ? (runs ? state.count + 1 : 1) : 0 };
+}
+// The streak to show on `ymd`: still alive the day after the last win, until that day's round is lost or missed.
+export function streakOn(state, ymd) {
+  if (!state || !state.won || !isDate(state.date)) return 0;
+  const gap = dayNumber(ymd) - dayNumber(state.date);
+  return Math.abs(gap) <= 1 ? state.count : 0;
 }
 
 const MARK = { later: '⬆️', earlier: '⬇️', hit: '🎯' };

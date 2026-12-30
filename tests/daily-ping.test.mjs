@@ -2,7 +2,7 @@
 // follows the higher/lower rules with the star's distance uncertainty as the window for a hit.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { EPOCH, TRIES, GAP_DAYS, TOLERANCE, POOL_MAX_LY, clue, pickIndex, pingNumber, answerFor, judge, play, shareLine, isDate } from '../web/daily-ping.js';
+import { EPOCH, TRIES, GAP_DAYS, TOLERANCE, POOL_MAX_LY, clue, yearsOff, updateStreak, streakOn, pickIndex, pingNumber, answerFor, judge, play, shareLine, isDate } from '../web/daily-ping.js';
 import { dailyPool } from '../web/birthday.js';
 import { FIRST_SIGNAL, dateToYear } from '../web/signal.js';
 
@@ -57,8 +57,10 @@ assert.equal(judge(1974, wide), 'hit', 'two years early still counts');
 assert.equal(judge(1981, wide), 'hit');
 assert.equal(judge(1990, wide), 'hit', 'two years late still counts');
 assert.equal(judge(1991, wide), 'earlier');
-assert.deepEqual(clue({ d50: 25.04 }), { lo: 20, hi: 30 });
-assert.deepEqual(clue({ d50: 8.6 }), { lo: 0, hi: 10 });
+// The clue is a 20 light-year band, wide enough that a careless round can be lost.
+assert.deepEqual(clue({ d50: 25.04 }), { lo: 20, hi: 40 });
+assert.deepEqual(clue({ d50: 8.6 }), { lo: 0, hi: 20 });
+assert.deepEqual(clue({ d50: 90.26 }), { lo: 80, hi: 100 });
 // The clue always contains the answer: 1936 plus the clue's range brackets the central year.
 for (const s of pool) { const c = clue(s), a = answerFor(s, first); assert.ok(a.year >= Math.floor(first + c.lo) && a.year <= Math.floor(first + c.hi), s.name); }
 assert.throws(() => judge(1980.5, wide));
@@ -67,6 +69,44 @@ assert.deepEqual(play([1981], wide), { marks: ['hit'], won: true, done: true, tr
 assert.deepEqual(play([1950, 1960], wide), { marks: ['later', 'later'], won: false, done: false, triesLeft: 1 });
 assert.deepEqual(play([1950, 1960, 1970, 1980], wide).marks, ['later', 'later', 'later'], 'a fourth guess is ignored');
 assert.deepEqual(play([1981, 1950], wide).marks, ['hit'], 'nothing counts after a hit');
+
+// Careful play (halving what is left of the clue's years) still always wins, sometimes only on the third try;
+// guesses spread across the clue without using the arrows can lose.
+{ let third = 0, lost = 0;
+  for (const s of pool) {
+    const c = clue(s), a = answerFor(s, first); let lo = Math.floor(first + c.lo), hi = Math.floor(first + c.hi); const gs = [];
+    while (!play(gs, a).done) { const g = Math.round((lo + hi) / 2); gs.push(g); const m = judge(g, a); if (m === 'later') lo = g + TOLERANCE + 1; else if (m === 'earlier') hi = g - TOLERANCE - 1; }
+    const r = play(gs, a); assert.ok(r.won, `${s.name}: careful play lost`); if (r.marks.length === 3) third++;
+    const spread = [0.15, 0.5, 0.85].map((f) => Math.round(first + c.lo + f * (c.hi - c.lo))); if (!play(spread, a).won) lost++;
+  }
+  assert.ok(third > 0, 'careful play sometimes needs the third try'); assert.ok(lost > 0, 'a round can be lost'); }
+
+// Years off, per guess, only once the round is over.
+assert.equal(yearsOff([1950, 1960], wide), null, 'no years-off figure while the round is still going');
+assert.equal(yearsOff([], wide), null);
+assert.deepEqual(yearsOff([1950, 2000, 1980], wide), [31, 19, 1]);
+assert.deepEqual(yearsOff([1981, 1950], wide), [0], 'guesses after a hit are not counted');
+assert.deepEqual(yearsOff([1950, 1960, 1970], wide), [31, 21, 11], 'a lost round shows them too');
+
+// Streak: days won in a row. A loss or a missed day resets it; finishing the same day twice counts once.
+let st = null;
+assert.equal(streakOn(st, '2026-12-10'), 0);
+st = updateStreak(st, '2026-12-10', true); assert.equal(streakOn(st, '2026-12-10'), 1);
+st = updateStreak(st, '2026-12-11', true); assert.equal(streakOn(st, '2026-12-11'), 2);
+assert.deepEqual(updateStreak(st, '2026-12-11', true), st, 'same-day reload counts once');
+assert.deepEqual(updateStreak(st, '2026-12-11', false), st, 'a day already recorded cannot be changed');
+assert.equal(streakOn(st, '2026-12-12'), 2, 'still alive the next day before playing');
+assert.equal(streakOn(st, '2026-12-13'), 0, 'a missed day resets it');
+st = updateStreak(st, '2026-12-12', true); assert.equal(streakOn(st, '2026-12-12'), 3);
+st = updateStreak(st, '2026-12-14', true); assert.equal(streakOn(st, '2026-12-14'), 1, 'won after a missed day starts again at 1');
+st = updateStreak(st, '2026-12-15', false); assert.equal(streakOn(st, '2026-12-15'), 0, 'a loss resets it');
+assert.equal(streakOn(st, '2026-12-16'), 0);
+st = updateStreak(st, '2026-12-16', true); assert.equal(streakOn(st, '2026-12-16'), 1);
+{ const west = { date: '2026-12-16', won: true, count: 5 };
+  assert.equal(updateStreak(west, '2026-12-15', false), west, 'flying west repeats a date: the streak is kept');
+  assert.equal(streakOn(west, '2026-12-15'), 5); assert.equal(streakOn(updateStreak(west, '2026-12-17', true), '2026-12-17'), 6); }
+assert.equal(streakOn({ date: '2026-12-20', won: true, count: 4 }, '2026-12-16'), 0, 'a date ahead of today (clock change) does not count');
+assert.equal(streakOn({ date: 'junk', won: true, count: 4 }, '2026-12-16'), 0);
 
 // Spoiler-free share line: no star name, no year.
 const line = shareLine('2026-12-12', ['later', 'earlier', 'hit'], 'https://example.org/#ping');

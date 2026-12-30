@@ -4,6 +4,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+- Daily Ping is harder to win by luck. The distance clue is a 20 light-year band instead of 10; halving the years that remain after each arrow still always wins. When the round ends it shows how many years off each guess was (never during play, where it would give the answer away), and the card shows your streak of days won in a row, kept on the device. A loss or a missed day resets it. The share line is unchanged: no star, year or years off.
+
 ### Fixed
 - Removed dark discs behind planet and comet labels in Your sky.
 - Missing offshore terrain tiles now render at sea level in 3D streets. Nearby land keeps its elevation readout and zoom, and connection or server errors still show a terrain warning.

@@ -20,12 +20,13 @@ Virality cannot be promised. These raise the odds; they do not guarantee it.
 ## Our core idea
 The question "which stars has our signal reached?" is a *guessing game* hiding in plain sight, because the answer is a year.
 
-### Game 1: Daily Ping (build next, about one release)
+### Game 1: Daily Ping (done, in a simpler form; see below)
 - Each day, one mystery star (same for everyone, picked from the date).
 - Shown: its name, how far away, a blurred sky position. **You drag the timeline to the year you think Earth's broadcasts first reached it.**
 - Scored by how close you are: 🟩 within 2 years, 🟨 within 10, 🟧 within 30, ⬛ further. Three tries, hints cost nothing.
 - Reveal: the actual year plus "what was on TV that year" (data already in the app).
 - Share: `Who has heard us? #12  🟧🟨🟩  Reached by 1984` plus the link. Streak shown beside it.
+- As built: the star's name and a 20 light-year distance clue; type a year, and each miss says later or earlier. A guess within 2 years of the star's measured range counts; three tries. A 10 light-year clue made every round winnable, so it was widened: careful play still always wins, sometimes only on the third try. After the round: the answer, and how many years off each guess was (not during play, where with the arrow it would give the answer away). Share: `Who has heard us? Daily Ping #12 ⬆️⬇️🎯 3/3` plus the link. Streak (days won in a row, reset by a loss or a missed day) is shown on the card, not in the share line.
 - Why it fits: uses data we have, teaches the real idea in one tap, and "reached, not necessarily heard" is the caption.
 
 ### Game 2: Postcard to a star (the screenshot moment) (done, in a different form)
@@ -49,7 +50,7 @@ We have no analytics, deliberately. Before launch decide on one private, cookie-
 
 ## Order of work
 1. Crew log + streak (done).
-2. Daily Ping with share text and Open Graph preview.
+2. Daily Ping with share text and Open Graph preview (game, share text and streak done).
 3. Postcard to a star (done as the film), and the star of the day (done).
 4. Counter, then the first public post.
 5. Listening Post, only if 2 and 3 get traction.

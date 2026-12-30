@@ -1,6 +1,6 @@
 // Daily Ping, the screen: today's star, a distance clue, three guesses with "later" / "earlier" hints, a spoiler-free share line.
 // The rules live in daily-ping.js (unit-tested); the guesses are kept on this device only, so a reload keeps today's game.
-import { pickIndex, answerFor, play, shareLine, clue, pingNumber, TOLERANCE } from './daily-ping.js';
+import { pickIndex, answerFor, play, shareLine, clue, pingNumber, yearsOff, updateStreak, streakOn, TOLERANCE } from './daily-ping.js';
 import { FIRST_SIGNAL, dateToYear } from './signal.js';
 import { publicBase } from './share.js';
 import { poolFromIndex } from './birthday.js';
@@ -11,6 +11,10 @@ const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const todayYmd = () => new Date().toLocaleDateString('en-CA');
 function load(ymd) { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.date === ymd && Array.isArray(s.guesses)) return s.guesses.filter(Number.isInteger); } catch { /* A fresh game. */ } return []; }
 function save(ymd, guesses) { try { localStorage.setItem(KEY, JSON.stringify({ date: ymd, guesses })); } catch { /* Kept for this visit only. */ } }
+// The streak has its own key, so a game saved under KEY before streaks existed still loads unchanged.
+const STREAK_KEY = 'heard-us-ping-streak';
+function loadStreak() { try { const s = JSON.parse(localStorage.getItem(STREAK_KEY)); if (s && typeof s.date === 'string' && Number.isInteger(s.count)) return s; } catch { /* No streak yet. */ } return null; }
+function saveStreak(s) { try { localStorage.setItem(STREAK_KEY, JSON.stringify(s)); } catch { /* Kept for this visit only. */ } }
 
 let pool = null;
 const poolOf = (index) => (pool ||= poolFromIndex(index));
@@ -18,7 +22,7 @@ const poolOf = (index) => (pool ||= poolFromIndex(index));
 export function openPing(index) {
   if (document.getElementById('pingBox')) return;
   const ymd = todayYmd(), star = poolOf(index)[pickIndex(poolOf(index), ymd)], answer = answerFor(star, FIRST), hint = clue(star), now = new Date().getFullYear();
-  let guesses = load(ymd);
+  let guesses = load(ymd), streakState = loadStreak();
   const box = document.createElement('dialog');
   box.id = 'pingBox';
   box.setAttribute('aria-labelledby','pingTitle');
@@ -40,14 +44,19 @@ export function openPing(index) {
   }
   box.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   function render(msg = '') {
-    const r = play(guesses, answer), marks = r.marks.map((m) => ({ later: '⬆️', earlier: '⬇️', hit: '🎯' }[m])).join('');
+    const r = play(guesses, answer);
+    if (r.done) { const saved = loadStreak() || streakState; streakState = updateStreak(saved, ymd, r.won); if (streakState !== saved) saveStreak(streakState); } // read again: another tab may have finished today
+    const streak = streakOn(streakState, ymd), off = yearsOff(guesses, answer);
+    const offText = off ? `<p class="muted" id="pingOff">Your guesses: ${off.map((n, i) => `${guesses[i]} (${n === 0 ? 'spot on' : `${n} ${n === 1 ? 'year' : 'years'} off`})`).join(', ')}.</p>` : '';
+    const marks = r.marks.map((m) => ({ later: '⬆️', earlier: '⬇️', hit: '🎯' }[m])).join('');
     const reveal = r.done ? `<p>${r.won ? 'Yes!' : 'Not this time.'} The Berlin Olympics signal reached <b>${esc(star.name)}</b> in <b>${answer.year}</b>${answer.lo !== answer.hi ? ` (between ${answer.lo} and ${answer.hi}, from the measured distance range)` : ''}. It is ${star.d50.toFixed(1)} light-years away, so the 1936 broadcast takes ${star.d50.toFixed(1)} years to get there.</p>` : '';
     box.innerHTML = `<div class="card glass">
       <h2 id="pingTitle">Daily Ping #${pingNumber(ymd)}</h2>
       <p>Today’s star is <b>${esc(star.name)}</b>${star.con ? `, in ${esc(star.con)}` : ''}. In which year did the 1936 Berlin Olympics TV broadcast reach it?</p>
       <p class="muted">Clue: it is between ${hint.lo} and ${hint.hi} light-years away, and signals travel one light-year a year. Within ${TOLERANCE} years counts.</p>
       <p class="marks" aria-label="${r.marks.join(', ') || 'no guesses yet'}">${marks}</p>
-      ${r.done ? reveal : `<form id="pingForm"><input id="pingGuess" type="number" inputmode="numeric" min="1936" max="${now}" step="1" placeholder="Year" aria-label="Your guess, a year" required><button class="go" type="submit">Guess</button></form>
+      <p class="muted" id="pingStreak">Streak: ${streak} ${streak === 1 ? 'day' : 'days'} won in a row.</p>
+      ${r.done ? reveal + offText : `<form id="pingForm"><input id="pingGuess" type="number" inputmode="numeric" min="1936" max="${now}" step="1" placeholder="Year" aria-label="Your guess, a year" required><button class="go" type="submit">Guess</button></form>
       <p class="muted" role="status">${msg || `${r.triesLeft} ${r.triesLeft === 1 ? 'try' : 'tries'} left.`}</p>`}
       <p class="muted">Everyone gets the same star today. A signal can arrive without anyone hearing it.</p>
       <div class="row">${r.done ? '<button type="button" class="go" data-p="share">Share result</button>' : ''}<button type="button" data-p="close">Close</button></div></div>`;
