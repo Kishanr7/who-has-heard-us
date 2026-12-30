@@ -11,6 +11,12 @@ const credits = document.getElementById('credits');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 let timer = 0, pressed = false, swallowClick = false;
 
+// Nobody can guess that a tap brings faded controls back, so a line says so (on screen only: for a screen reader the controls never left). It has done
+// its job the first time the visitor brings them back, and does not come again.
+const hint = document.getElementById('idleHint'), KNOWN = 'heard-us-controls-known';
+hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Tap anywhere to bring the controls back' : 'Move the pointer to bring the controls back';
+try { hint.hidden = !!localStorage.getItem(KNOWN); } catch { hint.hidden = false; }
+
 const hidden = () => body.classList.contains('ui-hidden');
 const typing = (el) => !!el?.matches?.('input:not([type=checkbox]):not([type=range]):not([type=button]), select, textarea, [contenteditable]');
 
@@ -28,7 +34,13 @@ function arm() {
   if (hidden()) return; // with reduced motion the controls still hide when idle, just instantly (no fade animation)
   timer = setTimeout(() => { if (busy()) arm(); else body.classList.add('ui-idle'); }, IDLE_MS);
 }
-function wake() { body.classList.remove('ui-idle'); arm(); }
+function wake() {
+  if (body.classList.contains('ui-idle') && !hint.hidden) {
+    hint.hidden = true;
+    try { localStorage.setItem(KNOWN, '1'); } catch { /* It stays away for this visit. */ }
+  }
+  body.classList.remove('ui-idle'); arm();
+}
 
 function setHidden(on) {
   body.classList.toggle('ui-hidden', on);

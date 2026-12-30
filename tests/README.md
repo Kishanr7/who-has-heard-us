@@ -21,7 +21,7 @@ Use `npm ci` and `npx playwright install chromium webkit firefox`. Set `PW_DIR` 
 | --- | --- | --- |
 | `astro.test.mjs` | Sun, Moon, planets, precession, refraction, air mass, phases, orbital speed, phone orientation, comets | Meeus worked examples, USNO phase times, astropy, textbook values |
 | `data.test.mjs` | Catalogue shape, curated distances, sky positions and individual planet names within 30 pc | NASA Exoplanet Archive, nearby Gaia parallaxes |
-| `birthday.test.mjs`, `welcome.e2e.mjs` | Birthday counts, invalid links, keyboard navigation, narrow screens, Earth lighting and playback, failure recovery. On phones, without test mode: the sky opens on the birthday star after a long read, by day and by night | Merged public catalogue, a fixed UTC clock and simulated load failures |
+| `birthday.test.mjs`, `welcome.e2e.mjs` | Birthday counts, invalid links, keyboard navigation, narrow screens, Earth lighting and playback, failure recovery. On phones, without test mode: the sky opens on the birthday star after a long read, by day and by night, and the hint about faded controls comes once | Merged public catalogue, a fixed UTC clock and simulated load failures |
 | `broadcasts.test.mjs` | Every listed broadcast has a real calendar day, a label, a blurb and an https source | the file itself |
 | `flight.test.mjs` | The message-to-a-star film: timing, light-year counter, wrapping, movement and streak arithmetic | its own arithmetic |
 | `nightwatch.test.mjs` | When a star can be seen: twilight, rise and set, star of the day schedule | US Naval Observatory twilight times, closed-form hour angle |

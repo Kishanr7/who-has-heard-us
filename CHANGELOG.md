@@ -9,6 +9,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - Race a friend at Daily Ping. The link in a shared result now carries your guesses, scrambled so they can't be read at a glance. Someone who opens it the same day learns only that a friend has played; after their own round, both sets of guesses show, with who won, and the friend's rings join the 3D replay dashed and labelled. The link holds no name.
 - Daily Ping links have their own address, `/ping/`, with a preview picture and text about the game. It opens the game at once and keeps the friend's guesses. Older `#ping` links still work.
 - Daily Ping shows how long until the next star, at your own midnight, and offers it if the card is still open then.
+- The first time the controls fade, a line says how to bring them back: tap anywhere, or move the pointer. Once you have done it, the line does not come again on that device.
 
 ### Changed
 - Daily Ping is harder to win by luck. The distance clue is a 20 light-year band instead of 10; halving the years that remain after each arrow still always wins. When the round ends it shows how many years off each guess was (never during play, where it would give the answer away), and the card shows your streak of days won in a row, kept on the device. A loss or a missed day resets it. The share line is unchanged: no star, year or years off.

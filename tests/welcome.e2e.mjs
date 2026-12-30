@@ -228,6 +228,7 @@ async function checkStar(page, when, captioned) {
 }
 async function testExploreTheSky(browser, name) {
   const afternoon = '2026-12-30T10:30:00Z', evening = '2026-12-30T15:30:00Z';
+  const hinted = page => page.locator('#idleHint').evaluate(el => el.checkVisibility() && +getComputedStyle(el).opacity === 1);
 
   // Four in the afternoon, and Arcturus is down. The sky opens at the next time it can be seen, and says that this is not now.
   let page = await openSky(browser, { size: [412, 839], born: '1990-05-17', now: afternoon });
@@ -239,6 +240,7 @@ async function testExploreTheSky(browser, name) {
   await page.waitForSelector('body.ui-idle', { timeout: 40000 });
   await page.waitForTimeout(900);
   await checkStar(page, name + ' after the caption');
+  assert.ok(await hinted(page), 'a newcomer is told how to bring the controls back');
   assert.ok(await page.locator('#tonight').evaluate(el => el.checkVisibility({ opacityProperty: true })), 'the way back to now stays when the controls fade');
   assert.equal(await page.locator('#settings').getByRole('button', { name: 'Daily Ping' }).count(), 1, 'a screen reader still finds the controls that faded round it');
   await page.tap('#tonight');
@@ -257,12 +259,24 @@ async function testExploreTheSky(browser, name) {
   assert.deepEqual(page.errors, []);
   await page.context().close();
 
-  // Nine in the evening on the smallest phone, with reduced motion, and Capella is up: this is the sky now.
+  // Nine in the evening on the smallest phone, with reduced motion, and Capella is up: this is the sky now. The hint comes once.
   page = await openSky(browser, { size: [320, 568], born: '1984-03-02', now: evening, motion: 'reduce' });
   at = await checkStar(page, name + ' by night', true);
   assert.equal(at.time, Date.parse(evening));
   assert.match(await page.innerText('.skynote'), /^Capella is \d+° above your horizon, toward the /);
   assert.ok(await page.isHidden('#tonight'));
+  await page.waitForSelector('body.ui-idle', { timeout: 30000 });
+  assert.ok(await hinted(page), 'the hint shows with reduced motion too');
+  assert.match(await page.locator('#idleHint').textContent(), /^Tap /);
+  const tab = await page.locator('#vSpace').boundingBox();
+  await page.touchscreen.tap(tab.x + tab.width / 2, tab.y + tab.height / 2);
+  await page.waitForSelector('body:not(.ui-idle)');
+  assert.equal(await page.getAttribute('#vSky', 'aria-pressed'), 'true', 'that tap only brings the controls back');
+  await page.waitForSelector('body.ui-idle', { timeout: 15000 });
+  assert.ok(!await hinted(page), 'the hint does not come twice');
+  await page.reload();
+  await page.waitForSelector('body.ui-idle', { timeout: 60000 });
+  assert.ok(!await hinted(page), 'nor on the next visit');
   assert.deepEqual(page.errors, []);
   await page.context().close();
 
