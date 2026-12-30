@@ -520,7 +520,7 @@ body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
 #solarPanel .globeRow [data-earth]:hover { background: #29354b; }
 #solarPanel #globe { border-radius: 50%; }
 #solarPanel.focused > #earthExplore:not([hidden]) {
-  display: block; color: var(--sunrise); font: 600 13px Nunito,system-ui,sans-serif; min-height: 37px;
+  display: block; color: var(--sunrise); font: 600 13px Nunito,system-ui,sans-serif; min-height: 44px;
   border-radius: 10px; border: 1px solid var(--line); background: #12223b; cursor: pointer;
 }
 #solarPanel.focused > #earthExplore:hover { border-color: var(--sunrise); }
@@ -756,3 +756,45 @@ body:has(#solarPanel.focused.on) .stat { visibility: hidden; }
 }
 body.ui-idle #idleHint { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { #idleHint { transition: none; } }
+
+/* A finger needs 44 px. The bars that always show keep their slim look: an unseen area round each control takes the tap, and rows stand far enough apart that no
+   two of these areas meet. Inside anything that scrolls, which would cut that area off, the control itself is 44 px high. */
+@media (pointer: coarse) {
+  header { row-gap: 11px; }
+  footer { gap: 6px; }
+  :is(#home, .views button, .eye, #helpBtn, #raceBtn, #summaryToggle, .credits:not([open]) > summary, .settings:not(.open) > :is(button, label)) { position: relative; }
+  :is(#home, .views button, .eye, #helpBtn, #raceBtn, #summaryToggle, .credits:not([open]) > summary, .settings:not(.open) > :is(button, label))::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+  }
+  body.ui-hidden .hdr-right #helpBtn { margin-right: 4px; } /* it moves next to the eye button */
+  .credits:not([open]) { overflow: visible; }
+  .settings { row-gap: 11px; }
+  .settings:not(.open) > :is(button, label), #raceBtn { min-height: 34px; }
+  .events { padding-block: 0; }
+  /* The see-through border keeps the coloured pill slim. */
+  #events .chip { min-height: 44px; border-width: 5px 1px; border-radius: 11px / 15px; background-clip: padding-box; outline-offset: -5px; }
+  .timeline { padding-block: 0; }
+  :is(.settings.open, #solarPanel, #info, #msgBox) :is(button, summary, select, label, input:not([type=checkbox])), .timeline :is(button, input), #legend label, .credits[open] summary { min-height: 44px; }
+  .settings.open label, #legend label { display: flex; align-items: center; }
+  :is(.settings.open, #solarPanel, #info, .credits[open]) summary { padding-block: 14px; }
+  .settings.open select, #info .close { min-width: 44px; }
+}
+/* On a short screen the opened figures need the room of the two rows above them. */
+@media (pointer: coarse) and (max-height: 700px) {
+  .stat.open { max-height: none; }
+  footer:has(> .stat.open) > :is(#raceBtn, .timeline) { display: none; }
+  #signalDetail { max-height: 20dvh; }
+}
+/* A phone on its side has width to spare but no height: the place bar takes one row of controls, and the figures sit beside the button that plays them. */
+@media (pointer: coarse) and (max-height: 520px) and (orientation: landscape) {
+  header { top: 8px; }
+  body:has(:is(.settings.open, #info.on, #solarPanel.on)) footer, body:has(#info.on) .credits { visibility: hidden; }
+  .settings:not(.open) { width: min(530px, calc(100% - 16px)); }
+  body:has(#info.on) .settings:not(.open) { width: calc(100% - min(340px, 50%) - 32px); } /* beside the card */
+  .settings:not(.open) > #tonight { position: absolute; top: 0; right: 12px; }
+  .settings:not(.open) > #where:has(+ #tonight:not([hidden])) { padding-right: 80px; }
+  footer { left: 8px; right: 8px; flex-flow: row wrap; justify-content: center; row-gap: 11px; }
+  .timeline { order: -1; }
+  .events { margin: 0 48px 0 120px; } /* beside "Data & credits" */
+  #legend { flex-flow: row wrap; align-items: center; gap: 0 14px; }
+}
