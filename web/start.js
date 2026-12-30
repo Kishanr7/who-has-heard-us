@@ -244,7 +244,12 @@ function onClick(e) {
     close();
     dispatchEvent(new CustomEvent('heard-birthday', { detail: { ymd, play: true } }));
   }
-  else if (a === 'sky') close();
+  else if (a === 'sky') {
+    const { ymd, result } = current;
+    close();
+    // The sky already turned to the star behind the card, but only now can the visitor see it and read its caption.
+    dispatchEvent(new CustomEvent('heard-birthday', { detail: { ymd, star: result.passing?.star?.name, open: true } }));
+  }
   else if (a === 'text') {
     const ymd = current.ymd;
     close();

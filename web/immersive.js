@@ -18,7 +18,7 @@ const typing = (el) => !!el?.matches?.('input:not([type=checkbox]):not([type=ran
 let hovering = false;
 function busy() {
   if (body.classList.contains('welcome') || body.classList.contains('text-sky') || body.classList.contains('racing') || document.querySelector('dialog[open]')) return true;
-  if (hovering || pressed || info.classList.contains('on') || credits.open) return true;
+  if (hovering || pressed || info.classList.contains('on') || credits.open || document.querySelector('.skynote')) return true;
   const a = document.activeElement;
   return !!a && a !== body && (typing(a) || a.matches(':focus-visible'));
 }
@@ -46,8 +46,8 @@ function setHidden(on) {
 eye.addEventListener('click', () => setHidden(!hidden()));
 
 addEventListener('pointerdown', (e) => {
-  // a tap on a faded control only brings the controls back; it does not also press it
-  swallowClick = body.classList.contains('ui-idle') && !!e.target.closest?.(CHROME);
+  // a tap on a faded control only brings the controls back; it does not also press it ("Back to now" stays in view while the sky is ahead of time)
+  swallowClick = body.classList.contains('ui-idle') && !!e.target.closest?.(CHROME) && !(body.classList.contains('sky-ahead') && e.target.closest('#tonight'));
   pressed = true; wake();
 }, { capture: true, passive: true });
 addEventListener('click', (e) => {

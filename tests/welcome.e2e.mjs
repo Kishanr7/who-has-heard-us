@@ -195,6 +195,85 @@ async function testDelayedTerrain(page) {
   }
 }
 
+// "Explore the sky" on small touch screens, as a visitor meets it. Without ?drive: test mode leaves out the opening lift, which used to win against the turn to the
+// star while the visitor was still reading. A line added to the served script tells where the page has drawn the star.
+const PEEK = `;globalThis.sees = () => { const p = starOnScreen(selected); return { star: S.name[selected], x: p?.x, y: p?.y, alt: azAlt(selected).alt, sun: bodies.sun.alt / DEG, time: skyAt().getTime() }; };`;
+async function openSky(browser, { size: [width, height], born, now, read = 6000, motion = 'no-preference' }) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, timezoneId: 'Asia/Kolkata', reducedMotion: motion });
+  await context.addInitScript(() => localStorage.setItem('heard-us-pos', '[12.97,77.59]')); // Bengaluru
+  const page = await context.newPage(); page.errors = []; page.on('pageerror', e => page.errors.push(e.message));
+  await page.route('**/app.js*', async route => { const response = await route.fetch(); await route.fulfill({ response, body: await response.text() + PEEK }); });
+  await page.clock.setFixedTime(new Date(now));
+  await page.goto(base + '/?3d');
+  await page.fill('#wDate', born);
+  await page.click('#wForm .go');
+  await page.waitForSelector('body.sky-behind #wSky:enabled', { timeout: 60000 });
+  await page.waitForTimeout(read);
+  await page.click('#wSky');
+  await page.waitForTimeout(700);
+  return page;
+}
+async function checkStar(page, when, captioned) {
+  const at = await page.evaluate(() => {
+    const s = sees(), box = el => el.getBoundingClientRect(), caption = document.querySelector('.skynote'), note = caption && box(caption);
+    const panels = [...document.querySelectorAll('header > *, #settings, footer > *, #credits')].filter(el => el.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map(box);
+    return { ...s, inOpenSky: [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]].every(([x, y]) => document.elementFromPoint(s.x + x, s.y + y)?.tagName === 'CANVAS'), caption: note && {
+      gap: Math.max(note.left - s.x, s.x - note.right, note.top - s.y, s.y - note.bottom),
+      whole: note.left >= 0 && note.top >= 0 && note.right <= innerWidth && note.bottom <= innerHeight,
+      clear: panels.every(b => b.right <= note.left || b.left >= note.right || b.bottom <= note.top || b.top >= note.bottom) } };
+  });
+  assert.ok(at.inOpenSky, when + ': the star and the ring round it are on screen with no panel over them ' + JSON.stringify(at));
+  if (captioned) assert.ok(at.caption?.gap >= 12 && at.caption.whole && at.caption.clear, when + ': the caption can be read and does not cover the star ' + JSON.stringify(at));
+  return at;
+}
+async function testExploreTheSky(browser, name) {
+  const afternoon = '2026-12-30T10:30:00Z', evening = '2026-12-30T15:30:00Z';
+
+  // Four in the afternoon, and Arcturus is down. The sky opens at the next time it can be seen, and says that this is not now.
+  let page = await openSky(browser, { size: [412, 839], born: '1990-05-17', now: afternoon });
+  let at = await checkStar(page, name + ' by day', true);
+  assert.equal(at.star, 'Arcturus');
+  assert.ok(at.alt >= 10 && at.sun <= -6 && at.time > Date.parse(afternoon), 'later, in a dark sky, with the star well up ' + JSON.stringify(at));
+  assert.match(await page.innerText('.skynote'), /below your horizon now, so this is the sky at 2:\d\d am tomorrow, when you can next see it\. It is \d+° above your horizon/);
+  assert.match(await page.innerText('#where'), /31 Dec 2026, 2:\d\d am/);
+  await page.waitForSelector('body.ui-idle', { timeout: 40000 });
+  await page.waitForTimeout(900);
+  await checkStar(page, name + ' after the caption');
+  assert.ok(await page.locator('#tonight').evaluate(el => el.checkVisibility({ opacityProperty: true })), 'the way back to now stays when the controls fade');
+  assert.equal(await page.locator('#settings').getByRole('button', { name: 'Daily Ping' }).count(), 1, 'a screen reader still finds the controls that faded round it');
+  await page.tap('#tonight');
+  await page.waitForTimeout(700);
+  assert.equal(await page.evaluate(() => sees().time), Date.parse(afternoon), 'one tap goes back to now');
+  assert.ok(await page.isHidden('#tonight'));
+  // By day every name keeps at least 4.5:1, even with pure white sky behind it.
+  const names = await page.locator('#labels .lbl:visible').evaluateAll(list => list.map(el => {
+    const read = colour => { const v = colour.match(/[\d.]+/g).map(Number); return [v.slice(0, 3), v[3] ?? 1]; };
+    const over = ([top, alpha], under) => top.map((v, i) => v * alpha + under[i] * (1 - alpha));
+    const light = rgb => rgb.map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], .05);
+    const style = getComputedStyle(el), back = over(read(style.backgroundColor), [255, 255, 255]), a = light(back), b = light(over(read(style.color), back));
+    return [el.textContent, Math.max(a, b) / Math.min(a, b)];
+  }));
+  assert.ok(names.length > 1 && names.every(([, ratio]) => ratio >= 4.5), 'names can be read by day: ' + JSON.stringify(names));
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+
+  // Nine in the evening on the smallest phone, with reduced motion, and Capella is up: this is the sky now.
+  page = await openSky(browser, { size: [320, 568], born: '1984-03-02', now: evening, motion: 'reduce' });
+  at = await checkStar(page, name + ' by night', true);
+  assert.equal(at.time, Date.parse(evening));
+  assert.match(await page.innerText('.skynote'), /^Capella is \d+° above your horizon, toward the /);
+  assert.ok(await page.isHidden('#tonight'));
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+
+  // The smallest phone on its side, tapped at once: the star stays clear when the caption goes and every panel comes back.
+  page = await openSky(browser, { size: [568, 320], born: '1990-05-17', now: afternoon, read: 0 });
+  await checkStar(page, name + ' sideways', true);
+  await page.waitForSelector('.skynote', { state: 'detached', timeout: 30000 });
+  await checkStar(page, name + ' sideways, after the caption');
+  await page.context().close();
+}
+
 for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
   const browser = await engines[name].launch();
   try {
@@ -433,6 +512,9 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
       assert.notEqual(await page.inputValue('#lat'), '14');
     }
     assert.deepEqual(errors, []);
+    const canGL = await page.evaluate(() => window.heardBoot.canGL);
+    await page.close();
+    if (canGL) await testExploreTheSky(browser, name);
     console.log(name + ' welcome, Earth, dates, keyboard, archive, fallback and playback passed');
   } finally { await browser.close(); }
 }

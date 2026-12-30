@@ -92,7 +92,7 @@ for (const t of TARGETS) {
     const card = await page.evaluate(() => document.getElementById('info').classList.contains('on') || /2001/.test(document.getElementById('where').textContent + document.getElementById('stat').textContent)); await shot('birthday'); await overlapCheck('birthday card');
     await page.evaluate(() => document.querySelector('#info .close')?.click()); return card;
   });
-  await step('back to tonight', async () => { const b = await page.$('#tonight:not([hidden])'); if (b) { await b.click(); await page.waitForTimeout(500); } });
+  await step('back to now', async () => { const b = await page.$('#tonight:not([hidden])'); if (b) { await b.click(); await page.waitForTimeout(500); } });
   await step('Daily Ping', async () => { await page.click('#dailyBtn'); await page.waitForSelector('#pingBox', { timeout: 10000 }); await shot('daily'); await page.click('#pingBox [data-p=close]'); await page.waitForTimeout(200); return (await page.locator('#pingBox').count()) === 0; });
   await step('Transit hunt', async () => { await page.click('#huntBtn'); await page.waitForTimeout(600); const on = await page.evaluate(() => document.getElementById('info').classList.contains('on')); await shot('hunt'); await page.evaluate(() => document.querySelector('#info .close')?.click()); return on; });
   await step('event chips', async () => { const n = await page.locator('#events .chip').count(); for (let i = 0; i < Math.min(n, 3); i++) { await page.locator('#events .chip').nth(i).click(); await page.waitForTimeout(300); } return n >= 4; });

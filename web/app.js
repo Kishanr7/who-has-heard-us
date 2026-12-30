@@ -21,7 +21,7 @@ import { dateToYear, replyRadius, loadCatalogue, signalStart, nearestIndex, FIRS
 import { midyear, setShareDate, sharesExactDate, sharePreview } from './birthday.js';
 import { initDatePicker, momentLabel } from './date-picker.js';
 import { OCCASIONS, datedOccasions } from './occasions.js';
-import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, compass as compassOf, eqOfDate, altAz, tonightLine, MIN_ALT } from './nightwatch.js';
+import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, clockAt, compass as compassOf, eqOfDate, altAz, tonightLine, limitingMag, nextSeen, MIN_ALT, LOOK_ALT } from './nightwatch.js';
 import { encodeMessage, shareUrl, publicBase, decodeMessage, dailyUrl, decodeDaily } from './share.js';
 import { lookStreak } from './looks.js';
 import { phaseTime, phaseDisc, elongation } from './moonphase.js';
@@ -477,16 +477,19 @@ let skyDate = null;
 const skyAt = () => skyDate || new Date();
 const skyYear = () => dateToYear(skyAt());
 let skyLabel = '', skyMomentEvent = null;
+// Every change of time goes through here. A null date is now. `ahead`: the page chose this time itself, so its label stays when the controls fade.
+function showSkyAt(date, label = '', ahead = false) {
+  skyDate = date; skyLabel = label;
+  document.body.classList.toggle('sky-ahead', ahead);
+  document.querySelector('.skynote')?.remove(); // it described the sky at the old time
+  updateSkyPositions(); updateWhere(); solarResetClock(skyAt().getTime()); globe.viewRA = null; if (view === 'solar') updateSolar();
+}
 function setSkyMoment(ev) {
   skyMomentEvent = ev;
-  if (!ev || ev.t == null || ev.kind === 'now') { skyDate = null; }
-  else {
-    const d = yearToDate(ev.t);
-    if (ev.exact) { skyDate = ev.exact; skyLabel = ev.exactLabel; } else {
-    skyLabel = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-    skyDate = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 22) - (lon / 15) * 3600000); skyLabel += ', 10 pm local sun time'; }
-  }
-  updateSkyPositions(); updateWhere(); solarResetClock(skyAt().getTime()); globe.viewRA = null; if (view === 'solar') updateSolar();
+  if (!ev || ev.t == null || ev.kind === 'now') return showSkyAt(null);
+  if (ev.exact) return showSkyAt(ev.exact, ev.exactLabel);
+  const d = yearToDate(ev.t);
+  showSkyAt(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 22) - (lon / 15) * 3600000), `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, 10 pm local sun time`);
 }
 // the skyline: how high the mountains reach at a given compass bearing (radians), so labels and taps ignore stars hidden behind them
 sky.horizonAlt = (az) => { let m = 0; for (const t of sky.ridges) m = Math.max(m, t[Math.round((((az / (2 * Math.PI)) % 1) + 1) % 1 * (t.length - 1))]); return m; };
@@ -530,13 +533,6 @@ function skyColours(alt) {
   let k = 1; while (alt > K[k][0]) k++;
   const f = (alt - K[k - 1][0]) / (K[k][0] - K[k - 1][0]), mix = (a, b) => a.map((x, i) => x + (b[i] - x) * f);
   return [lin(mix(K[k - 1][1], K[k][1])), lin(mix(K[k - 1][2], K[k][2]))];
-}
-// faintest star magnitude you can see with the Sun at this height (rough textbook values: 6.5 in full dark, about 1 at -6 deg, none by the Sun's rising)
-const LIM_KEYS = [[-18, 6.5], [-15, 5.8], [-12, 4.3], [-9, 2.6], [-6, 0.8], [-3, -1.2], [0, -3]];
-function limitingMag(alt) {
-  if (alt <= -18) return 6.5; if (alt >= 0) return -3;
-  let k = 1; while (alt > LIM_KEYS[k][0]) k++;
-  const f = (alt - LIM_KEYS[k - 1][0]) / (LIM_KEYS[k][0] - LIM_KEYS[k - 1][0]); return LIM_KEYS[k - 1][1] + (LIM_KEYS[k][1] - LIM_KEYS[k - 1][1]) * f;
 }
 sky.limMag = 6.5; sky.day = 0;
 // the naked-eye planets as bright points (position and magnitude from solar.js: tested against Meeus; colours and sizes are display choices)
@@ -1216,14 +1212,15 @@ function openDatePicker(save = false) {
 $('shortSolarDate').onclick = () => openDatePicker();
 addEventListener('heard-date', () => openDatePicker());
 // From the birthday screen (start.js): light up what the signal from that date has reached, and turn tonight's sky to the star it is passing.
+// This comes twice: once behind the card when the sky has loaded, and again with `open` when the visitor closes the card to look.
 addEventListener('heard-birthday', (e) => {
-  const { ymd, star, play } = e.detail || {}, m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || ''); if (!m) return;
+  const { ymd, star, play, open } = e.detail || {}, m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || ''); if (!m) return;
   const [y, mo, d] = m.slice(1).map(Number), dt = new Date(Date.UTC(y, mo - 1, d, 12)), bd = events.find((x) => x.id === 'birthday');
   const moment = { y, m: mo, d, h: 12, minute: 0, zone: 'utc', instant: dt.getTime() };
   Object.assign(bd, { moment, fromWelcome: true, t: signalStart(dt), exact: dt, exactLabel: `${d} ${MONTHS[mo - 1]} ${y}`, ymd: [y, mo, d], wiki: null });
   select(bd);
   if (play) { startRace(bd); return; }
-  const i = starIndexByName.get(star); if (i != null) setView('sky', () => showInSky(i));
+  const i = starIndexByName.get(star); if (i != null) setView('sky', () => { if (open) openOnStar(i); else showInSky(i); });
 });
 const fillDatePicker = initDatePicker(() => lon, (moment) => {
   const { y, m, d, instant } = moment, dt = new Date(instant), label = momentLabel(moment);
@@ -1237,9 +1234,7 @@ const fillDatePicker = initDatePicker(() => lon, (moment) => {
     showYourDay(bd);
   } else {
     $('info').querySelector('.close')?.click();
-    skyDate = dt; skyLabel = label; skyMomentEvent = null;
-    updateSkyPositions(); updateWhere(); solarResetClock(instant); globe.viewRA = null;
-    if (view === 'solar') updateSolar();
+    skyMomentEvent = null; showSkyAt(dt, label);
     $('dtMsg').textContent = utc + '. A future date shows the sky at that time.';
   }
 });
@@ -1711,6 +1706,7 @@ function usePlace(latitude, longitude, approximate = false) {
     dispatchEvent(new Event('heard-place-active'));
   }
   if (skyMomentEvent && !skyMomentEvent.exact) setSkyMoment(skyMomentEvent);
+  else if (document.body.classList.contains('sky-ahead')) showSkyAt(skyDate, clockLabel(+skyDate), true); // the same moment, on the new place's clock
   else { updateSkyPositions(); updateWhere(); globe.viewRA = null; }
   if (view === 'solar') updateSolar();
 }
@@ -1988,11 +1984,44 @@ async function showInSky(i) {
   const dy = ((ty - y0) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI, id = ++skyFly, T = reduceMotion ? 1 : Math.min(2200, 700 + Math.abs(dy) * 520), t0 = performance.now();
   await new Promise((res) => { const step = () => { if (id !== skyFly) return res(); const k = Math.min(1, (performance.now() - t0) / T), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; yaw = y0 + dy * e; pitch = p0 + (tp - p0) * e; applySkyCam(); placeMarker(); if (k < 1) nextFrame(step); else res(); }; step(); });
   if (skyFly !== id || view !== 'sky') return false;
-  if (!skyDate && up && a.alt >= MIN_ALT && i === dailyPick().i) patch('look', nightOf(Date.now(), lon)); // you turned the sky to tonight's star while it is really up
+  if (document.body.classList.contains('welcome')) return up; // the birthday card still covers the sky: openOnStar() has the words
+  sawTonight(i, a.alt);
   const dir = COMPASS8[Math.round(a.az / 45) % 8];
   skyNote(up ? `${S.name[i]} is ${Math.round(a.alt)}° above your horizon, toward the ${dir}${skyDate ? ' (on that night)' : ''}.` : `${S.name[i]} is below your horizon ${skyDate ? 'on that night' : 'right now'}, toward the ${dir}. ${skyDate ? 'Try another time of night to see it.' : whenToLook(i)}`);
-  if (up && !reduceMotion) { const p = starOnScreen(i); if (p) { const r = document.createElement('div'); r.className = 'skyping'; r.style.left = p.x + 'px'; r.style.top = p.y + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 3400); } }
+  if (up) pingStar(i);
   return up;
+}
+function sawTonight(i, alt) { if (!skyDate && alt >= MIN_ALT && i === dailyPick().i) patch('look', nightOf(Date.now(), lon)); } // you turned the sky to tonight's star while it is really up
+function pingStar(i) { const p = !reduceMotion && starOnScreen(i); if (p) { const r = document.createElement('div'); r.className = 'skyping'; r.style.left = p.x + 'px'; r.style.top = p.y + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 3400); } }
+// Open the sky on the birthday star. When it cannot be seen now, open at the next time it can, and say that this is not the sky now.
+function openOnStar(i) {
+  const now = Date.now(), t = nextSeen(S.ra[i], S.dec[i], S.vis[i] ? S.mag[i] : 0, lat, lon, now), name = S.name[i], low = altAzNow(i, now).alt; // a star no eye can see only needs a dark sky
+  skyMomentEvent = null;
+  if (t === null || t === now) showSkyAt(null);
+  else showSkyAt(new Date(t), clockLabel(t), true);
+  $('info').classList.remove('on'); $('settings').classList.remove('open');
+  const a = azAlt(i), where = `${Math.round(a.alt)}° above your horizon, toward the ${compassOf(a.az)}.${S.vis[i] ? '' : ' It is too faint to see without a telescope, so the ring marks its place.'}`;
+  const why = low <= 0 ? `${name} is below your horizon now` : low < LOOK_ALT ? `${name} is too low to see well now` : `The sky is too bright to see ${name} now`;
+  skyNote(t === null ? `${name} never gets ${LOOK_ALT}° above your horizon while the sky is dark enough to see it, so there is no good time to look for it from here. It climbs higher farther ${S.dec[i] < lat * DEG ? 'south' : 'north'}.`
+    : t === now ? `${name} is ${where}`
+    : `${why}, so this is the sky at ${clockWord(t, now)}, ${S.vis[i] ? 'when you can next see it' : 'when it is next up in the dark'}. It is ${where}`);
+  skyFly++; selected = i; placeMarker(); // skyFly: this ends any turn, or the opening lift, that is still running
+  yaw = a.az * DEG;
+  pitch = Math.max(0, a.alt) * DEG + Math.atan((clearMiddle() / innerHeight * 2 - 1) * Math.tan(sky.cam.fov * DEG / 2));
+  applySkyCam();
+  if (a.alt > 0) pingStar(i);
+  sawTonight(i, a.alt);
+}
+// The height on screen half way between whatever covers the middle of the sky above (the header, the place bar) and below (the caption, the figures, which
+// count even while a caption hides them, because they come back).
+function clearMiddle() {
+  let top = 0, bottom = innerHeight;
+  for (const el of document.querySelectorAll('header > *, #settings, footer > *, .skynote')) {
+    const r = el.getBoundingClientRect();
+    if (!r.height || r.right < innerWidth / 2 - 24 || r.left > innerWidth / 2 + 24) continue;
+    if (r.top + r.bottom < innerHeight) top = Math.max(top, r.bottom); else bottom = Math.min(bottom, r.top);
+  }
+  return (top + bottom) / 2;
 }
 document.addEventListener('click', (e) => {
   const sk = e.target.closest && e.target.closest('[data-sky]'); if (sk) { showInSky(+sk.dataset.sky); return; }
@@ -2023,7 +2052,8 @@ const dailyStars = dailyPool.map((i) => ({ ra: S.ra[i], dec: S.dec[i], mag: S.ma
 // One star a night: the named star that stays up longest in this evening's dark hours where you are, never the same one twice in half a year (nightwatch.js).
 function dailyPick(ms = Date.now()) { const pk = starFor(dailyStars, nightOf(ms, lon), lat, lon); return { i: dailyPool[pk.i], win: pk.win, minutes: pk.minutes }; }
 const dailyIndex = () => dailyPick().i;
-const clockWord = (ms, now) => { const a = new Date(ms), b = new Date(now), day = (d) => Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000), diff = day(a) - day(b); return `${fmtClock(ms, lon)}${diff === 0 ? ' today' : diff === 1 ? ' tomorrow' : ''}`; };
+const clockLabel = (ms) => { const { at } = clockAt(ms, lon); return `${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]} ${at.getUTCFullYear()}, ${fmtClock(ms, lon)}`; };
+const clockWord = (ms, now) => { const { at } = clockAt(ms, lon), day = (d) => Math.floor(d / 86400000), diff = day(at) - day(clockAt(now, lon).at); return `${fmtClock(ms, lon)} ${diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : `on ${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}`}`; };
 function whenToLook(i, ms = Date.now()) { // exact times, from the real positions of the Sun and the star at your place
   const nl = nextLook(S.ra[i], S.dec[i], lat, lon, ms, 40), nm = S.name[i];
   if (!nl) return `${nm} does not climb high enough above your horizon in the dark during the next day and a half. From a place nearer the equator or on the other side of it, it may.`;
@@ -2153,13 +2183,13 @@ async function msgCard(i, text, year, lo, hi, to = '', sentLabel = '') {
 }
 document.addEventListener('click', (e) => { if (e.target && e.target.id === 'msgOpen' && selected != null) msgBox(selected); });
 
-// ---------- arriving: the view starts low on the horizon and lifts into the stars (not in test mode, not with reduced motion; any touch takes over) ----------
+// ---------- arriving: the view starts low on the horizon and lifts into the stars (not in test mode, not with reduced motion; any touch, or a turn to a star, takes over) ----------
 setTimeout(() => {
-  if (DRIVE || reduceMotion || view !== 'sky' || /^#m=/.test(location.hash)) return;
+  if (DRIVE || reduceMotion || skyFly || view !== 'sky' || /^#m=/.test(location.hash)) return;
   const to = pitch, from = 2 * DEG, T = 3600; let t0 = null, stop = false;
   const end = () => { stop = true; for (const ev of ['pointerdown', 'wheel', 'keydown']) removeEventListener(ev, end, true); };
   for (const ev of ['pointerdown', 'wheel', 'keydown']) addEventListener(ev, end, true);
-  const step = (now) => { if (stop || view !== 'sky') return end(); if (t0 === null) t0 = now; const k = Math.min(1, (now - t0) / T), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; pitch = from + (to - from) * e; applySkyCam(); if (k < 1) requestAnimationFrame(step); else end(); };
+  const step = (now) => { if (stop || skyFly || view !== 'sky') return end(); if (t0 === null) t0 = now; const k = Math.min(1, (now - t0) / T), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; pitch = from + (to - from) * e; applySkyCam(); if (k < 1) requestAnimationFrame(step); else end(); };
   pitch = from; applySkyCam(); requestAnimationFrame(step);
 }, 0);
 
@@ -2355,10 +2385,11 @@ const ringLabels = [25, 50, 100].map((r) => ({ r, v: new THREE.Vector3(r, 0, 0).
 const pool = [];
 function drawLabels() {
   let n = 0;
-  const boxes = [];
+  const boxes = [], bright = view === 'sky' && sky.day > 0; // by day and in twilight each name has a backing, which needs room too
+  labelsEl.classList.toggle('bright', bright);
   const put = (x, y, text, cls) => {
     // skip a label whose box would overlap one already placed (earlier calls have priority)
-    const w = text.length * (cls === 'con' ? 7.2 : 6.3) + (view === 'space' ? 22 : 4), h = view === 'space' ? 30 : 14;
+    const w = text.length * (cls === 'con' ? 7.2 : 6.3) + (view === 'space' ? 22 : bright ? 16 : 4), h = view === 'space' ? 30 : bright ? 19 : 14;
     const x0 = cls === 'con' ? x - w / 2 : x + 8, y0 = y - h / 2;
     for (const b of boxes) if (x0 < b[2] && x0 + w > b[0] && y0 < b[3] && y0 + h > b[1]) return;
     boxes.push([x0, y0, x0 + w, y0 + h]);
@@ -2376,7 +2407,7 @@ function drawLabels() {
     for (const i of skyLabelIdx) {
       if (sky.alt[i] <= 0 || sky.hid[i]) continue;
       v3.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).project(sky.cam);
-      if (onScreen()) put(sx(), sy(), S.name[i], re[i] ? 'reached' : '');
+      if (onScreen()) put(sx() + (i === selected ? 10 : 0), sy(), S.name[i], re[i] ? 'reached' : ''); // clear of the ring round the chosen star
     }
     if (showLines) for (const c of sky.conNames) {
       v3.copy(c.v).applyMatrix4(celestial.matrix);
