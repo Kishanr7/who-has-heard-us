@@ -22,6 +22,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - Daily Ping keeps the number of tries left on screen beside the later or earlier hint, and reads both aloud.
 - If the files that start the page do not arrive, the page says so and offers a reload. It used to load for ever, or show a text view with nothing in it.
 - If part of the page does not arrive when you press Daily Ping, Your birthday, About or Orbit Earth, a message says so and offers a reload. Pressing again could never work, and some buttons did nothing.
+- A damaged crew log no longer causes an error. The damaged part starts empty and the rest is kept.
 - Guessing a year you already tried in Daily Ping no longer uses up a try.
 - Removed dark discs behind planet and comet labels in Your sky.
 - Missing offshore terrain tiles now render at sea level in 3D streets. Nearby land keeps its elevation readout and zoom, and connection or server errors still show a terrain warning.

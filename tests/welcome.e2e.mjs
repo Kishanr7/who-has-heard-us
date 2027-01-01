@@ -328,6 +328,21 @@ async function testMissingModules(browser) {
   await page.waitForSelector('#wDate[max]');
   await page.close();
 }
+async function testDamagedCrewLog(browser) {
+  for (const damaged of ['123', '"x"', 'null', '{"got":{},"days":"x","looks":[]}', '{"got":{"star":1},"days":["x",20000],"looks":7}']) {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(save => localStorage.setItem('heard-us-crew', save), damaged);
+    await page.goto(base);
+    await page.waitForLoadState('load');
+    assert.deepEqual(errors, [], 'a damaged crew log: ' + damaged);
+    const { got, days, looks } = await page.evaluate(() => JSON.parse(localStorage.getItem('heard-us-crew')));
+    assert.deepEqual([got, days.slice(0, -1), looks], damaged.includes('star') ? [{ star: 1 }, [20000], []] : [{}, [], []], 'the good parts are kept, and today is added');
+    assert.ok(Number.isInteger(days.at(-1)));
+    await page.close();
+  }
+}
+
 for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
   const browser = await engines[name].launch();
   try {
@@ -573,6 +588,7 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
     // The connection drops after boot.js: nothing else arrives, so there is no text view either.
     await testMissingStart(browser, 'start.js', 'text-sky.js', 'onboarding.js', 'app.js');
     await testMissingModules(browser);
+    await testDamagedCrewLog(browser);
     console.log(name + ' welcome, Earth, dates, keyboard, archive, fallback and playback passed');
   } finally { await browser.close(); }
 }

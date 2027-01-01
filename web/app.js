@@ -23,7 +23,7 @@ import { initDatePicker, momentLabel } from './date-picker.js';
 import { OCCASIONS, datedOccasions } from './occasions.js';
 import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, clockAt, compass as compassOf, eqOfDate, altAz, tonightLine, limitingMag, nextSeen, MIN_ALT, LOOK_ALT } from './nightwatch.js';
 import { encodeMessage, shareUrl, publicBase, decodeMessage, dailyUrl, decodeDaily } from './share.js';
-import { lookStreak } from './looks.js';
+import { lookStreak, readCrew } from './looks.js';
 import { phaseTime, phaseDisc, elongation } from './moonphase.js';
 import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
 import { lookFromOrientation } from './orient.js';
@@ -2091,7 +2091,7 @@ function nightCurve(i, win) {
   const shade = up.length > 1 ? 'M' + up[0][0].toFixed(1) + ' ' + y(MIN_ALT).toFixed(1) + ' ' + up.map((q) => 'L' + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ') + ' L' + up[up.length - 1][0].toFixed(1) + ' ' + y(MIN_ALT).toFixed(1) + ' Z' : '';
   return `<svg class="nightcurve" viewBox="0 0 ${W} ${H}" role="img" aria-label="How high ${escHtml(S.name[i])} climbs tonight, from ${fmtClock(win.start, lon)} to ${fmtClock(win.end, lon)}"><line x1="6" x2="${W - 6}" y1="${y(MIN_ALT).toFixed(1)}" y2="${y(MIN_ALT).toFixed(1)}" class="hz"/>${shade ? `<path d="${shade}" class="up"/>` : ''}<path d="${line}" class="ln" pathLength="1"/>${nowX != null ? `<line x1="${nowX.toFixed(1)}" x2="${nowX.toFixed(1)}" y1="6" y2="${H - 14}" class="now"/>` : ''}<text x="6" y="${H - 2}">${fmtClock(win.start, lon)}</text><text x="${W - 6}" y="${H - 2}" text-anchor="end">${fmtClock(win.end, lon)}</text></svg>`;
 }
-const crewLooks = () => { try { return JSON.parse(localStorage.getItem('heard-us-crew')).looks || []; } catch (_) { return []; } };
+const crewLooks = () => { try { return readCrew(localStorage.getItem('heard-us-crew')).looks; } catch (_) { return []; } };
 async function shareTonight(i, date = localDay()) { // one line a friend can use: when and where to look, with the link
   const nl = nextLook(S.ra[i], S.dec[i], lat, lon, Date.now(), 40), text = tonightLine(S.name[i], nl, lon, Date.now()) + ' Who has heard us?', url = dailyUrl(publicBase(location.origin + location.pathname), S.name[i], date);
   if (navigator.share) { try { await navigator.share({ title: 'Star of the day', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
