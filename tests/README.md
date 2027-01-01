@@ -5,7 +5,7 @@ One command runs everything: `node tests/run-all.mjs` (or `npm test`). It serves
 ```
 node tests/run-all.mjs            all suites except the long screen-size sweep
 node tests/run-all.mjs --unit     only the fast Node checks (no browser)
-node tests/run-all.mjs --full     also the 26-size sweep in Chromium and WebKit
+node tests/run-all.mjs --full     also the 27-size sweep in Chromium and WebKit
 node tests/run-all.mjs --coverage collect line coverage from the Chromium runs and print which lines never ran
 SUITES=geo,uat node tests/run-all.mjs     pick suites: unit, welcome, geo, uat, ui, sizes
 SUITES=terrain-live node tests/run-all.mjs   check street zoom against live Mapterhorn tiles (network required, opt-in only)
@@ -28,7 +28,7 @@ Use `npm ci` and `npx playwright install chromium webkit firefox`. Set `PW_DIR` 
 | `geo.e2e.mjs` | For 6 places and 4 moments: where the page puts the Sun, Moon, planets and stars (altitude and azimuth); the camera really points where it is told; Polaris stands as high as the latitude; the sky turns at 15.0411 degrees an hour; a wrong place is detected | JPL Horizons (`fixtures/horizons.json`) for Sun, Moon and planets; a second implementation (IAU 1976 precession, hour angle) for stars |
 | `uat.e2e.mjs` | Journeys: first-visit intro, moment chips (distance and star counts recomputed from the catalogue), the beamed song's arrival years, star pages, every listed broadcast date, dates with none, "your day" facts, the shared picture (valid 1080 x 1440 PNG), date errors, the race (only moves forward), message-to-a-star card, Crew log persistence, views, Escape, keyboard | the data files, recomputed independently |
 | `e2e-ui.mjs` | Layout audit (overlaps, covered or off-screen controls, tap areas under 44 px on touch screens), console errors, the live site's CSP, in ten device profiles | the page itself |
-| `e2e-sizes.mjs` | The same layout audit at 26 sizes in two engines | the page itself |
+| `e2e-sizes.mjs` | The same layout audit at 27 sizes in two engines | the page itself |
 | `orrery.test.mjs` | On small screens the first Planets view holds all eight planets, on 400 dates from 1900 to 2100 | three.js's own projection of the page's planet positions |
 | `earth-nav.test.mjs` | Cursor and pinch anchoring, gesture boundaries, zoom limits, offline recovery and the bright star field | Unit sphere intersections and the published catalogue |
 | `terrain.test.mjs`, `starball.test.mjs` | Terrain and star-ball sanity | published ranges |

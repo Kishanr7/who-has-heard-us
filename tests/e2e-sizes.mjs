@@ -10,7 +10,7 @@ const OUT = process.argv[3] || path.join(process.cwd(), 'sizes-out');
 fs.mkdirSync(OUT, { recursive: true });
 const audit = fs.readFileSync(new URL('./ui-audit.js', import.meta.url), 'utf8');
 const CSP = fs.readFileSync(new URL('../web/_headers', import.meta.url), 'utf8').match(/^[ \t]*Content-Security-Policy:[ \t]*(.+)$/mi)[1];
-const SIZES = [[280, 520], [320, 480], [320, 568], [360, 640], [375, 667], [390, 844], [412, 915], [430, 932], [480, 800], [600, 960], [768, 1024], [820, 1180], [1024, 768], [1024, 1366],
+const SIZES = [[280, 520], [320, 480], [320, 568], [360, 500], [360, 640], [375, 667], [390, 844], [412, 915], [430, 932], [480, 800], [600, 960], [768, 1024], [820, 1180], [1024, 768], [1024, 1366],
   [1280, 720], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440], [568, 320], [667, 375], [740, 360], [844, 390], [915, 412], [1024, 600], [1280, 500]];
 const engines = process.env.ENGINES ? process.env.ENGINES.split(',') : ['chromium', 'webkit'];
 const bad = [];
@@ -18,7 +18,8 @@ let checks = 0;
 for (const en of engines) {
   const engine = { chromium, webkit, firefox }[en];
   if (!engine?.launch) throw new Error(`Unknown layout test browser: ${en}`);
-  const browser = await engine.launch();
+  // Without these, headless Chromium on Windows draws in software: under one frame a second on a large screen.
+  const browser = await engine.launch(en === 'chromium' && process.platform === 'win32' ? { args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'] } : {});
   for (const [w, h] of SIZES) {
     const touch = w <= 900 || h <= 520;
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch && en === 'chromium', deviceScaleFactor: 1 });
@@ -36,6 +37,7 @@ for (const en of engines) {
       if (sc) bad.push(`${tag} [${state}] page scrolls (content wider/taller than the screen)`);
     };
     try {
+      await page.clock.setFixedTime(new Date().setHours(12, 0, 0, 0)); // by day the place bar has the most to say
       await page.goto(BASE + '/?drive', { waitUntil: 'load' });
       await page.waitForFunction(() => window.__heard && window.__heard.S, null, { timeout: 45000 }); await page.waitForTimeout(1200);
       await page.screenshot({ path: path.join(OUT, `${en}-${w}x${h}-sky.png`) }).catch(() => {});
@@ -43,10 +45,10 @@ for (const en of engines) {
       await page.click('#moreBtn'); await page.waitForTimeout(300); await check('bar open'); await page.screenshot({ path: path.join(OUT, `${en}-${w}x${h}-bar.png`) }).catch(() => {}); await page.click('#moreBtn');
       await page.evaluate(() => window.__heard.showBody('moon')); await page.waitForTimeout(400); await check('details'); await page.screenshot({ path: path.join(OUT, `${en}-${w}x${h}-info.png`) }).catch(() => {}); await page.evaluate(() => document.querySelector('#info .close')?.click());
       await page.click('#credits summary'); await page.waitForTimeout(250); await check('credits'); await page.click('#credits summary');
-      await page.click('#vSpace'); await page.waitForTimeout(600); await check('space');
-      await page.click('#vSolar'); await page.waitForTimeout(600); await check('planets'); await page.screenshot({ path: path.join(OUT, `${en}-${w}x${h}-planets.png`) }).catch(() => {});
+      await page.click('#vSpace'); await page.waitForSelector('#vSpace[aria-pressed=true]'); await page.waitForTimeout(600); await check('space');
+      await page.click('#vSolar'); await page.waitForSelector('#vSolar[aria-pressed=true]'); await page.waitForTimeout(600); await check('planets'); await page.screenshot({ path: path.join(OUT, `${en}-${w}x${h}-planets.png`) }).catch(() => {});
       if (await page.isVisible('#solarToggle')) { await page.click('#solarToggle'); await page.waitForTimeout(250); await check('planets panel open'); await page.click('#solarToggle'); }
-      await page.click('#vSky'); await page.waitForTimeout(300);
+      await page.click('#vSky'); await page.waitForSelector('#vSky[aria-pressed=true]'); await page.waitForTimeout(300);
       await page.click('#eye'); await page.waitForFunction(() => document.body.classList.contains('ui-hidden') && ['.brand', '#settings', '#events'].every((s) => getComputedStyle(document.querySelector(s)).opacity === '0'));
       await check('controls hidden'); await page.click('#eye');
     } catch (e) { bad.push(`${tag} ERROR ${e.message.split('\n')[0].slice(0, 120)}`); }

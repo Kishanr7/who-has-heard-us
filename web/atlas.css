@@ -358,7 +358,7 @@ body.text-sky #textSky { padding: clamp(14px,3vw,28px); }
 #textSearch { font: inherit; color: var(--ink); padding: 6px 12px; border: 1px solid var(--line); background: #0d1727; border-radius: 9px; max-width: 100%; }
 @media (max-width:720px) and (max-height:700px) {
   #solarPanel { max-height: calc(100dvh - 164px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; }
-  #legend { max-height: max(80px,calc(100dvh - 320px)); overflow: auto; }
+  #legend { max-height: max(80px,calc(100dvh - 360px)); overflow: auto; }
 }
 @media (max-width:950px) and (max-height:520px) and (orientation:landscape) {
   #legend { max-height: max(80px,calc(100dvh - 233px)); overflow: auto; }
@@ -778,6 +778,10 @@ body.ui-idle #idleHint { opacity: 1; }
   .settings.open label, #legend label { display: flex; align-items: center; }
   :is(.settings.open, #solarPanel, #info, .credits[open]) summary { padding-block: 14px; }
   .settings.open select, #info .close { min-width: 44px; }
+}
+/* The smallest screens: "Names" moves up beside the first buttons, so the place bar stays clear of the button below when its text takes two lines. */
+@media (pointer: coarse) and (max-width: 360px) and (max-height: 500px) {
+  .settings:not(.open) > :is(#huntBtn, #moreBtn) { order: 1; }
 }
 /* On a short screen the opened figures need the room of the two rows above them. */
 @media (pointer: coarse) and (max-height: 700px) {

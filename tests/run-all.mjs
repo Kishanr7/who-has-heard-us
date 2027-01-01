@@ -1,6 +1,6 @@
 // One command for the whole regression suite: serves ./web on a free port, runs every suite, and prints a summary.
 //   node tests/run-all.mjs                run everything except the long screen-size sweep
-//   node tests/run-all.mjs --full         also run the screen-size sweep (26 sizes x Chromium and WebKit)
+//   node tests/run-all.mjs --full         also run the screen-size sweep (27 sizes x Chromium and WebKit)
 //   node tests/run-all.mjs --coverage     collect line coverage from the Chromium runs and print the report at the end
 //   node tests/run-all.mjs --unit         only the fast Node tests (no browser needed)
 // Browsers: PW_DIR = folder containing node_modules/playwright (or install it in this folder). Firefox requires WebGL on the host.
@@ -40,7 +40,7 @@ if (!args.has('--unit')) {
   if (on('geo')) suites.push(['place and time (Sun, Moon, planets, stars vs Horizons and independent maths)', node, [T('geo.e2e.mjs'), BASE]]);
   if (on('uat')) suites.push(['user journeys, facts on screen vs data (Chromium, WebKit, phone profiles)', node, [T('uat.e2e.mjs'), BASE], { PROFILES: process.env.PROFILES || 'desktop,pixel7,iphone13,webkitDesktop' }]);
   if (on('ui')) suites.push(['UI profiles, layout audit, console errors, CSP (10 devices)', node, [T('e2e-ui.mjs'), BASE, path.join(process.env.OUT || ROOT, 'e2e-out')]]);
-  if (args.has('--full') && on('sizes')) suites.push(['screen-size sweep (26 sizes in ' + (env.ENGINES || 'chromium,webkit') + ')', node, [T('e2e-sizes.mjs'), BASE, path.join(process.env.OUT || ROOT, 'sizes-out')]]);
+  if (args.has('--full') && on('sizes')) suites.push(['screen-size sweep (27 sizes in ' + (env.ENGINES || 'chromium,webkit') + ')', node, [T('e2e-sizes.mjs'), BASE, path.join(process.env.OUT || ROOT, 'sizes-out')]]);
 }
 const results = []; for (const [n, c, a, x] of suites) results.push(await run(n, c, a, x));
 server.close();
