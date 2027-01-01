@@ -1,6 +1,6 @@
 // Crew log: mission patches for things you do, and a daily streak. Everything stays on this device (localStorage heard-us-crew).
 // app.js announces what happened with a 'heard-patch' event; this file only listens, so it can be changed without touching the sky code.
-import { addLook, lookStreak } from './looks.js';
+import { addLook, lookStreak, readCrew } from './looks.js';
 const KEY = 'heard-us-crew';
 const PATCHES = [
   { id: 'star', icon: '✦', name: 'First contact', how: 'Open any star' },
@@ -17,10 +17,10 @@ const PATCHES = [
   { id: 'look3', icon: '🌙', name: 'Three nights looking', how: 'Look for the star of the day 3 nights in a row' },
   { id: 'look7', icon: '✨', name: 'A week of looking', how: 'Look for the star of the day 7 nights in a row' },
 ];
-const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } };
+const load = () => { try { return readCrew(localStorage.getItem(KEY)); } catch (_) { return readCrew(null); } };
 const save = (d) => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (_) { /* private mode */ } };
 const day = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
-const crew = load(); crew.got = crew.got || {}; crew.days = crew.days || []; crew.looks = crew.looks || []; // looks: the nights you looked for the star of the day (nightwatch.js night numbers)
+const crew = load(); // looks: the nights you looked for the star of the day (nightwatch.js night numbers)
 const toast = (m) => { const t = document.getElementById('toast'); if (!t) return; t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 4200); };
 function streak() { const s = new Set(crew.days); let n = 0, d = day(); if (!s.has(d)) d--; while (s.has(d)) { n++; d--; } return n; }
 function award(id) {

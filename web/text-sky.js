@@ -50,7 +50,7 @@ export async function startTextSky(ymd, eventId) {
       list();
     } else show(dateToYear(new Date(event.date)), event.label);
   }
-  $('textBirthday').onclick = () => { location.hash = ''; import('./start.js').then((m) => { document.body.classList.remove('text-sky'); m.reopen(window.heardBoot); }); };
+  $('textBirthday').onclick = () => { location.hash = ''; window.heardBoot.withStart('The birthday page', (m) => { document.body.classList.remove('text-sky'); m.reopen(window.heardBoot); }); };
   function shared() {
     const message = decodeMessage(location.hash), daily = decodeDaily(location.hash);
     const star = stars.find((s) => s.name === (message || daily)?.star);

@@ -88,7 +88,7 @@ for (const t of TARGETS) {
   await step('Your date opens the picker', async () => {
     await page.click('#events .chip:has-text("Your date")'); await page.waitForTimeout(300);
     const vis = await page.isVisible('#dtD'); await shot('your-date'); await overlapCheck('date picker open'); if (!vis) return false;
-    await page.selectOption('#dtM', '6'); await page.fill('#dtY', '2001'); await page.click('#dtGo'); await page.waitForTimeout(1200);
+    await page.selectOption('#dtD', '15'); await page.selectOption('#dtM', '6'); await page.fill('#dtY', '2001'); await page.click('#dtGo'); await page.waitForTimeout(1200);
     const card = await page.evaluate(() => document.getElementById('info').classList.contains('on') || /2001/.test(document.getElementById('where').textContent + document.getElementById('stat').textContent)); await shot('birthday'); await overlapCheck('birthday card');
     await page.evaluate(() => document.querySelector('#info .close')?.click()); return card;
   });

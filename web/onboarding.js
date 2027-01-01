@@ -51,9 +51,9 @@ function onKey(e) {
 }
 export function openIntro() {
   if (root) return; i = 0; root = document.createElement('div'); root.id = 'onb';
-  root.addEventListener('click', (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'skip' || a === 'close') close(); else if (a === 'sources') { close(); document.dispatchEvent(new Event('heard-credits')); } else if (a === 'date') { close(); history.replaceState(null, '', location.pathname + location.search); import('./start.js').then((m) => m.reopen(window.heardBoot)); } else if (a === 'race') { close();
+  root.addEventListener('click', (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === 'skip' || a === 'close') close(); else if (a === 'sources') { close(); document.dispatchEvent(new Event('heard-credits')); } else if (a === 'date') { close(); history.replaceState(null, '', location.pathname + location.search); window.heardBoot.withStart('The birthday page', (m) => m.reopen(window.heardBoot)); } else if (a === 'race') { close();
     if (document.body.classList.contains('welcome') || document.body.classList.contains('text-sky')) {
-      import('./start.js').then((m) => m.watchRace());
+      window.heardBoot.withStart('The signal', (m) => m.watchRace());
     } else dispatchEvent(new Event('heard-race')); } else if (a === 'next') { if (i < STEPS.length - 1) { i++; render(); } else close(); } else if (e.target === root) close(); });
   document.body.appendChild(root); addEventListener('keydown', onKey, true); render();
 }

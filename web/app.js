@@ -23,7 +23,7 @@ import { initDatePicker, momentLabel } from './date-picker.js';
 import { OCCASIONS, datedOccasions } from './occasions.js';
 import { starFor, nextLook, nightOf, spans as upSpans, fmtClock, clockAt, compass as compassOf, eqOfDate, altAz, tonightLine, limitingMag, nextSeen, MIN_ALT, LOOK_ALT } from './nightwatch.js';
 import { encodeMessage, shareUrl, publicBase, decodeMessage, dailyUrl, decodeDaily } from './share.js';
-import { lookStreak } from './looks.js';
+import { lookStreak, readCrew } from './looks.js';
 import { phaseTime, phaseDisc, elongation } from './moonphase.js';
 import { skyRadiance, GLSL as SKY_GLSL } from './skymodel.js';
 import { lookFromOrientation } from './orient.js';
@@ -2091,7 +2091,7 @@ function nightCurve(i, win) {
   const shade = up.length > 1 ? 'M' + up[0][0].toFixed(1) + ' ' + y(MIN_ALT).toFixed(1) + ' ' + up.map((q) => 'L' + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ') + ' L' + up[up.length - 1][0].toFixed(1) + ' ' + y(MIN_ALT).toFixed(1) + ' Z' : '';
   return `<svg class="nightcurve" viewBox="0 0 ${W} ${H}" role="img" aria-label="How high ${escHtml(S.name[i])} climbs tonight, from ${fmtClock(win.start, lon)} to ${fmtClock(win.end, lon)}"><line x1="6" x2="${W - 6}" y1="${y(MIN_ALT).toFixed(1)}" y2="${y(MIN_ALT).toFixed(1)}" class="hz"/>${shade ? `<path d="${shade}" class="up"/>` : ''}<path d="${line}" class="ln" pathLength="1"/>${nowX != null ? `<line x1="${nowX.toFixed(1)}" x2="${nowX.toFixed(1)}" y1="6" y2="${H - 14}" class="now"/>` : ''}<text x="6" y="${H - 2}">${fmtClock(win.start, lon)}</text><text x="${W - 6}" y="${H - 2}" text-anchor="end">${fmtClock(win.end, lon)}</text></svg>`;
 }
-const crewLooks = () => { try { return JSON.parse(localStorage.getItem('heard-us-crew')).looks || []; } catch (_) { return []; } };
+const crewLooks = () => { try { return readCrew(localStorage.getItem('heard-us-crew')).looks; } catch (_) { return []; } };
 async function shareTonight(i, date = localDay()) { // one line a friend can use: when and where to look, with the link
   const nl = nextLook(S.ra[i], S.dec[i], lat, lon, Date.now(), 40), text = tonightLine(S.name[i], nl, lon, Date.now()) + ' Who has heard us?', url = dailyUrl(publicBase(location.origin + location.pathname), S.name[i], date);
   if (navigator.share) { try { await navigator.share({ title: 'Star of the day', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
@@ -2107,7 +2107,7 @@ function showDaily(shared) {
   const info = $('info'), close = info.querySelector('.close'); close.insertAdjacentHTML('afterend', story + `<p class="explain look"><b>When to look.</b> ${escHtml(whenToLook(i))} <span class="muted">${shared ? 'Viewing times use your current place and night.' : escHtml(why)}</span></p>${pick.win.polar === 'day' ? '' : nightCurve(i, pick.win)}<p class="explain" id="lookLine">${shared ? '' : (() => { const run = lookStreak(crewLooks(), nightOf(Date.now(), lon)); return run >= 2 ? `You have looked for the star of the day ${run} nights in a row. Look again tonight to keep it going.` : run === 1 ? 'You looked for the star of the day last night. Look again tonight to start a streak.' : 'Turn the sky to it while it is up and tonight counts as a look: it earns a patch in the crew log.'; })()}</p><p><button class="linkbtn" id="dailyShare" data-share="${i}" data-share-date="${shared?.date || localDay()}">Send this star to a friend</button></p>`);
   if (view === 'sky') { const a = azAlt(i); if (a.alt > 0) { yaw = a.az * DEG; pitch = Math.max(5, Math.min(70, a.alt)) * DEG; applySkyCam(); } }
 }
-document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') { import('./start.js').then((m) => m.openPing()); } else if (e.target && e.target.id === 'birthdayBtn') { if (location.hash) history.replaceState(null, '', location.pathname + location.search); import('./start.js').then((m) => m.reopen(window.heardBoot)); } else if (e.target && e.target.dataset && e.target.dataset.share != null) shareTonight(+e.target.dataset.share, e.target.dataset.shareDate); });
+document.addEventListener('click', (e) => { if (e.target && e.target.id === 'dailyBtn') { window.heardBoot.withStart('Daily Ping', (m) => m.openPing()); } else if (e.target && e.target.id === 'birthdayBtn') { if (location.hash) history.replaceState(null, '', location.pathname + location.search); window.heardBoot.withStart('The birthday page', (m) => m.reopen(window.heardBoot)); } else if (e.target && e.target.dataset && e.target.dataset.share != null) shareTonight(+e.target.dataset.share, e.target.dataset.shareDate); });
 
 // ---------- a message to a star: a keepsake card only. NOTHING is transmitted; the card says when a real message sent today would arrive ----------
 function arrivalYears(i, sentAt) {
