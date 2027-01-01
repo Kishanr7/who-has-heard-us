@@ -288,6 +288,24 @@ async function testExploreTheSky(browser, name) {
   await page.context().close();
 }
 
+// Some scripts do not arrive. The page says so, and its reload button works once they are back.
+async function openWithout(browser, ...files) {
+  const page = await browser.newPage(), lost = url => files.some(file => url.pathname.endsWith('/' + file));
+  page.back = async () => { await page.unroute(lost); await page.getByRole('button', { name: 'Reload the page' }).click(); };
+  await page.clock.install();
+  await page.route(lost, route => route.abort());
+  await page.goto(base);
+  return page;
+}
+async function testMissingStart(browser, ...files) {
+  const page = await openWithout(browser, ...files);
+  await page.getByRole('alert').getByText(/^The page could not (start|load)\./).waitFor({ timeout: 10000 });
+  assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /available here/);
+  assert.equal(await page.locator('button:visible').count(), 1, 'no button that does nothing');
+  await page.back();
+  await page.waitForSelector('#wDate[max]');
+  await page.close();
+}
 for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
   const browser = await engines[name].launch();
   try {
@@ -529,6 +547,7 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
     const canGL = await page.evaluate(() => window.heardBoot.canGL);
     await page.close();
     if (canGL) await testExploreTheSky(browser, name);
+    await testMissingStart(browser, 'boot.js');
     console.log(name + ' welcome, Earth, dates, keyboard, archive, fallback and playback passed');
   } finally { await browser.close(); }
 }

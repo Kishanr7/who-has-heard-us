@@ -20,6 +20,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - "Explore the sky" always opens on your star, however long you read the result first, with a caption that keeps clear of it. If the star is down, or the sky is too bright to see it, the sky opens at the next time you can see it. The date and time stay on screen with a "Back to now" button. If it never gets high enough in a dark sky from your place, the caption says so.
 - Names in the daytime and twilight sky have a dark backing, so they can be read.
 - Daily Ping keeps the number of tries left on screen beside the later or earlier hint, and reads both aloud.
+- If the file that starts the page does not arrive, the page says so and offers a reload instead of loading for ever.
 - Guessing a year you already tried in Daily Ping no longer uses up a try.
 - Removed dark discs behind planet and comet labels in Your sky.
 - Missing offshore terrain tiles now render at sea level in 3D streets. Nearby land keeps its elevation readout and zoom, and connection or server errors still show a terrain warning.

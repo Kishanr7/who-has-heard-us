@@ -59,6 +59,15 @@ sources.addEventListener('close', () => {
 sources.addEventListener('keydown', e => e.stopPropagation());
 if (new URLSearchParams(location.search).has('credits')) showSources();
 
+// boot.js starts everything, so without it no other control works. Say so, and offer another try.
+if (!window.heardBoot) {
+  const hint = document.getElementById('hint'), again = document.createElement('button');
+  again.type = 'button'; again.className = 'linkbtn'; again.textContent = 'Reload the page'; again.onclick = () => location.reload();
+  document.body.classList.add('no-start');
+  hint.setAttribute('role', 'alert');
+  hint.replaceChildren('The page could not start. Check the connection first. ', again, '. If that does not help, open it in a new tab.');
+}
+
 // Render the same citations that the on-this-date and broadcast cards use.
 const historySources = document.getElementById('broadcastSources');
 historySources.addEventListener('toggle', async () => {
