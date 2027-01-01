@@ -236,7 +236,7 @@ function onClick(e) {
   const button = e.target.closest('[data-w]'), a = button?.dataset.w;
   if (a === 'share') shareResult();
   else if (a === 'change') { clearLink(); showAsk(); $('wDate').focus({ preventScroll: true }); }
-  else if (a === 'about') import('./onboarding.js').then((m) => m.openIntro());
+  else if (a === 'about') import('./onboarding.js').then((m) => m.openIntro(), () => boot.offerReload('About'));
   else if (a === 'ping') openPing();
   else if (a === 'load') load();
   else if (a === 'play') {
@@ -262,9 +262,7 @@ export async function openPing() {
     const [m, index] = await Promise.all([import('./ping.js'), loadIndex()]);
     m.openPing(index);
   } catch {
-    const status = document.body.classList.contains('welcome') ? ($('wSkyNote') || $('wError')) : $('toast');
-    status.textContent = 'Daily Ping could not load. Check the connection and try again.';
-    if (status.id === 'toast') { status.classList.add('on'); setTimeout(() => status.classList.remove('on'), 4000); }
+    window.heardBoot.offerReload('Daily Ping');
   }
 }
 

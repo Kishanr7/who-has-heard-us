@@ -54,17 +54,38 @@
       }
     };
     try { const module = await import('./text-sky.js'); await module.startTextSky(ymd, eventId); }
-    catch { document.getElementById('textResult').textContent = 'Could not load the star catalogue. Reload when connected.'; }
+    catch {
+      if (!document.body.classList.contains('text-sky')) return; // the 3D sky arrived first
+      document.body.classList.replace('text-sky', 'no-start');
+      document.body.append(hint); // app.js may have removed it
+      hint.hidden = false;
+      hint.setAttribute('role', 'alert');
+      offerReload('The page', hint);
+    }
   }
-  const boot = window.heardBoot = { canGL, slow, load3d, textSky };
+  // The browser can remember a failed import() until the page reloads, so pressing the same button again may never work: offer the reload.
+  let offered = 0;
+  function offerReload(what, place) {
+    let box = place || document.getElementById('toast');
+    if (!box) { box = document.createElement('div'); box.id = 'toast'; box.className = 'glass'; box.setAttribute('role', 'status'); document.body.append(box); }
+    const again = document.createElement('button');
+    again.type = 'button'; again.className = 'linkbtn'; again.textContent = 'Reload the page'; again.onclick = () => location.reload();
+    box.replaceChildren(what + ' could not load. Check the connection first. ', again, '. If that does not help, open the page in a new tab.');
+    if (place) return;
+    box.classList.add('on');
+    clearTimeout(offered); offered = setTimeout(() => box.classList.remove('on'), 20000);
+  }
+  // Runs `use` with start.js, from any button or link that needs it.
+  const withStart = (what, use) => import('./start.js').then(use, () => offerReload(what));
+  const boot = window.heardBoot = { canGL, slow, load3d, textSky, offerReload, withStart };
 
   let seen = false; try { seen = localStorage.getItem('heard-us-intro-seen') === '1'; } catch { /* Treat as new. */ }
   const shared = /^#(?:m=|star=)/.test(hash);
   const welcome = (/^#[by]=/.test(hash) || (!seen && !shared)) && !params.has('drive');
   // A birthday or Daily Ping link opened while the sky is already up.
   const isPing = (h) => /^#ping(?:=|$)/.test(h); // "#ping=…" also carries a friend's round
-  const ping = () => import('./start.js').then((m) => m.openPing());
-  addEventListener('hashchange', () => { if (/^#[by]=/.test(location.hash)) import('./start.js').then((m) => m.reopen(boot)); else if (isPing(location.hash)) ping(); });
+  const ping = () => withStart('Daily Ping', (m) => m.openPing());
+  addEventListener('hashchange', () => { if (/^#[by]=/.test(location.hash)) withStart('The birthday page', (m) => m.reopen(boot)); else if (isPing(location.hash)) ping(); });
   if (isPing(hash) && !welcome) ping();
   if (welcome) {
     // Fetch the small star index and the birthday modules side by side, not one after another.

@@ -306,6 +306,28 @@ async function testMissingStart(browser, ...files) {
   await page.waitForSelector('#wDate[max]');
   await page.close();
 }
+async function testMissingModules(browser) {
+  let page = await openWithout(browser, 'ping.js');
+  await page.waitForSelector('#wDate[max]');
+  await page.click('#welcome nav [data-w=ping]');
+  await page.locator('#toast.on').getByText('Daily Ping could not load.').waitFor({ timeout: 10000 });
+  await page.clock.fastForward(21000);
+  await page.getByRole('button', { name: 'Reload the page' }).waitFor({ state: 'detached', timeout: 5000 }); // no unseen button once it has faded
+  await page.click('#welcome nav [data-w=ping]');
+  await page.back();
+  await page.waitForSelector('#wDate[max]');
+  await page.click('#welcome nav [data-w=ping]');
+  await page.waitForSelector('#pingGuess');
+  await page.close();
+  // Without start.js a new visitor gets the text view, whose birthday button needs the same file.
+  page = await openWithout(browser, 'start.js');
+  await page.waitForSelector('body.text-sky #textResult:not(:empty)');
+  await page.click('#textBirthday');
+  await page.locator('#toast.on').getByText('The birthday page could not load.').waitFor({ timeout: 10000 });
+  await page.back();
+  await page.waitForSelector('#wDate[max]');
+  await page.close();
+}
 for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
   const browser = await engines[name].launch();
   try {
@@ -548,6 +570,9 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
     await page.close();
     if (canGL) await testExploreTheSky(browser, name);
     await testMissingStart(browser, 'boot.js');
+    // The connection drops after boot.js: nothing else arrives, so there is no text view either.
+    await testMissingStart(browser, 'start.js', 'text-sky.js', 'onboarding.js', 'app.js');
+    await testMissingModules(browser);
     console.log(name + ' welcome, Earth, dates, keyboard, archive, fallback and playback passed');
   } finally { await browser.close(); }
 }

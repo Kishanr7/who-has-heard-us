@@ -123,7 +123,9 @@ for (const opener of document.querySelectorAll('[data-earth]')) {
       const viewer = await import('./earth-view.js');
       if (id === visit && earthDialog.open) viewer.viewEarth();
     } catch {
-      if (id === visit) message.textContent = 'The globe needs WebGL 2 and its local files. Close this view to return.';
+      if (id !== visit) return;
+      if (window.heardBoot.canGL) window.heardBoot.offerReload('The globe', message);
+      else message.textContent = 'The globe needs WebGL 2. Close this view to return.';
     }
   });
 }
