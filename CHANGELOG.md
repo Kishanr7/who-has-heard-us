@@ -12,7 +12,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - The first time the controls fade, a line says how to bring them back: tap anywhere, or move the pointer. Once you have done it, the line does not come again on that device.
 
 ### Changed
-- Updated the game plan to explain what Cloudflare’s cookie-free page counter measures.
+- Clarified what Cloudflare’s cookie-free page counter measures and how to respond if the game falls short of its launch goals.
 - Daily Ping is harder to win by luck. The distance clue is a 20 light-year band instead of 10; halving the years that remain after each arrow still always wins. When the round ends it shows how many years off each guess was (never during play, where it would give the answer away), and the card shows your streak of days won in a row, kept on the device. A loss or a missed day resets it. The share line is unchanged: no star, year or years off.
 - On a phone, Planets opens on the Sun and all eight planets. The panel folds to "Fly to", the date and a "Time & options" button that opens the rest. A planet you fly to stands clear of its card, and "All orbits" takes you back to the view you left.
 - On touch screens every control in the three views can be tapped within a 44 px area. Phones held sideways get a place bar in one row and a lower footer.

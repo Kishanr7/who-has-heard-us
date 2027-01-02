@@ -48,7 +48,7 @@ The question "which stars has our signal reached?" is a *guessing game* hiding i
 ## How we will know it is working
 Since 1 January 2027, Cloudflare Web Analytics has counted page views without cookies. The page-view counter alone cannot tell us how often people click Share or how many return the next day.
 
-For the first post, the goals are more than 5 Share clicks per 100 visits and a next-day return rate above 15%. Only assess those goals if we can measure them privately.
+For the first post, the goals are more than 5 Share clicks per 100 visits and a next-day return rate above 15%. Only assess those goals if we can measure them privately. If results fall well short of those goals, improve the game before changing how we promote it.
 
 ## Order of work
 1. Crew log + streak (done).
