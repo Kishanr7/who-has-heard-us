@@ -51,6 +51,16 @@ for (const t of TARGETS) {
   const ok = (n) => res.pass.push(n), bad = (n, d) => res.fail.push(n + (d ? ': ' + d : ''));
   const step = async (n, fn) => { try { const r = await fn(); if (r === false) bad(n); else ok(n); } catch (e) { bad(n, e.message.split('\n')[0].slice(0, 140)); } };
   const overlapCheck = async (n) => { const r = await page.evaluate(audit); const issues = [...r.overlaps, ...r.covered.map((x) => 'COVERED ' + x), ...r.offscreen.map((x) => 'OFF ' + x), ...r.small.map((x) => 'SMALL ' + x)]; if (issues.length) bad('layout ' + n, issues.slice(0, 4).join('; ') + ' | ' + r.size + ' ' + r.boxes.filter((b) => /settings|info/.test(b)).join(' ; ')); else ok('layout ' + n); };
+  // The eye disables taps immediately. Audit only once the controls finish fading.
+  const toggleControls = async (hidden) => {
+    await page.click('#eye');
+    await page.waitForFunction((hidden) => {
+      const opacity = hidden ? '0' : '1';
+      return document.body.classList.contains('ui-hidden') === hidden &&
+        ['.brand', '.views', '#settings', '#events'].every((selector) =>
+          getComputedStyle(document.querySelector(selector)).opacity === opacity);
+    }, hidden, { timeout: 5000 });
+  };
   const shot = (n) => page.screenshot({ path: path.join(OUT, `${t.name}-${n}.png`) }).catch(() => {});
 
   await step('loads', async () => { await page.goto(BASE + '/?drive', { waitUntil: 'load' }); await page.waitForFunction(() => window.__heard && window.__heard.S, null, { timeout: 45000 }); await page.waitForTimeout(1500); });
@@ -114,15 +124,17 @@ for (const t of TARGETS) {
       return { x: innerWidth / 2, y: innerHeight / 2, name: h.S.name[i] };
     });
     const obscured = await page.evaluate(({x,y}) => document.elementFromPoint(x,y) !== window.__heard.renderer.domElement, pt);
-    if (obscured) await page.click('#eye');
+    if (obscured) await toggleControls(true);
     const target = await page.evaluate(({x,y}) => document.elementFromPoint(x,y)?.tagName, pt);
     if (target !== 'CANVAS') throw new Error('star covered by ' + target);
     await page.mouse.click(pt.x, pt.y);
-    await page.waitForTimeout(500);
     const title = await page.locator('#info.on h2').textContent({ timeout: 4000 });
+    // Wait only for the card entrance. The planet previews may animate forever.
+    await page.waitForFunction(() => !document.getElementById('info').getAnimations({ subtree: true })
+      .some(a => a.animationName === 'infoIn' || a.animationName === 'infoFade'), null, { timeout: 4000 });
     await shot('info'); await overlapCheck('info');
     await page.evaluate(() => document.querySelector('#info .close')?.click());
-    if (obscured) await page.click('#eye');
+    if (obscured) await toggleControls(false);
     if (!title.includes(pt.name)) throw new Error(`aimed at ${pt.name}, got ${title}`);
   });
   await step('crew log: patches are awarded and listed', async () => {
@@ -136,10 +148,10 @@ for (const t of TARGETS) {
   await step('hide controls (eye): ? slides next to it and back', async () => {
     const pos = () => page.evaluate(() => { const h = document.getElementById('helpBtn').getBoundingClientRect(), e = document.getElementById('eye').getBoundingClientRect(); return { hx: h.left, ex: e.left, gap: Math.round(e.left - h.right) }; });
     const settle = async (ok) => { let last = await pos(), same = 0; for (let k = 0; k < 100; k++) { await page.waitForTimeout(150); const n = await pos(); same = n.hx === last.hx && n.ex === last.ex ? same + 1 : 0; last = n; if (ok(n) && same >= 3) break; } return last; }; // a slow machine starts and finishes the slide late: wait until the button is where it should end up, and has stopped
-    const before = await pos(); await page.click('#eye'); await settle((n) => n.hx > before.hx + 30);
+    const before = await pos(); await toggleControls(true); await settle((n) => n.hx > before.hx + 30);
     const hidden = await page.evaluate(() => document.body.classList.contains('ui-hidden')), mid = await pos();
-    await page.waitForFunction(() => +getComputedStyle(document.querySelector('.views')).opacity === 0); await page.waitForTimeout(100); await overlapCheck('controls hidden'); // after the fade
-    await page.click('#eye'); await settle((n) => Math.abs(n.hx - before.hx) < 2); const after = await pos();
+    await overlapCheck('controls hidden');
+    await toggleControls(false); await settle((n) => Math.abs(n.hx - before.hx) < 2); const after = await pos();
     res.notes.push(`? slide ${Math.round(before.hx)}->${Math.round(mid.hx)}->${Math.round(after.hx)} (gap ${mid.gap}px)`);
     return hidden && mid.gap >= 0 && mid.gap <= 16 && Math.abs(after.hx - before.hx) < 2 && mid.hx > before.hx + 30;
   });

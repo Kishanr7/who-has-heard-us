@@ -288,6 +288,26 @@ async function testExploreTheSky(browser, name) {
   await page.context().close();
 }
 
+// A fixed box starting at 50% can shrink to half the screen before it is centred.
+async function checkToastWidth(page, width) {
+  const { long, short } = await page.evaluate(() => {
+    const toast = document.createElement('div');
+    toast.id = 'toast';
+    toast.className = 'glass on';
+    document.body.append(toast);
+    toast.textContent = 'Link copied. Whoever opens it sees your message travel to Proxima Centauri.';
+    const long = toast.getBoundingClientRect();
+    toast.textContent = 'Link copied.';
+    const short = toast.offsetWidth;
+    toast.remove();
+    return { long: { left: long.left, right: long.right, width: long.width }, short };
+  });
+  assert.ok(long.left >= 11 && long.right <= width - 11, 'toast stays inside the screen at ' + width);
+  assert.ok(short < width / 2, 'short toast stays compact at ' + width);
+  if (width <= 390) assert.ok(long.width > width * 0.8, 'plain toast uses the phone width, got ' + long.width);
+  else assert.ok(long.width <= 520, 'desktop toast respects its width limit');
+}
+
 // Some scripts do not arrive. The page says so, and its reload button works once they are back.
 async function openWithout(browser, ...files) {
   const page = await browser.newPage(), lost = url => files.some(file => url.pathname.endsWith('/' + file));
@@ -383,6 +403,7 @@ for (const name of (process.env.ENGINES || 'chromium,webkit').split(',')) {
     const initialViewport = page.viewportSize();
     for (const [width, height] of [[390, 844], [1280, 720]]) {
       await page.setViewportSize({ width, height });
+      await checkToastWidth(page, width);
       const cover = await page.locator('#orbitEarth .planet').evaluate(el => {
         const style = getComputedStyle(el);
         const shade = getComputedStyle(el, '::after');
